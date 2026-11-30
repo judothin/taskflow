@@ -12,7 +12,7 @@ import { asSubtasks, sortSubtasks, subtaskProgress } from '../lib/subtasks';
 import { openTask, openTaskMenu, openNewTask, tasksChanged, queueChanged, TASKS_CHANGED, QUEUE_CHANGED } from '../lib/events';
 import { TopBarPortal } from '../context/HeaderActionsContext';
 import TaskTable, { GROUPS } from '../components/TaskTable';
-import { Icon, Menu, MenuItem, useMenu, SearchInput, shortDate, cap, toast, fullName } from '../ui';
+import { Icon, Menu, MenuItem, useMenu, SearchInput, Lightbox, shortDate, cap, toast, fullName } from '../ui';
 import './Dashboard.css';
 
 const CACHE = 'tf-dash-cache-v2';
@@ -34,6 +34,30 @@ function TaskMeta({ t }) {
   );
 }
 
+// A task's files, newest shape first: `attachments`, else the legacy `png_url`.
+const taskFiles = (t) => (t.attachments?.length ? t.attachments : t.png_url ? [{ url: t.png_url, name: 'screenshot.png', kind: 'image' }] : []);
+const isImage = (f) => f.kind === 'image' || /\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(f.url || '');
+
+// Shared lightbox state for every thumbnail on the dashboard.
+const LightboxCtx = React.createContext(() => {});
+
+/** Small image strip for a task row; click opens the lightbox. */
+function Thumbs({ t, max = 3 }) {
+  const view = React.useContext(LightboxCtx);
+  const imgs = taskFiles(t).filter(isImage).map(f => f.url).filter(Boolean);
+  if (!imgs.length) return null;
+  return (
+    <span className="db-thumbs">
+      {imgs.slice(0, max).map((u, i) => (
+        <button key={u} type="button" className="db-thumb" onClick={(e) => { e.stopPropagation(); view(imgs, i); }} aria-label="View image">
+          <img src={u} alt="" loading="lazy" />
+          {i === max - 1 && imgs.length > max && <span className="db-thumb-more">+{imgs.length - max}</span>}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 function FocusRow({ t, index, actions, drag }) {
   return (
     <div
@@ -51,6 +75,7 @@ function FocusRow({ t, index, actions, drag }) {
         <span className="db-ftitle">{taskTitle(t)}</span>
         <TaskMeta t={t} />
       </button>
+      <Thumbs t={t} />
       <div className="db-factions">{actions}</div>
     </div>
   );
@@ -66,7 +91,9 @@ function FocusDetail({ t, onPatch }) {
   const problem = useMemo(() => htmlToText(taskBodyHtml(t)), [t]);
   const subtasks = useMemo(() => asSubtasks(t.subtasks), [t.subtasks]);
   const { done, total, pct } = subtaskProgress(subtasks);
-  const files = t.attachments?.length ? t.attachments : t.png_url ? [{ url: t.png_url, name: 'screenshot.png', kind: 'image' }] : [];
+  const view = React.useContext(LightboxCtx);
+  const files = taskFiles(t);
+  const imgs = files.filter(isImage).map(f => f.url).filter(Boolean);
   const long = problem.length > 420 || problem.split('\n').length > 6;
   const due = t.due_date ? new Date(`${t.due_date}T23:59:59`) : null;
 
@@ -131,15 +158,18 @@ function FocusDetail({ t, onPatch }) {
 
       {files.length > 0 && (
         <section className="db-block">
-          <div className="eyebrow">Attachments</div>
+          <div className="eyebrow">Attachments <span className="count">{files.length}</span></div>
           <div className="db-files">
-            {files.map((f, i) => (
-              <a key={f.url || i} href={f.url} target="_blank" rel="noreferrer" className="db-file" title={f.name}>
-                {(f.kind === 'image' || /\.(png|jpe?g|gif|webp)$/i.test(f.url || ''))
-                  ? <img src={f.url} alt={f.name || ''} loading="lazy" />
-                  : <span className="db-file-doc"><Icon name="file" size={16} /><span className="truncate">{f.name || 'File'}</span></span>}
-              </a>
-            ))}
+            {files.map((f, i) => (isImage(f)
+              ? (
+                <button key={f.url || i} type="button" className="db-file" title={f.name} onClick={() => view(imgs, imgs.indexOf(f.url))}>
+                  <img src={f.url} alt={f.name || ''} loading="lazy" />
+                </button>
+              ) : (
+                <a key={f.url || i} href={f.url} target="_blank" rel="noreferrer" className="db-file" title={f.name}>
+                  <span className="db-file-doc"><Icon name="file" size={16} /><span className="truncate">{f.name || 'File'}</span></span>
+                </a>
+              )))}
           </div>
         </section>
       )}
@@ -214,6 +244,8 @@ export default function Dashboard() {
   const tableRef = useRef(null);
   const myName = fullName(profile);
   const navigate = useNavigate();
+  const [gallery, setGallery] = useState(null); // { images, index }
+  const viewImages = React.useCallback((images, index = 0) => setGallery({ images, index: Math.max(0, index) }), []);
 
   const { run: fetchData, refresh } = useRefresh(async (isStale) => {
     if (!activeTeamId) { setTasks([]); setQueue([]); setLoading(false); return; }
@@ -353,7 +385,16 @@ export default function Dashboard() {
   const hasFocus = inProgress.length > 0 || upNext.length > 0;
 
   return (
+    <LightboxCtx.Provider value={viewImages}>
     <div className="db">
+      {gallery && (
+        <Lightbox
+          images={gallery.images}
+          index={gallery.index}
+          onIndex={(i) => setGallery(g => ({ ...g, index: i }))}
+          onClose={() => setGallery(null)}
+        />
+      )}
       <TopBarPortal>
         <button type="button" className="btn btn-primary" onClick={() => openNewTask()}>
           <Icon name="plus" size={15} stroke={2.2} /><span className="hide-phone">New task</span><span className="show-phone">New</span>
@@ -470,5 +511,6 @@ export default function Dashboard() {
         />
       </section>
     </div>
+    </LightboxCtx.Provider>
   );
 }

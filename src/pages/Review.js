@@ -641,7 +641,7 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
       ...(items.length ? { subtasks: items } : {}),
       ...(fullName(noticer) ? { noticed: fullName(noticer) } : {}),
       ...(members[post.created_by] ? { assignee_id: post.created_by } : {}),
-      ...(!fromNote && post.screenshots?.length ? { uploaded: post.screenshots.map(url => ({ url, kind: 'image' })) } : {}),
+      ...(post.screenshots?.length ? { uploaded: post.screenshots.map(url => ({ url, kind: 'image' })) } : {}),
     });
   };
 

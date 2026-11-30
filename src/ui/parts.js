@@ -201,12 +201,42 @@ export function Dropzone({ onFiles, accept, multiple = true, title = 'Attach fil
 }
 
 /** Click-to-close full screen image preview. */
-export function Lightbox({ src, onClose }) {
+// Pass `images` (array of urls) + `index` + `onIndex` to page through a set
+// with the arrow buttons or ←/→ keys; plain `src` still shows a single image.
+export function Lightbox({ src, onClose, images, index = 0, onIndex }) {
   useEscapeStack(onClose);
-  if (!src) return null;
+  const many = Array.isArray(images) && images.length > 1 && onIndex;
+  const url = Array.isArray(images) && images.length ? images[Math.min(index, images.length - 1)] : src;
+  const step = (d) => onIndex((index + d + images.length) % images.length);
+  React.useEffect(() => {
+    if (!many) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  if (!url) return null;
   return (
     <ModalPortal>
-      <div className="lightbox" onClick={onClose}><img src={src} alt="" /></div>
+      <div className="lightbox" onClick={onClose}>
+        <img key={url} src={url} alt="" />
+        {many && (
+          <>
+            <button type="button" className="lightbox-nav is-prev" aria-label="Previous image" onClick={(e) => { e.stopPropagation(); step(-1); }}>
+              <Icon name="chevronLeft" size={22} stroke={2.2} />
+            </button>
+            <button type="button" className="lightbox-nav is-next" aria-label="Next image" onClick={(e) => { e.stopPropagation(); step(1); }}>
+              <Icon name="chevronRight" size={22} stroke={2.2} />
+            </button>
+            <span className="lightbox-count mono">{index + 1} / {images.length}</span>
+          </>
+        )}
+        <a className="lightbox-open" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label="Open original">
+          <Icon name="external" size={15} />
+        </a>
+      </div>
     </ModalPortal>
   );
 }
