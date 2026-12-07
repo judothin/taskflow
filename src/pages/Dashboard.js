@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format, isToday, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay } from 'date-fns';
+import { format, isToday, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay, subDays, subMonths, getDate, getDaysInMonth } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -228,6 +228,94 @@ function MonthChart({ completed, month, color }) {
   );
 }
 
+/** Highlights under the chart: top month, best day, streak, pace, top finisher. */
+function MonthInsights({ completed, month, ready }) {
+  const ins = useMemo(() => {
+    const byMonth = new Map();
+    const byDay = new Map();
+    const people = new Map();
+    const lastMonth = subMonths(month, 1);
+    const dom = getDate(month);
+    let thisSoFar = 0;
+    let lastSoFar = 0;
+    completed.forEach(t => {
+      if (!t.date_completed) return;
+      const d = new Date(t.date_completed);
+      const mk = format(d, 'yyyy-MM');
+      const dk = format(d, 'yyyy-MM-dd');
+      byMonth.set(mk, (byMonth.get(mk) || 0) + 1);
+      byDay.set(dk, (byDay.get(dk) || 0) + 1);
+      if (isSameMonth(d, month)) {
+        thisSoFar += 1;
+        (t.completed_by || '').split(',').map(n => n.trim()).filter(Boolean)
+          .forEach(n => people.set(n, (people.get(n) || 0) + 1));
+      } else if (isSameMonth(d, lastMonth) && getDate(d) <= dom) {
+        lastSoFar += 1;
+      }
+    });
+    const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0] || null;
+
+    // Streak: consecutive days with a completion, ending today (or yesterday if nothing yet today).
+    let streak = 0;
+    let cur = startOfDay(new Date());
+    if (!byDay.has(format(cur, 'yyyy-MM-dd'))) cur = subDays(cur, 1);
+    while (byDay.has(format(cur, 'yyyy-MM-dd'))) { streak += 1; cur = subDays(cur, 1); }
+
+    const topMonth = top(byMonth);
+    const bestDay = top(byDay);
+    const topPerson = top(people);
+    const pace = lastSoFar ? Math.round(((thisSoFar - lastSoFar) / lastSoFar) * 100) : null;
+    const avg = thisSoFar / dom;
+    const projected = Math.round(avg * getDaysInMonth(month));
+    return { topMonth, bestDay, topPerson, streak, pace, avg, projected, lastSoFar, thisSoFar };
+  }, [completed, month]);
+
+  const dash = <span className="t-3">–</span>;
+  const rows = [
+    {
+      k: 'Top month',
+      v: ins.topMonth ? <>{format(new Date(`${ins.topMonth[0]}-01T00:00:00`), 'MMM yyyy')} <span className="db-ins-n">{ins.topMonth[1]}</span></> : dash,
+      allTime: true,
+    },
+    {
+      k: 'Best day',
+      v: ins.bestDay ? <>{format(new Date(`${ins.bestDay[0]}T00:00:00`), 'MMM d, yyyy')} <span className="db-ins-n">{ins.bestDay[1]}</span></> : dash,
+      allTime: true,
+    },
+    {
+      k: 'Streak',
+      v: ins.streak ? `${ins.streak} day${ins.streak === 1 ? '' : 's'}` : dash,
+      allTime: true,
+    },
+    { k: 'Daily average', v: ins.thisSoFar ? ins.avg.toFixed(1) : dash },
+    { k: 'On pace for', v: ins.thisSoFar ? `${ins.projected} this month` : dash },
+    {
+      k: `vs ${format(subMonths(month, 1), 'MMMM')}`,
+      v: ins.pace === null ? dash : (
+        <span className={ins.pace >= 0 ? 't-ok' : 'db-ins-down'}>
+          {ins.pace >= 0 ? '+' : ''}{ins.pace}% <span className="t-3">({ins.thisSoFar} vs {ins.lastSoFar})</span>
+        </span>
+      ),
+      allTime: true,
+    },
+    {
+      k: 'Top finisher',
+      v: ins.topPerson ? <span className="truncate">{ins.topPerson[0]} <span className="db-ins-n">{ins.topPerson[1]}</span></span> : dash,
+    },
+  ];
+
+  return (
+    <dl className="db-ins">
+      {rows.map((r, i) => (
+        <div key={r.k} className="db-ins-row" style={{ animationDelay: `${100 + i * 25}ms` }}>
+          <dt>{r.k}</dt>
+          <dd>{r.allTime && !ready ? dash : r.v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export default function Dashboard() {
   const { user, profile } = useAuth();
   const { activeTeamId } = useTeam();
@@ -236,6 +324,7 @@ export default function Dashboard() {
   const [queue, setQueue] = useState(cached?.queue || []);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(!cached);
+  const [fresh, setFresh] = useState(false); // full history loaded (cache only holds this month)
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem('tf-dash-group') || 'status');
   const [statFilter, setStatFilter] = useState(null);
@@ -259,6 +348,7 @@ export default function Dashboard() {
     setQueue(q || []);
     setUsers(members || []);
     setLoading(false);
+    setFresh(true);
     try {
       // Only the active tasks + this month's completions — enough to paint instantly next time.
       const keep = (all || []).filter(t => t.status !== 'completed' || (t.date_completed && isSameMonth(new Date(t.date_completed), new Date())));
@@ -465,6 +555,7 @@ export default function Dashboard() {
             <span className="db-alltime">{completed.length} all-time</span>
           </div>
           <MonthChart completed={monthDone} month={month} color={profile?.color} />
+          <MonthInsights completed={completed} month={month} ready={fresh} />
           <div className="db-stats">
             {stats.map((s, i) => (
               <button

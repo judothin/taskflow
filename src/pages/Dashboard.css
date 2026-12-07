@@ -154,6 +154,37 @@
 .db-axis { position: relative; display: flex; justify-content: space-between; margin-top: 10px; font-size: 11px; color: var(--text-3); }
 .db-axis-today { position: absolute; transform: translateX(-50%); }
 
+.db-ins {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+  margin: 26px 0 0;
+  border-top: 1px solid var(--border);
+}
+.db-ins-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+  animation: tf-rise 0.42s var(--ease-out) both;
+}
+.db-ins-row dt { color: var(--text-3); white-space: nowrap; }
+.db-ins-row dd { margin: 0; color: var(--text); font-weight: 500; text-align: right; min-width: 0; font-variant-numeric: tabular-nums; }
+.db-ins-n {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(127,127,127,0.12));
+  color: var(--text-2);
+  font-size: 12px;
+}
+.db-ins-down { color: var(--danger, #d14343); }
+
 .db-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -192,6 +223,7 @@
 @media (max-width: 768px) {
   .db-focus { padding: 26px var(--page-pad) 30px; }
   .db-month { padding: 26px var(--page-pad) 28px; }
+  .db-ins { grid-template-columns: 1fr; }
   .db-headline { font-size: 28px; margin-top: 14px; }
   .db-lede { font-size: 15px; }
   .db-facts { gap: 12px 22px; }
