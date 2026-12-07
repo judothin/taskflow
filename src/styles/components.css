@@ -836,6 +836,43 @@
 .sheet-closing .sheet-overlay, .modal-portal-exit .sheet-overlay { animation: tf-fade-out 0.22s ease forwards; }
 .sheet-closing .sheet, .modal-portal-exit .sheet { animation: tf-sheet-out 0.24s var(--ease-out) forwards; }
 
+/* Grown from the button that opened it (growFrom() in lib/events). The
+   sheet starts as the button — its size, place, colour and round corners —
+   and opens out to full size; its contents fade in once it has room.
+   Closing shrinks it back into the button. --gx/--gy/--gsx/--gsy are set
+   by Sheet from the two rects. */
+.sheet.sheet-grow-pending { animation: none; visibility: hidden; }
+.sheet.sheet-grow {
+  transform-origin: 0 0;
+  animation: tf-sheet-grow 0.52s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.sheet.sheet-grow > * { animation: tf-fade-in 0.26s ease 0.2s both; }
+@keyframes tf-sheet-grow {
+  from {
+    transform: translate(var(--gx), var(--gy)) scale(var(--gsx), var(--gsy));
+    background: var(--accent);
+    border-radius: 240px;
+    box-shadow: none;
+  }
+  45% { background: var(--surface-solid); }
+  to { transform: none; border-radius: 0; }
+}
+.sheet-closing .sheet.sheet-grow, .modal-portal-exit .sheet.sheet-grow {
+  animation: tf-sheet-shrink 0.28s cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
+}
+.sheet-closing .sheet.sheet-grow > *, .modal-portal-exit .sheet.sheet-grow > * { animation: tf-fade-out 0.12s ease forwards; }
+@keyframes tf-sheet-shrink {
+  to {
+    transform: translate(var(--gx), var(--gy)) scale(var(--gsx), var(--gsy));
+    background: var(--accent);
+    border-radius: 240px;
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet.sheet-grow, .sheet.sheet-grow > * { animation: tf-fade-in 0.2s ease both; }
+}
+
 .sheet-head {
   display: flex;
   align-items: center;
@@ -999,22 +1036,43 @@
 .tcm-item svg { width: 16px; height: 16px; }
 .tcm-hint { margin-left: auto; padding-left: 12px; font-family: var(--mono); font-size: 11.5px; color: var(--text-4); }
 .tcm-item.is-danger .tcm-hint { color: color-mix(in srgb, var(--danger) 55%, transparent); }
-.tcm-complete { display: flex; align-items: center; gap: 8px; border-radius: var(--r-md); transition: background-color var(--dur-1) ease; }
-.tcm-complete:hover { background: var(--hover); }
-.tcm-complete-btn { flex: 1; min-width: 0; background: transparent !important; }
-.tcm-complete-btn .tcm-hint { margin-left: 8px; padding-left: 0; }
-.tcm-complete-who { color: var(--text-3); font-weight: 400; }
-.tcm-people { display: flex; align-items: center; gap: 4px; padding-right: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; max-width: 190px; }
-.tcm-person {
+.tcm-complete { padding: 2px 0 6px; }
+.tcm-complete-btn { font-weight: 600; color: var(--text); }
+.tcm-complete-ico {
+  display: grid; place-items: center;
+  width: 20px; height: 20px;
+  flex-shrink: 0;
   border-radius: 50%;
-  padding: 2px;
-  box-shadow: inset 0 0 0 1.5px transparent;
-  transition: box-shadow var(--dur-2) ease, transform var(--dur-2) var(--ease-spring);
+  background: var(--success);
+  color: #fff;
 }
-.tcm-person { display: grid; place-items: center; }
-.tcm-person:hover { transform: translateY(-1px) scale(1.06); }
-.tcm-person:active { transform: scale(0.9); }
-.tcm-person.is-on { box-shadow: inset 0 0 0 1.5px var(--text); animation: tf-bump 0.32s var(--ease-spring); }
+.tcm-complete-btn:hover .tcm-complete-ico { transform: scale(1.08); }
+.tcm-complete-ico { transition: transform var(--dur-2) var(--ease-spring); }
+.tcm-credit { padding: 2px 12px 4px 44px; }
+.tcm-credit-label { display: flex; gap: 6px; font-size: 12px; color: var(--text-3); margin-bottom: 7px; min-width: 0; }
+.tcm-credit-names { color: var(--text-2); font-weight: 500; }
+.tcm-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.tcm-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 130px;
+  height: 28px;
+  padding: 0 9px 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  color: var(--text-2);
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease, color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
+}
+.tcm-chip:hover { background: var(--hover); color: var(--text); }
+.tcm-chip:active { transform: scale(0.95); }
+.tcm-chip.is-on {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--text);
+  font-weight: 500;
+  animation: tf-bump 0.32s var(--ease-spring);
+}
+.tcm-chip-check { color: var(--success); flex-shrink: 0; }
 .menu > * { animation: tf-rise-sm 0.26s var(--ease-out) both; }
 .menu > *:nth-child(2) { animation-delay: 15ms; }
 .menu > *:nth-child(3) { animation-delay: 30ms; }

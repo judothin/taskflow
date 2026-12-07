@@ -33,8 +33,8 @@ function Item({ icon, children, hint, danger, disabled, onClick }) {
  * The right-click menu for any task, anywhere. Mounted once in the shell;
  * rows open it with openTaskMenu(e, task) from lib/events.
  *
- * "Complete as" credits you by default. Click avatars to choose who did
- * it (one or several), then click "Complete as" (or press C).
+ * "Mark complete" credits you by default. Tap people under "Who did it?"
+ * to credit someone else (or several), then click it (or press C).
  */
 export default function TaskContextMenu() {
   const { user, profile } = useAuth();
@@ -189,7 +189,7 @@ export default function TaskContextMenu() {
   }, [at]);
 
   const meta = t ? [pageLabel(t.page), STATUS_LABEL[t.status] || cap(t.status), cap(t.roi || 'medium')].filter(Boolean) : [];
-  const several = completedBy.length > 1;
+  const creditLabel = completedBy.map(n => (n === myName ? 'You' : String(n).split(' ')[0])).join(', ');
 
   return (
     <>
@@ -215,36 +215,36 @@ export default function TaskContextMenu() {
               className="menu-item tcm-item tcm-complete-btn"
               disabled={!t}
               onClick={() => complete(completedBy)}
-              title={`Complete as ${completedBy.join(', ')}`}
             >
-              <Icon name="done" size={16} />
-              <span className="truncate">
-                Complete as
-                {completedBy.length > 0 && (several || completedBy[0] !== myName) && (
-                  <span className="tcm-complete-who"> {several ? `${completedBy.length} people` : String(completedBy[0]).split(' ')[0]}</span>
-                )}
-              </span>
+              <span className="tcm-complete-ico"><Icon name="check" size={13} stroke={2.8} /></span>
+              <span className="truncate" style={{ flex: 1 }}>Mark complete</span>
               <span className="tcm-hint">C</span>
             </button>
-            <div className="tcm-people" role="group" aria-label="Complete as">
-              {(members.length ? members : [profile].filter(Boolean)).map(u => {
-                const name = fullName(u);
-                const on = completedBy.includes(name);
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    className={`tcm-person ${on ? 'is-on' : ''}`}
-                    title={name}
-                    aria-label={`Credit ${name}`}
-                    aria-pressed={on}
-                    disabled={!t}
-                    onClick={() => pickPerson(name)}
-                  >
-                    <Avatar person={u} size={30} />
-                  </button>
-                );
-              })}
+            <div className="tcm-credit">
+              <div className="tcm-credit-label">
+                Who did it? <span className="tcm-credit-names truncate">{creditLabel}</span>
+              </div>
+              <div className="tcm-people" role="group" aria-label="Who completed it">
+                {(members.length ? members : [profile].filter(Boolean)).map(u => {
+                  const name = fullName(u);
+                  const on = completedBy.includes(name);
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      className={`tcm-chip ${on ? 'is-on' : ''}`}
+                      title={name}
+                      aria-pressed={on}
+                      disabled={!t}
+                      onClick={() => pickPerson(name)}
+                    >
+                      <Avatar person={u} size={20} />
+                      <span className="truncate">{name === myName ? 'You' : String(name).split(' ')[0]}</span>
+                      {on && <Icon name="check" size={12} stroke={2.8} className="tcm-chip-check" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

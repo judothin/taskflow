@@ -243,6 +243,16 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     await save();
   };
 
+  // The footer's "Mark complete": done in one click, credited to you (the
+  // right-click menu's "Complete as" still credits several people).
+  const markComplete = async () => {
+    if (saving) return;
+    setError('');
+    if (!form.title.trim() && !stripHtml(form.feedback)) { fail('Give the task a title.'); titleRef.current?.focus(); return; }
+    set('status', 'completed');
+    await save({ status: 'completed', completed_by: myName || 'Someone' });
+  };
+
   const save = async (overrides = {}) => {
     setSaving(true);
     try {
@@ -265,19 +275,20 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         updated_at: now,
         ...overrides,
       };
+      const done = payload.status === 'completed' && (!task || task.status !== 'completed');
       if (!isEdit) {
         payload.date_received = now;
         payload.team_id = activeTeamId;
         if (!isGuest) payload.created_by = user?.id;
       }
-      if (becomingDone) payload.date_completed = now;
+      if (done) payload.date_completed = now;
 
       const { data: saved, error: err } = await writeTask(isEdit, task?.id, payload);
       if (err) throw err;
 
       const leavingProgress = task?.status === 'in_progress' && ['open', 'on_hold'].includes(payload.status);
       if (!isEdit && !isGuest) awardTaskCreatedXp(user?.id);
-      if (becomingDone && !isGuest) awardTaskCompletedXp(user?.id, payload.complexity, { roi: payload.roi, status: task?.status });
+      if (done && !isGuest) awardTaskCompletedXp(user?.id, payload.complexity, { roi: payload.roi, status: task?.status });
 
       if (!isEdit && !isGuest && addToQueue && payload.status !== 'completed') {
         const { data: pos } = await supabase.from('queue').select('position').eq('team_id', activeTeamId)
@@ -285,8 +296,8 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         await supabase.from('queue').insert({ task_id: saved.id, team_id: activeTeamId, position: (pos?.[0]?.position || 0) + 1 });
         queueChanged();
       }
-      if (becomingDone || leavingProgress) {
-        if (becomingDone) await supabase.from('queue').delete().eq('task_id', saved.id);
+      if (done || leavingProgress) {
+        if (done) await supabase.from('queue').delete().eq('task_id', saved.id);
         if (task?.status === 'in_progress') {
           const { data: next } = await supabase.from('queue').select('id, task_id').eq('team_id', activeTeamId).order('position').limit(1);
           if (next?.length) {
@@ -309,7 +320,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         setTimeout(() => titleRef.current?.focus(), 30);
       } else {
         draft.clear();
-        toast(isEdit ? (becomingDone ? 'Task completed' : 'Changes saved') : 'Task created');
+        toast(isEdit ? (done ? 'Task completed' : 'Changes saved') : 'Task created');
         onSaved?.(saved);
         onClose();
       }
@@ -521,6 +532,11 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
             <span className="spacer" />
             {error && <span key={errKey} className="field-error wiggle ts-err">{error}</span>}
             <button type="button" className="btn btn-ghost" onClick={close}>{batchCount ? 'Done' : 'Cancel'}</button>
+            {isEdit && !isGuest && task.status !== 'completed' && (
+              <button type="button" className="btn ts-complete" onClick={markComplete} disabled={saving}>
+                <Icon name="check" size={14} stroke={2.6} />Mark complete
+              </button>
+            )}
             <button type="button" className="btn btn-primary" onClick={submit} disabled={saving}>
               {saving ? <span className="spinner" /> : null}
               {isEdit ? 'Save changes' : batch ? 'Create & add another' : 'Create task'}

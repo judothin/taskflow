@@ -80,3 +80,13 @@
   .ts-body { min-height: 110px; }
   .ts-err { flex-basis: 100%; order: -1; max-width: none; }
 }
+
+/* Footer "Mark complete" — the obvious way to finish a task. */
+.ts-complete {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+  font-weight: 600;
+}
+.ts-complete:hover { background: color-mix(in srgb, var(--success) 88%, #000); border-color: transparent; color: #fff; }
+.ts-complete:disabled { opacity: 0.6; }

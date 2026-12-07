@@ -4,11 +4,12 @@ import { format, isSameDay, parseISO } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers } from '../lib/teams';
-import { openTask, tasksChanged, TASKS_CHANGED } from '../lib/events';
+import { openTask, tasksChanged, openContextMenu, copyText, TASKS_CHANGED } from '../lib/events';
 import { taskTitle, taskPreview, pageLabel, isUrl } from '../lib/taskText';
 import { TopBarPortal } from '../context/HeaderActionsContext';
 import useIsPhone from '../lib/useIsPhone';
 import CompletionCalendar from '../components/CompletionCalendar';
+import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import {
   Icon, Menu, MenuItem, MenuSep, useMenu, ConfirmDialog, Lightbox, toast,
   Avatar, Empty, SearchInput, SkeletonRows, shortDate, fullName, cap,
@@ -48,6 +49,7 @@ export default function Completed() {
   const location = useLocation();
   const { activeTeamId } = useTeam();
   const isPhone = useIsPhone();
+  const [view, setView] = useViewMode('completed');
 
   const [tasks, setTasks] = useState([]);
   const [users, setUsers] = useState([]);
@@ -186,6 +188,7 @@ export default function Completed() {
         <TopBarPortal>
           <SearchInput value={search} onChange={setSearch} placeholder="Search completed tasks" className="cp-topsearch" />
           {sortButton}
+          <ViewToggle value={view} onChange={setView} />
         </TopBarPortal>
       )}
 
@@ -223,6 +226,16 @@ export default function Completed() {
                     count={p.count}
                     active={person === p.name}
                     onClick={() => setPerson(person === p.name ? 'all' : p.name)}
+                    onMenu={(e) => openContextMenu(e, {
+                      title: p.name,
+                      sub: `${p.count} completed`,
+                      items: [
+                        person === p.name
+                          ? { icon: 'users', label: 'Show everyone', onClick: () => setPerson('all') }
+                          : { icon: 'user', label: `Show only ${p.name.split(' ')[0]}`, onClick: () => setPerson(p.name) },
+                        { icon: 'copy', label: 'Copy name', onClick: () => copyText(p.name) },
+                      ],
+                    })}
                     avatar={<Avatar person={p.user} name={p.name} size={24} />}
                   />
                 ))}
@@ -250,13 +263,14 @@ export default function Completed() {
           <div className="cp-phone-tools anim-rise">
             <SearchInput value={search} onChange={setSearch} placeholder="Search completed tasks" />
             {sortButton}
+            <ViewToggle value={view} onChange={setView} />
           </div>
         )}
 
         {error && <div className="notice notice-error cp-error"><Icon name="alert" size={15} />{error}</div>}
 
-        <div className="table cp-table">
-          <div className="table-head">
+        <div className={`table cp-table ${view === 'cards' ? 'cp-is-cards' : ''}`}>
+          {view !== 'cards' && <div className="table-head">
             <span>Task</span>
             <span>Page</span>
             <span>ROI</span>
@@ -264,7 +278,7 @@ export default function Completed() {
             <span>Noticed by</span>
             <span>Completed</span>
             <span />
-          </div>
+          </div>}
 
           {loading ? (
             <SkeletonRows rows={6} widths={['38%', '12%', '8%', '9%', '12%', '7%']} />
@@ -283,9 +297,10 @@ export default function Completed() {
                 : 'Tasks marked as complete will show up here.'}
             </Empty>
           ) : (
-            <div className="stagger" key={filterKey}>
+            <div className={`stagger ${view === 'cards' ? 'cp-cards' : ''}`} key={`${filterKey}|${view}`}>
               {filtered.slice(0, limit).map(t => (
                 <CompletedRow
+                  card={view === 'cards'}
                   key={t.id}
                   task={t}
                   onReopen={() => reopen(t)}
@@ -326,9 +341,9 @@ export default function Completed() {
   );
 }
 
-function PersonButton({ label, count, active, onClick, avatar }) {
+function PersonButton({ label, count, active, onClick, avatar, onMenu }) {
   return (
-    <button type="button" className={`cp-person ${active ? 'is-on' : ''}`} onClick={onClick} aria-pressed={active}>
+    <button type="button" className={`cp-person ${active ? 'is-on' : ''}`} onClick={onClick} aria-pressed={active} onContextMenu={onMenu}>
       {avatar}
       <span className="cp-person-name truncate">{label}</span>
       <span key={count} className="cp-person-count bump">{count}</span>
@@ -336,22 +351,72 @@ function PersonButton({ label, count, active, onClick, avatar }) {
   );
 }
 
-function CompletedRow({ task, onReopen, onDelete, onShot }) {
+function CompletedRow({ task, onReopen, onDelete, onShot, card }) {
   const menu = useMenu();
   const inside = (e) => e.currentTarget.contains(e.target);
   const title = taskTitle(task);
   const prio = task.roi === 'high' || task.roi === 'critical' ? 'prio-high' : '';
 
+  const menuEl = (
+    <>
+      <button
+        type="button"
+        ref={menu.anchorRef}
+        className="btn btn-ghost btn-sm btn-icon cp-more"
+        onClick={(e) => { e.stopPropagation(); menu.toggle(); }}
+        aria-label="Task actions"
+        aria-haspopup="menu"
+        aria-expanded={menu.open}
+      >
+        <Icon name="more" size={15} />
+      </button>
+      <Menu {...menu.props} align="end">
+        <MenuItem icon="arrowUpRight" onClick={() => openTask(task)}>Open</MenuItem>
+        {task.png_url && <MenuItem icon="image" onClick={onShot}>View screenshot</MenuItem>}
+        <MenuItem icon="undo" onClick={onReopen}>Reopen</MenuItem>
+        <MenuSep />
+        <MenuItem icon="trash" danger onClick={onDelete}>Delete</MenuItem>
+      </Menu>
+    </>
+  );
+  const rowEvents = {
+    role: 'button',
+    tabIndex: 0,
+    // The menu is portalled, but React still bubbles its clicks up here —
+    // only react to events that really happened inside the row.
+    onClick: (e) => { if (inside(e)) openTask(task); },
+    onKeyDown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openTask(task); },
+    onContextMenu: (e) => { if (!inside(e)) return; e.preventDefault(); menu.setOpen(true); },
+  };
+
+  if (card) {
+    return (
+      <div className={`cp-card ${menu.open ? 'is-selected' : ''}`} {...rowEvents}>
+        {task.png_url && <div className="cp-card-img"><img src={task.png_url} alt="" loading="lazy" /></div>}
+        <div className="cp-card-body">
+          <div className="cp-card-top">
+            <span className="cp-check" aria-hidden="true"><Icon name="check" size={11} stroke={3} /></span>
+            <span className="cp-card-title">{title}</span>
+            {menuEl}
+          </div>
+          {task.page && <div className="cp-card-page truncate"><Icon name="link" size={12} />{pageLabel(task.page)}</div>}
+          <div className="cp-card-meta">
+            <span className="truncate">{task.completed_by || '—'}</span>
+            <span className="spacer" />
+            <span className={prio}>{cap(task.roi) || ''}</span>
+            <span className="mono t-3" title={task.date_completed ? format(new Date(task.date_completed), 'MMM d, yyyy · h:mm a') : ''}>
+              {shortDate(task.date_completed) || '—'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`table-row cp-row ${menu.open ? 'is-selected' : ''}`}
-      role="button"
-      tabIndex={0}
-      // The menu is portalled, but React still bubbles its clicks up here —
-      // only react to events that really happened inside the row.
-      onClick={(e) => { if (inside(e)) openTask(task); }}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openTask(task); }}
-      onContextMenu={(e) => { if (!inside(e)) return; e.preventDefault(); menu.setOpen(true); }}
+      {...rowEvents}
     >
       <div className="table-cell cp-task">
         <span className="cp-check" aria-hidden="true"><Icon name="check" size={11} stroke={3} /></span>
@@ -371,26 +436,7 @@ function CompletedRow({ task, onReopen, onDelete, onShot }) {
       <div className="table-cell cp-date" title={task.date_completed ? format(new Date(task.date_completed), 'MMM d, yyyy · h:mm a') : ''}>
         {shortDate(task.date_completed) || '—'}
       </div>
-      <div className="table-cell cp-actions">
-        <button
-          type="button"
-          ref={menu.anchorRef}
-          className="btn btn-ghost btn-sm btn-icon cp-more"
-          onClick={(e) => { e.stopPropagation(); menu.toggle(); }}
-          aria-label="Task actions"
-          aria-haspopup="menu"
-          aria-expanded={menu.open}
-        >
-          <Icon name="more" size={15} />
-        </button>
-        <Menu {...menu.props} align="end">
-          <MenuItem icon="arrowUpRight" onClick={() => openTask(task)}>Open</MenuItem>
-          {task.png_url && <MenuItem icon="image" onClick={onShot}>View screenshot</MenuItem>}
-          <MenuItem icon="undo" onClick={onReopen}>Reopen</MenuItem>
-          <MenuSep />
-          <MenuItem icon="trash" danger onClick={onDelete}>Delete</MenuItem>
-        </Menu>
-      </div>
+      <div className="table-cell cp-actions">{menuEl}</div>
     </div>
   );
 }

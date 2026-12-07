@@ -24,29 +24,7 @@
 /* Aside sections */
 .cs-section { animation: tf-rise var(--dur-4) var(--ease-out) 60ms both; }
 .cs-section + .cs-section { animation-delay: 120ms; padding-top: 26px; border-top: 1px solid var(--border); }
-.cs-file-search .input { height: 40px; }
 
-.cs-files { margin-top: 12px; }
-.cs-file-list { display: flex; flex-direction: column; gap: 2px; max-height: 420px; overflow-y: auto; margin: 0 -8px; padding: 0 0 2px; }
-.cs-file {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 8px 8px;
-  border-radius: var(--r);
-  cursor: pointer;
-  user-select: none;
-  transition: background-color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
-}
-.cs-file:hover { background: var(--hover); }
-.cs-file:active { transform: scale(0.985); }
-.cs-file .check { margin-top: 3px; }
-.cs-file-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.cs-file-name { font-size: 13.5px; color: var(--text); line-height: 1.4; }
-.cs-file-sub { font-size: 12.5px; color: var(--text-3); line-height: 1.35; }
-.cs-file.is-on .cs-file-name { font-weight: 500; }
-.cs-file-skel { display: flex; align-items: center; gap: 12px; height: 46px; }
-.cs-none { padding: 14px 0 4px; font-size: 13.5px; color: var(--text-3); animation: tf-fade-in var(--dur-3) ease both; }
 
 /* Tags */
 .cs-tags-note { margin-bottom: 12px; }
@@ -98,15 +76,9 @@
 
 @media (max-width: 768px) {
   .cs-body { min-height: 200px; flex: none; font-size: 16px; }
-  .cs-file-list { max-height: none; }
-  .cs-file { padding: 10px 8px; }
   .cs-tag { height: 36px; }
   .cs-swatch { width: 28px; height: 28px; }
   .cs-newtag-row { flex-wrap: wrap; }
   .cs-newtag-preview { max-width: 100%; }
 }
 
-/* Files label with the "New file" button beside it */
-.cs-files-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.cs-files-head .btn { margin-top: -4px; flex-shrink: 0; }
-.cs-none .btn-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }

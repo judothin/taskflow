@@ -17,7 +17,7 @@ import './GlobalSearch.css';
 // Command palette — "/" anywhere (GlobalShortcuts fires the event), the
 // top-bar search button, or the phone "More" sheet.
 //   window.dispatchEvent(new CustomEvent('open-global-search'))
-// Searches the team's tasks, review posts, context, files and guest
+// Searches the team's tasks, review posts, context and guest
 // submissions, plus pages, settings sections and quick actions.
 // ══════════════════════════════════════════════════════════════
 export const OPEN_EVENT = 'open-global-search';
@@ -25,23 +25,21 @@ export const OPEN_EVENT = 'open-global-search';
 // Context first, deliberately: an entry there is something a person wrote
 // down BECAUSE it was hard to find, so when it matches it's almost always the
 // answer. Everything else is raw records that happen to contain the words.
-const GROUP_ORDER = ['action', 'context', 'page', 'task', 'review', 'file', 'submission'];
+const GROUP_ORDER = ['action', 'context', 'page', 'task', 'review', 'submission'];
 const GROUP_LABEL = {
   action: 'Actions', context: 'Context', page: 'Go to', task: 'Tasks',
-  review: 'Review', file: 'Files', submission: 'Submissions',
+  review: 'Review', submission: 'Submissions',
 };
 const TYPE_ICON = {
-  context: 'book', task: 'tasks', review: 'eye', file: 'fileCode', submission: 'inbox',
+  context: 'book', task: 'tasks', review: 'eye', submission: 'inbox',
 };
 const PER_GROUP = 6;
 
 const PAGES = [
   { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: 'home' },
-  { id: 'tasks', title: 'Tasks', to: '/tasks', icon: 'tasks' },
   { id: 'completed', title: 'Completed', to: '/completed', icon: 'done' },
   { id: 'review', title: 'Ready for review', to: '/review', icon: 'eye' },
   { id: 'context', title: 'Context', to: '/context', icon: 'book' },
-  { id: 'files', title: 'Files', to: '/files', icon: 'fileCode' },
   { id: 'submissions', title: 'Submissions', to: '/submissions', icon: 'inbox' },
   { id: 'team-activity', title: 'Team activity', to: '/team-activity', icon: 'activity', adminOnly: true },
   { id: 'settings', title: 'Settings', to: '/settings', icon: 'settings' },
@@ -71,7 +69,7 @@ export default function GlobalSearch() {
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState({ context: [], tasks: [], reviews: [], files: [], submissions: [] });
+  const [data, setData] = useState({ context: [], tasks: [], reviews: [], submissions: [] });
   const inputRef = useRef(null);
   const listRef = useRef(null);
   const [hl, setHl] = useState(null); // highlight box { y, h }
@@ -116,12 +114,11 @@ export default function GlobalSearch() {
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const [context, tasks, reviews, files, submissions] = await Promise.all([
+      const [context, tasks, reviews, submissions] = await Promise.all([
         supabase.from('context_entries').select('*').eq('team_id', activeTeamId).order('updated_at', { ascending: false }).limit(500),
         // select('*') so the newer nullable `title` column comes along when it exists.
         supabase.from('tasks').select('*').eq('team_id', activeTeamId).order('date_received', { ascending: false }).limit(500),
         supabase.from('review_posts').select('id, title, url, description, status').eq('team_id', activeTeamId).order('updated_at', { ascending: false }).limit(300),
-        supabase.from('file_entries').select('id, name, path, section, description').eq('team_id', activeTeamId).limit(500),
         supabase.from('submissions').select('id, page, feedback, noticed_by, status').eq('team_id', activeTeamId).order('created_at', { ascending: false }).limit(300),
       ]);
       if (cancelled) return;
@@ -129,7 +126,6 @@ export default function GlobalSearch() {
         context: context.data || [],
         tasks: tasks.data || [],
         reviews: reviews.data || [],
-        files: files.data || [],
         submissions: submissions.data || [],
       });
       setLoading(false);
@@ -195,18 +191,6 @@ export default function GlobalSearch() {
       to: `/review?post=${r.id}`,
     }));
 
-    const files = searchRank(data.files, q, f => [
-      { text: f.name, weight: 3 },
-      { text: f.path, weight: 2 },
-      { text: f.section, weight: 1.5 },
-      { text: f.description, weight: 1 },
-    ]).map(f => ({
-      type: 'file', id: f.id, title: f.name || f.path || 'File',
-      subtitle: [f.section, f.path].filter(Boolean).join(' · '),
-      ext: (f.name || '').split('.').pop()?.slice(0, 4),
-      to: `/files?id=${f.id}`, mono: true,
-    }));
-
     const submissions = searchRank(data.submissions, q, s => [
       { text: s.page, weight: 3 },
       { text: htmlToText(s.feedback), weight: 1 },
@@ -217,7 +201,7 @@ export default function GlobalSearch() {
       to: '/submissions',
     }));
 
-    const byType = { action: actions, context, page: pages, task: tasks, review: reviews, file: files, submission: submissions };
+    const byType = { action: actions, context, page: pages, task: tasks, review: reviews, submission: submissions };
     return GROUP_ORDER
       .map(type => ({ type, items: (byType[type] || []).slice(0, PER_GROUP) }))
       .filter(g => g.items.length > 0);
@@ -267,7 +251,7 @@ export default function GlobalSearch() {
             <input
               ref={inputRef}
               className="gs-input"
-              placeholder="Search tasks, reviews, context, files…"
+              placeholder="Search tasks, reviews, context…"
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={onKeyDown}
@@ -328,9 +312,7 @@ export default function GlobalSearch() {
                         onContextMenu={item.type === 'task' ? (e) => openTaskMenu(e, item.id) : undefined}
                       >
                         <span className="gs-row-icon">
-                          {item.type === 'file' && item.ext
-                            ? <span className="gs-ext">{item.ext}</span>
-                            : <Icon name={item.icon || TYPE_ICON[item.type] || 'arrowRight'} size={15} />}
+                          <Icon name={item.icon || TYPE_ICON[item.type] || 'arrowRight'} size={15} />
                         </span>
                         <span className="gs-row-text">
                           <span className={`gs-row-title ${item.mono ? 'mono' : ''}`}>{item.title}</span>

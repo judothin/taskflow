@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format, isToday, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay, subDays, subMonths, getDate, getDaysInMonth } from 'date-fns';
+import { format, isToday, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay, subMonths, getDate, getDaysInMonth } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -9,13 +9,40 @@ import { completeTask } from '../lib/completeTask';
 import useRefresh from '../lib/useRefresh';
 import { taskTitle, pageLabel, taskBodyHtml, htmlToText, isUrl } from '../lib/taskText';
 import { asSubtasks, sortSubtasks, subtaskProgress } from '../lib/subtasks';
-import { openTask, openTaskMenu, openNewTask, tasksChanged, queueChanged, TASKS_CHANGED, QUEUE_CHANGED } from '../lib/events';
+import { openTask, openTaskMenu, openNewTask, growFrom, openContextMenu, copyText, tasksChanged, queueChanged, TASKS_CHANGED, QUEUE_CHANGED } from '../lib/events';
 import { TopBarPortal } from '../context/HeaderActionsContext';
 import TaskTable, { GROUPS } from '../components/TaskTable';
-import { Icon, Menu, MenuItem, useMenu, SearchInput, Lightbox, shortDate, cap, toast, fullName } from '../ui';
+import BulkActionBar from '../components/BulkActionBar';
+import ViewToggle, { useViewMode } from '../components/ViewToggle';
+import useBulkSelect from '../lib/useBulkSelect';
+import { Icon, Menu, MenuItem, MenuSep, MenuLabel, useMenu, SearchInput, Tabs, Lightbox, shortDate, cap, toast, fullName } from '../ui';
 import './Dashboard.css';
 
 const CACHE = 'tf-dash-cache-v2';
+
+// The task list's tabs and sorts (this used to be the separate Tasks page).
+const TABS = [
+  { value: 'active', label: 'Active' },
+  { value: 'open', label: 'Open' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'on_hold', label: 'On hold' },
+  { value: 'critical', label: 'Critical' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'all', label: 'All' },
+];
+const SORTS = [
+  { value: 'date_desc', label: 'Newest first' },
+  { value: 'date_asc', label: 'Oldest first' },
+  { value: 'roi', label: 'Priority' },
+  { value: 'due', label: 'Due date' },
+];
+const ROI_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+const matchTab = (t, tab) => {
+  if (tab === 'all') return true;
+  if (tab === 'active') return t.status !== 'completed';
+  if (tab === 'critical') return t.status !== 'completed' && (t.status === 'critical' || t.roi === 'critical');
+  return t.status === tab;
+};
 const loadCache = (team) => {
   try { const c = JSON.parse(localStorage.getItem(CACHE)); return c && c.team === team ? c : null; } catch { return null; }
 };
@@ -192,6 +219,15 @@ function MonthChart({ completed, month, color }) {
   const max = Math.max(1, ...days.map(d => counts.get(format(d, 'yyyy-MM-dd')) || 0));
   const todayIdx = days.findIndex(d => isToday(d));
   const [hover, setHover] = useState(null);
+  const navigate = useNavigate();
+  const dayMenu = (e, d, n) => openContextMenu(e, {
+    title: format(d, 'EEEE, MMM d'),
+    sub: `${n} completed`,
+    items: [
+      { icon: 'done', label: 'See what was completed', disabled: !n, onClick: () => navigate('/completed', { state: { date: format(d, 'yyyy-MM-dd') } }) },
+      { icon: 'copy', label: 'Copy count', onClick: () => copyText(`${format(d, 'MMM d')}: ${n} completed`) },
+    ],
+  });
 
   return (
     <div className="db-chart" style={color ? { '--chart': color } : undefined} onMouseLeave={() => setHover(null)}>
@@ -204,6 +240,7 @@ function MonthChart({ completed, month, color }) {
               key={i}
               className={`db-bar-slot ${isToday(d) ? 'is-today' : ''} ${hover === i ? 'is-hover' : ''}`}
               onMouseEnter={() => setHover(i)}
+              onContextMenu={(e) => dayMenu(e, d, n)}
             >
               {n > 0 ? (
                 <span className="db-bar" style={{ height: `${Math.max(8, (n / max) * 100)}%`, animationDelay: `${i * 14}ms` }} />
@@ -228,12 +265,12 @@ function MonthChart({ completed, month, color }) {
   );
 }
 
-/** Highlights under the chart: top month, best day, streak, pace, top finisher. */
-function MonthInsights({ completed, month, ready }) {
+/** Highlights under the chart: totals, top month, best day, pace. */
+function MonthInsights({ completed, month, ready, doneToday }) {
+  const navigate = useNavigate();
   const ins = useMemo(() => {
     const byMonth = new Map();
     const byDay = new Map();
-    const people = new Map();
     const lastMonth = subMonths(month, 1);
     const dom = getDate(month);
     let thisSoFar = 0;
@@ -247,31 +284,25 @@ function MonthInsights({ completed, month, ready }) {
       byDay.set(dk, (byDay.get(dk) || 0) + 1);
       if (isSameMonth(d, month)) {
         thisSoFar += 1;
-        (t.completed_by || '').split(',').map(n => n.trim()).filter(Boolean)
-          .forEach(n => people.set(n, (people.get(n) || 0) + 1));
       } else if (isSameMonth(d, lastMonth) && getDate(d) <= dom) {
         lastSoFar += 1;
       }
     });
     const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0] || null;
 
-    // Streak: consecutive days with a completion, ending today (or yesterday if nothing yet today).
-    let streak = 0;
-    let cur = startOfDay(new Date());
-    if (!byDay.has(format(cur, 'yyyy-MM-dd'))) cur = subDays(cur, 1);
-    while (byDay.has(format(cur, 'yyyy-MM-dd'))) { streak += 1; cur = subDays(cur, 1); }
 
     const topMonth = top(byMonth);
     const bestDay = top(byDay);
-    const topPerson = top(people);
     const pace = lastSoFar ? Math.round(((thisSoFar - lastSoFar) / lastSoFar) * 100) : null;
     const avg = thisSoFar / dom;
     const projected = Math.round(avg * getDaysInMonth(month));
-    return { topMonth, bestDay, topPerson, streak, pace, avg, projected, lastSoFar, thisSoFar };
+    return { topMonth, bestDay, pace, avg, projected, lastSoFar, thisSoFar };
   }, [completed, month]);
 
   const dash = <span className="t-3">–</span>;
   const rows = [
+    { k: 'Done today', v: doneToday ? <span className="t-ok">{doneToday}</span> : '0' },
+    { k: 'Total completed', v: <span className="t-ok">{completed.length.toLocaleString()}</span>, allTime: true },
     {
       k: 'Top month',
       v: ins.topMonth ? <>{format(new Date(`${ins.topMonth[0]}-01T00:00:00`), 'MMM yyyy')} <span className="db-ins-n">{ins.topMonth[1]}</span></> : dash,
@@ -280,11 +311,6 @@ function MonthInsights({ completed, month, ready }) {
     {
       k: 'Best day',
       v: ins.bestDay ? <>{format(new Date(`${ins.bestDay[0]}T00:00:00`), 'MMM d, yyyy')} <span className="db-ins-n">{ins.bestDay[1]}</span></> : dash,
-      allTime: true,
-    },
-    {
-      k: 'Streak',
-      v: ins.streak ? `${ins.streak} day${ins.streak === 1 ? '' : 's'}` : dash,
       allTime: true,
     },
     { k: 'Daily average', v: ins.thisSoFar ? ins.avg.toFixed(1) : dash },
@@ -298,16 +324,27 @@ function MonthInsights({ completed, month, ready }) {
       ),
       allTime: true,
     },
-    {
-      k: 'Top finisher',
-      v: ins.topPerson ? <span className="truncate">{ins.topPerson[0]} <span className="db-ins-n">{ins.topPerson[1]}</span></span> : dash,
-    },
   ];
 
   return (
     <dl className="db-ins">
       {rows.map((r, i) => (
-        <div key={r.k} className="db-ins-row" style={{ animationDelay: `${100 + i * 25}ms` }}>
+        <div
+          key={r.k}
+          className="db-ins-row"
+          style={{ animationDelay: `${100 + i * 25}ms` }}
+          onContextMenu={(e) => {
+            const value = e.currentTarget.querySelector('dd')?.innerText.replace(/\s+/g, ' ').trim();
+            openContextMenu(e, {
+              title: r.k,
+              sub: value,
+              items: [
+                { icon: 'copy', label: 'Copy', onClick: () => copyText(`${r.k}: ${value}`) },
+                { icon: 'done', label: 'Open Completed', onClick: () => navigate('/completed') },
+              ],
+            });
+          }}
+        >
           <dt>{r.k}</dt>
           <dd>{r.allTime && !ready ? dash : r.v}</dd>
         </div>
@@ -327,12 +364,18 @@ export default function Dashboard() {
   const [fresh, setFresh] = useState(false); // full history loaded (cache only holds this month)
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem('tf-dash-group') || 'status');
-  const [statFilter, setStatFilter] = useState(null);
+  const [tab, setTab] = useState('active');
+  const [roi, setRoi] = useState('all');
+  const [assignee, setAssignee] = useState('all');
+  const [sort, setSort] = useState('date_desc');
+  const bulk = useBulkSelect();
+  const [view, setView] = useViewMode('dashboard');
+  const filterMenu = useMenu();
+  const sortMenu = useMenu();
   const [busy, setBusy] = useState(null);
   const groupMenu = useMenu();
   const tableRef = useRef(null);
   const myName = fullName(profile);
-  const navigate = useNavigate();
   const [gallery, setGallery] = useState(null); // { images, index }
   const viewImages = React.useCallback((images, index = 0) => setGallery({ images, index: Math.max(0, index) }), []);
 
@@ -346,7 +389,7 @@ export default function Dashboard() {
     if (isStale()) return;
     setTasks(all || []);
     setQueue(q || []);
-    setUsers(members || []);
+    setUsers((members || []).sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '')));
     setLoading(false);
     setFresh(true);
     try {
@@ -382,14 +425,6 @@ export default function Dashboard() {
   const monthDone = completed.filter(t => t.date_completed && isSameMonth(new Date(t.date_completed), month));
   const doneToday = completed.filter(t => t.date_completed && isToday(new Date(t.date_completed))).length;
 
-  const stats = [
-    { key: 'critical', label: 'Critical', n: active.filter(t => t.status === 'critical' || t.roi === 'critical').length },
-    { key: 'open', label: 'Open', n: active.filter(t => t.status === 'open').length },
-    { key: 'in_progress', label: 'In progress', n: inProgress.length },
-    { key: 'on_hold', label: 'On hold', n: active.filter(t => t.status === 'on_hold').length },
-    { key: 'completed', label: 'Completed', n: completed.length, ok: true, to: '/completed' },
-    { key: 'today', label: 'Done today', n: doneToday, to: '/completed' },
-  ];
 
   // ── Focus actions ──
   const start = async (t) => {
@@ -453,23 +488,30 @@ export default function Dashboard() {
     onDragEnd: () => { setDragId(null); setDrop(null); },
   });
 
-  // ── All active tasks ──
-  const shown = useMemo(() => {
-    let list = active;
-    if (statFilter === 'critical') list = list.filter(t => t.status === 'critical' || t.roi === 'critical');
-    else if (statFilter) list = list.filter(t => t.status === statFilter);
-    const q = search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(t => [taskTitle(t), t.page, t.noticed_by, t.feedback].some(v => (v || '').toLowerCase().includes(q)));
-    }
-    return list;
-  }, [active, statFilter, search]);
+  // ── All tasks: tabs, search, filters, sort, bulk select ──
+  const counts = useMemo(() => {
+    const c = {};
+    TABS.forEach(x => { c[x.value] = tasks.filter(t => matchTab(t, x.value)).length; });
+    return c;
+  }, [tasks]);
 
-  const pickStat = (s) => {
-    if (s.to) { navigate(s.to); return; }
-    setStatFilter(f => (f === s.key ? null : s.key));
-    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
-  };
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = tasks.filter(t => matchTab(t, tab)
+      && (roi === 'all' || t.roi === roi)
+      && (assignee === 'all' || (assignee === 'none' ? !t.assignee_id : t.assignee_id === assignee))
+      && (!q || [taskTitle(t), t.page, t.noticed_by, t.feedback, t.completed_by].some(v => (v || '').toLowerCase().includes(q))));
+    return [...list].sort((x, y) => {
+      if (sort === 'date_asc') return new Date(x.date_received) - new Date(y.date_received);
+      if (sort === 'roi') return (ROI_RANK[x.roi] ?? 4) - (ROI_RANK[y.roi] ?? 4);
+      if (sort === 'due') return (x.due_date || '9999').localeCompare(y.due_date || '9999');
+      return new Date(y.date_received) - new Date(x.date_received);
+    });
+  }, [tasks, tab, roi, assignee, search, sort]);
+
+  const filterCount = (roi !== 'all') + (assignee !== 'all');
+  const allShownSelected = shown.length > 0 && shown.every(t => bulk.selectedIds.has(t.id));
+
   const setGroup = (g) => { setGroupBy(g); try { localStorage.setItem('tf-dash-group', g); } catch { /* ignore */ } };
 
   const hasFocus = inProgress.length > 0 || upNext.length > 0;
@@ -486,7 +528,10 @@ export default function Dashboard() {
         />
       )}
       <TopBarPortal>
-        <button type="button" className="btn btn-primary" onClick={() => openNewTask()}>
+        <button type="button" className={`btn ${bulk.selectMode ? 'btn-primary' : ''} hide-phone`} onClick={bulk.toggleSelectMode}>
+          <Icon name="check" size={14} />{bulk.selectMode ? 'Done' : 'Select'}
+        </button>
+        <button type="button" className="btn btn-primary" onClick={(e) => { growFrom(e.currentTarget); openNewTask(); }}>
           <Icon name="plus" size={15} stroke={2.2} /><span className="hide-phone">New task</span><span className="show-phone">New</span>
         </button>
       </TopBarPortal>
@@ -555,52 +600,81 @@ export default function Dashboard() {
             <span className="db-alltime">{completed.length} all-time</span>
           </div>
           <MonthChart completed={monthDone} month={month} color={profile?.color} />
-          <MonthInsights completed={completed} month={month} ready={fresh} />
-          <div className="db-stats">
-            {stats.map((s, i) => (
-              <button
-                key={s.key} type="button"
-                className={`db-stat stat stat-btn ${statFilter === s.key ? 'is-on' : ''}`}
-                onClick={() => pickStat(s)}
-                style={{ animationDelay: `${120 + i * 30}ms` }}
-              >
-                <span key={s.n} className={`stat-num ${s.ok ? 't-ok' : ''}`}>{loading ? '–' : s.n}</span>
-                <span className="stat-label">{s.label}</span>
-              </button>
-            ))}
-          </div>
+          <MonthInsights completed={completed} month={month} ready={fresh} doneToday={doneToday} />
         </section>
       </div>
 
       <section className="db-all" ref={tableRef}>
         <div className="db-all-head">
           <h2 className="section-title">
-            {statFilter ? `${stats.find(s => s.key === statFilter)?.label} tasks` : 'All active tasks'}
-            {statFilter && (
-              <button type="button" className="db-clear" onClick={() => setStatFilter(null)}>
-                <Icon name="x" size={12} />Clear
+            Tasks
+            <span className="db-all-sub t-3">{counts.active} active · {counts.completed} completed</span>
+          </h2>
+        </div>
+
+        <div className="db-toolbar">
+          <Tabs value={tab} onChange={setTab} items={TABS.map(x => ({ ...x, count: counts[x.value] }))} />
+          <div className="db-toolbar-right">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search tasks" className="db-search" />
+            {bulk.selectMode && (
+              <button type="button" className="btn btn-ghost anim-pop" onClick={() => bulk.toggleAll(shown.map(t => t.id))}>
+                {allShownSelected ? 'Clear all' : 'Select all'}
               </button>
             )}
-          </h2>
-          <div className="toolbar">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search tasks" />
-            <button ref={groupMenu.anchorRef} type="button" className="btn" onClick={groupMenu.toggle}>
+            <button ref={filterMenu.anchorRef} type="button" className="btn" onClick={filterMenu.toggle}>
+              <Icon name="filter" size={14} />Filter
+              {filterCount > 0 && <span key={filterCount} className="db-badge bump">{filterCount}</span>}
+            </button>
+            <button ref={sortMenu.anchorRef} type="button" className="btn" onClick={sortMenu.toggle}>
+              {SORTS.find(x => x.value === sort)?.label}<Icon name="chevronDown" size={13} />
+            </button>
+            <button ref={groupMenu.anchorRef} type="button" className="btn hide-phone" onClick={groupMenu.toggle}>
               Group: {GROUPS.find(g => g.value === groupBy)?.label}
             </button>
-            <Menu {...groupMenu.props} align="end" width={180}>
-              {GROUPS.map(g => <MenuItem key={g.value} checked={groupBy === g.value} onClick={() => setGroup(g.value)}>{g.label}</MenuItem>)}
-            </Menu>
+            <ViewToggle value={view} onChange={setView} />
           </div>
         </div>
+
+        <Menu {...filterMenu.props} align="end" width={240}>
+          <MenuLabel>Priority</MenuLabel>
+          {['all', 'critical', 'high', 'medium', 'low'].map(r => (
+            <MenuItem key={r} checked={roi === r} onClick={() => setRoi(r)} keepOpen>{r === 'all' ? 'Any priority' : cap(r)}</MenuItem>
+          ))}
+          <MenuSep />
+          <MenuLabel>Assignee</MenuLabel>
+          <MenuItem checked={assignee === 'all'} onClick={() => setAssignee('all')} keepOpen>Anyone</MenuItem>
+          <MenuItem checked={assignee === 'none'} onClick={() => setAssignee('none')} keepOpen>Unassigned</MenuItem>
+          {users.map(u => <MenuItem key={u.id} checked={assignee === u.id} onClick={() => setAssignee(u.id)} keepOpen>{fullName(u)}</MenuItem>)}
+          {filterCount > 0 && (<><MenuSep /><MenuItem icon="x" onClick={() => { setRoi('all'); setAssignee('all'); }}>Clear filters</MenuItem></>)}
+        </Menu>
+        <Menu {...sortMenu.props} align="end" width={180}>
+          {SORTS.map(x => <MenuItem key={x.value} checked={sort === x.value} onClick={() => setSort(x.value)}>{x.label}</MenuItem>)}
+        </Menu>
+        <Menu {...groupMenu.props} align="end" width={180}>
+          {GROUPS.map(g => <MenuItem key={g.value} checked={groupBy === g.value} onClick={() => setGroup(g.value)}>{g.label}</MenuItem>)}
+        </Menu>
+
         <TaskTable
           tasks={shown}
           users={users}
           groupBy={groupBy}
           loading={loading && !tasks.length}
-          columns={['task', 'page', 'priority', 'noticed', 'posted']}
-          empty={search ? 'No tasks match that search.' : 'No active tasks. Enjoy it.'}
+          columns={['task', 'page', 'status', 'priority', 'assignee', 'due', 'posted']}
+          select={bulk.selectMode ? { ids: bulk.selectedIds, toggle: bulk.toggle } : null}
+          view={view}
+          empty={search || filterCount ? 'Nothing matches those filters.' : (tab === 'active' ? 'No active tasks. Enjoy it.' : 'No tasks here yet.')}
         />
       </section>
+
+      {bulk.selectMode && (
+        <BulkActionBar
+          selectedTasks={tasks.filter(t => bulk.selectedIds.has(t.id))}
+          users={users}
+          onChanged={refresh}
+          onClear={bulk.clear}
+          onExit={bulk.exitSelectMode}
+        />
+      )}
     </div>
     </LightboxCtx.Provider>
   );

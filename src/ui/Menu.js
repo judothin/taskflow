@@ -41,15 +41,23 @@ export function Menu({ anchorRef, open, onClose, align = 'start', width, point, 
         // Context menu: open at the cursor, growing away from it. Flip left
         // or up when there's no room, and grow out of the corner nearest the
         // cursor so it reads as coming from where you clicked.
+        // The UI-scale setting zooms <html>; the cursor arrives in screen
+        // pixels but left/top are zoomed CSS pixels, so convert first or the
+        // menu drifts away from the cursor.
+        const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        const px = point.x / zoom;
+        const py = point.y / zoom;
+        const zw = window.innerWidth / zoom;
+        const zh = window.innerHeight / zoom;
         const gap = 2;
-        const left = point.x + gap + w > vw - 8 ? Math.max(8, point.x - gap - w) : point.x + gap;
-        let top = point.y + gap;
+        const left = px + gap + w > zw - 8 ? Math.max(8, px - gap - w) : px + gap;
+        let top = py + gap;
         let up = false;
-        if (top + h > vh - 8) {
-          if (point.y - gap - h >= 8) { top = point.y - gap - h; up = true; } else top = Math.max(8, vh - h - 8);
+        if (top + h > zh - 8) {
+          if (py - gap - h >= 8) { top = py - gap - h; up = true; } else top = Math.max(8, zh - h - 8);
         }
-        const ox = Math.min(w, Math.max(0, point.x - left));
-        const oy = Math.min(h, Math.max(0, point.y - top));
+        const ox = Math.min(w, Math.max(0, px - left));
+        const oy = Math.min(h, Math.max(0, py - top));
         setPos({ left, top, up, origin: `${ox}px ${oy}px` });
         return;
       }

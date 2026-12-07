@@ -13,11 +13,9 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Onboarding from './pages/Onboarding';
 import Dashboard from './pages/Dashboard';
-import Tasks from './pages/Tasks';
 import Completed from './pages/Completed';
 import Settings from './pages/Settings';
 import Context from './pages/Context';
-import Files from './pages/Files';
 import GuestPortal from './pages/GuestPortal';
 import Submissions from './pages/Submissions';
 import Review from './pages/Review';
@@ -71,11 +69,11 @@ function TabFirstLoadRedirect() {
   return null;
 }
 
-/** /tasks/:id — the Tasks list with that task's sheet open on top. */
+/** /tasks/:id — the Dashboard with that task's sheet open on top (shared task links). */
 function TaskLink() {
   const { id } = useParams();
   useEffect(() => { const t = setTimeout(() => openTask(id), 60); return () => clearTimeout(t); }, [id]);
-  return <Tasks />;
+  return <Dashboard />;
 }
 
 function AppRoutes() {
@@ -89,17 +87,17 @@ function AppRoutes() {
       <Route path="/" element={<PrivateRoute><RequireTeam><Layout /></RequireTeam></PrivateRoute>}>
         <Route index element={<Navigate to={HOME} replace />} />
         <Route path="dashboard" element={<Dashboard />} />
-        <Route path="tasks" element={<Tasks />} />
+        <Route path="tasks" element={<Navigate to={HOME} replace />} />
         <Route path="tasks/:id" element={<TaskLink />} />
         <Route path="completed" element={<Completed />} />
         <Route path="review" element={<Review />} />
         <Route path="context" element={<Context />} />
-        <Route path="files" element={<Files />} />
+        <Route path="files" element={<Navigate to={HOME} replace />} />
         <Route path="submissions" element={<Submissions />} />
         <Route path="team-activity" element={<TeamActivity />} />
         <Route path="settings" element={<Settings />} />
         {/* Old addresses: pages that were folded in or removed. */}
-        <Route path="active" element={<Navigate to="/tasks" replace />} />
+        <Route path="active" element={<Navigate to={HOME} replace />} />
         <Route path="focus" element={<Navigate to={HOME} replace />} />
         <Route path="stats" element={<Navigate to={HOME} replace />} />
         <Route path="quicklog" element={<Navigate to={HOME} replace />} />

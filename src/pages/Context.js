@@ -1,138 +1,179 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { formatDistanceToNowStrict, differenceInDays } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { useTeam } from '../context/TeamContext';
 import { TopBarPortal } from '../context/HeaderActionsContext';
+import { fetchTeamMembers } from '../lib/teams';
 import useIsPhone from '../lib/useIsPhone';
 import { searchRank } from '../lib/fuzzySearch';
+import { openContextMenu, copyText } from '../lib/events';
 import {
-  Icon, Sheet, ConfirmDialog, Empty, SearchInput, SkeletonRows, toast, shortDate,
+  Avatar, Icon, Menu, MenuItem, MenuSep, useMenu, ConfirmDialog, Empty, SearchInput, toast, shortDate, fullName,
 } from '../ui';
 import ContextSheet, { CONTEXT_CHANGED, Tag, tagsOf, tagKey, teamTagsFrom } from '../components/ContextSheet';
-import { FileSheet } from './Files';
+import ContextComposer from '../components/ContextComposer';
 import './Context.css';
 
-// Team knowledge that isn't a task, a file or a project — "the captcha form is
-// an Elementor plugin called X". A subject to find it by, a description
-// holding what you actually want back later, the source files it's about and
-// any number of team-wide tags.
+// Context — the team's board. Each entry is a post: who wrote it, when, a
+// title, the notes themselves and team-wide tags. Newest activity first.
 
 export { ContextSheet };
 
-const preview = (text = '') => text.split(/\n+/).map(s => s.trim()).filter(Boolean).join(' · ');
+const LONG = 320; // characters before a post folds behind "Show more"
+const COL_MIN = 300; // narrowest a board column gets
+const COL_GAP = 16;
 
-function ContextRow({ entry, linkedCount, selected, onSelect }) {
-  const tags = tagsOf(entry);
-  return (
-    <button
-      type="button"
-      className={`ctx-row ${selected ? 'is-selected' : ''}`}
-      onClick={() => onSelect(entry.id)}
-      aria-current={selected ? 'true' : undefined}
-    >
-      <span className="ctx-row-top">
-        <span className="ctx-row-subject truncate">{entry.subject}</span>
-        {tags.length > 0 && (
-          <span className="ctx-row-tags">
-            {tags.slice(0, 3).map(t => <Tag key={tagKey(t)} tag={t} />)}
-            {tags.length > 3 && <span className="tag">+{tags.length - 3}</span>}
-          </span>
-        )}
-        {linkedCount > 0 && (
-          <span className="ctx-row-count mono">{linkedCount} file{linkedCount === 1 ? '' : 's'}</span>
-        )}
-      </span>
-      <span className="ctx-row-preview truncate">{preview(entry.description) || <span className="t-4">No description</span>}</span>
-    </button>
-  );
+function when(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return differenceInDays(new Date(), d) >= 7 ? shortDate(iso) : formatDistanceToNowStrict(d, { addSuffix: true });
 }
 
-function ContextDetail({ entry, files, onOpenFile, onAddFile, actions }) {
+function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags }) {
+  const menu = useMenu();
+  const [open, setOpen] = useState(false);
   const tags = tagsOf(entry);
-  const paragraphs = (entry.description || '').split(/\n+/).filter(s => s.trim());
+  const text = entry.description || '';
+  const long = text.length > LONG || text.split(/\n+/).filter(s => s.trim()).length > 5;
+  const paragraphs = text.split(/\n+/).filter(s => s.trim());
+  const edited = entry.updated_at && entry.created_at
+    && new Date(entry.updated_at) - new Date(entry.created_at) > 60 * 1000;
+  const name = author ? fullName(author) : 'Someone';
+
+  const copyLink = () => copyText(`${window.location.origin}/context?id=${entry.id}`, 'Link copied');
+
+  const onMenu = (e) => openContextMenu(e, {
+    title: entry.subject,
+    sub: `${name} · ${when(entry.created_at || entry.updated_at)}`,
+    items: [
+      { icon: 'edit', label: 'Edit', onClick: onEdit },
+      long && { icon: open ? 'chevronUp' : 'chevronDown', label: open ? 'Show less' : 'Show more', onClick: () => setOpen(o => !o) },
+      '-',
+      { icon: 'link', label: 'Copy link', onClick: copyLink },
+      { icon: 'copy', label: 'Copy text', onClick: () => copyText(`${entry.subject}\n\n${text}`.trim()) },
+      ...tags.map(t => ({
+        icon: 'tag',
+        label: activeTags.includes(tagKey(t)) ? `Stop filtering by ${t.name}` : `Only show ${t.name}`,
+        onClick: () => onTag(tagKey(t)),
+      })),
+      '-',
+      { icon: 'trash', label: 'Delete', danger: true, onClick: onDelete },
+    ],
+  });
+
   return (
-    <article key={entry.id} className="ctx-detail-inner">
-      <div className="ctx-detail-head">
-        <div style={{ minWidth: 0 }}>
-          <div className="eyebrow ctx-detail-eyebrow">
-            Context<span className="ctx-dot-sep">·</span>{shortDate(entry.updated_at || entry.created_at)}
-          </div>
-          <h2 className="ctx-detail-title">{entry.subject}</h2>
-          {tags.length > 0 && (
-            <div className="ctx-detail-tags">
-              {tags.map(t => <Tag key={tagKey(t)} tag={t} />)}
-            </div>
-          )}
+    <article id={`ctx-${entry.id}`} className={`ctxb-post ${flash ? 'is-flash' : ''}`} onContextMenu={onMenu}>
+      <header className="ctxb-post-head">
+        <Avatar person={author || null} name={name} size={36} />
+        <div className="ctxb-byline">
+          <span className="ctxb-author truncate">{name}</span>
+          <span className="ctxb-when" title={new Date(entry.created_at || entry.updated_at).toLocaleString()}>
+            {when(entry.created_at || entry.updated_at)}
+            {edited && <span className="t-4"> · edited {when(entry.updated_at)}</span>}
+          </span>
         </div>
-        {actions && <div className="ctx-detail-actions">{actions}</div>}
-      </div>
+        <button
+          type="button"
+          ref={menu.anchorRef}
+          className="btn btn-ghost btn-sm btn-icon ctxb-more"
+          onClick={menu.toggle}
+          aria-label="Post actions"
+          aria-haspopup="menu"
+          aria-expanded={menu.open}
+        >
+          <Icon name="more" size={16} />
+        </button>
+        <Menu {...menu.props} align="end">
+          <MenuItem icon="edit" onClick={onEdit}>Edit</MenuItem>
+          <MenuItem icon="link" onClick={copyLink}>Copy link</MenuItem>
+          <MenuSep />
+          <MenuItem icon="trash" danger onClick={onDelete}>Delete</MenuItem>
+        </Menu>
+      </header>
 
-      <div className="ctx-detail-body">
-        {paragraphs.length
-          ? paragraphs.map((p, i) => <p key={i}>{p}</p>)
-          : <p className="t-3">No description.</p>}
-      </div>
+      <h2 className="ctxb-title">{entry.subject}</h2>
 
-      <hr className="divider ctx-detail-divider" />
+      {paragraphs.length > 0 && (
+        <div className={`ctxb-body ${long && !open ? 'is-folded' : ''}`}>
+          {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+        </div>
+      )}
+      {long && (
+        <button type="button" className="btn-link ctxb-toggle" onClick={() => setOpen(o => !o)}>
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
 
-      <div className="ctx-files-head">
-        <span className="sheet-label">Linked files</span>
-        {onAddFile && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onAddFile}>
-            <Icon name="plus" size={13} />Add file
-          </button>
-        )}
-      </div>
-      {files.length ? (
-        <div className="ctx-files stagger">
-          {files.map(f => (
-            <button key={f.id} type="button" className="ctx-file" onClick={() => onOpenFile(f)} title="Show in Files">
-              <Icon name="file" size={16} className="ctx-file-icon" />
-              <span className="ctx-file-name mono truncate">{f.name}</span>
-              <span className="ctx-file-path truncate">{[f.section, f.path].filter(Boolean).join(' · ')}</span>
-              <Icon name="arrowUpRight" size={14} className="ctx-file-go" />
+      {tags.length > 0 && (
+        <div className="ctxb-tags">
+          {tags.map(t => (
+            <button
+              key={tagKey(t)}
+              type="button"
+              className={`ctxb-tag ${activeTags.includes(tagKey(t)) ? 'is-on' : ''}`}
+              onClick={() => onTag(tagKey(t))}
+              title={`Show posts tagged ${t.name}`}
+            >
+              <Tag tag={t} />
             </button>
           ))}
         </div>
-      ) : (
-        <p className="ctx-files-none">No files linked yet.</p>
       )}
     </article>
+  );
+}
+
+/** Spread posts across as many columns as fit, left to right, like a board. */
+function Board({ children }) {
+  const ref = useRef(null);
+  const [cols, setCols] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => setCols(Math.max(1, Math.min(4, Math.floor((el.clientWidth + COL_GAP) / (COL_MIN + COL_GAP)))));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const items = React.Children.toArray(children);
+  const columns = Array.from({ length: cols }, (_, c) => items.filter((_, i) => i % cols === c));
+  return (
+    <div ref={ref} className="ctxb-board">
+      {columns.map((col, i) => <div key={i} className="ctxb-board-col stagger">{col}</div>)}
+    </div>
   );
 }
 
 export default function Context() {
   const { activeTeamId } = useTeam();
   const isPhone = useIsPhone();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
   const [entries, setEntries] = useState([]);
-  const [files, setFiles] = useState([]);
+  const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState([]);
-  const [selectedId, setSelectedId] = useState(() => params.get('id'));
   const [sheet, setSheet] = useState(null); // null | { entry }
-  const [phoneDetail, setPhoneDetail] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [addFileTo, setAddFileTo] = useState(null); // entry id the new file gets linked to
-  const [settled, setSettled] = useState(false);
+  const [flashId, setFlashId] = useState(null);
   const searchRef = useRef(null);
+  const composerRef = useRef(null);
 
   const load = useCallback(async () => {
     if (!activeTeamId) { setEntries([]); setLoading(false); return; }
-    const [{ data, error }, { data: fileRows }] = await Promise.all([
+    const [{ data, error }, people] = await Promise.all([
       supabase.from('context_entries').select('*')
         .eq('team_id', activeTeamId).order('updated_at', { ascending: false }),
-      supabase.from('file_entries').select('id, name, path, section')
-        .eq('team_id', activeTeamId).order('name'),
+      fetchTeamMembers(activeTeamId),
     ]);
     setLoadError(error ? error.message : '');
     if (!error) setEntries(data || []);
-    setFiles(fileRows || []);
+    setMembers(people || []);
     setLoading(false);
   }, [activeTeamId]);
 
@@ -140,31 +181,28 @@ export default function Context() {
 
   // Saves from the sheet here or from the app-wide quick add.
   useEffect(() => {
-    const handler = (e) => {
-      load();
-      if (e.detail?.id) setSelectedId(e.detail.id);
-    };
+    const handler = (e) => { load(); if (e.detail?.id) setFlashId(e.detail.id); };
     window.addEventListener(CONTEXT_CHANGED, handler);
     return () => window.removeEventListener(CONTEXT_CHANGED, handler);
   }, [load]);
 
-  // A "View" from the quick-add toast lands here with ?id=.
+  // A shared link or "View" from the quick-add toast lands here with ?id=.
   const urlId = params.get('id');
   useEffect(() => {
-    if (urlId) { setSelectedId(urlId); if (isPhone) setPhoneDetail(true); }
-  }, [urlId, isPhone]);
+    if (!urlId || loading) return;
+    setFlashId(urlId);
+    const p = new URLSearchParams(params); p.delete('id'); setParams(p, { replace: true });
+  }, [urlId, loading, params, setParams]);
 
-  // After the first paint the list shouldn't replay its stagger on re-render.
+  // Scroll the highlighted post into view, then let the highlight fade.
   useEffect(() => {
-    if (loading || settled) return undefined;
-    const t = setTimeout(() => setSettled(true), 700);
-    return () => clearTimeout(t);
-  }, [loading, settled]);
+    if (!flashId || loading) return undefined;
+    const t1 = setTimeout(() => document.getElementById(`ctx-${flashId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    const t2 = setTimeout(() => setFlashId(null), 2400);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [flashId, loading, entries]);
 
-  const fileById = useMemo(() => new Map(files.map(f => [f.id, f])), [files]);
-  const linkedFiles = useCallback((entry) => (Array.isArray(entry?.file_ids) ? entry.file_ids : [])
-    .map(id => fileById.get(id)).filter(Boolean), [fileById]);
-
+  const byId = useMemo(() => new Map(members.map(m => [m.id, m])), [members]);
   const teamTags = useMemo(() => teamTagsFrom(entries), [entries]);
   const tagCounts = useMemo(() => {
     const m = new Map();
@@ -188,46 +226,11 @@ export default function Context() {
       { text: e.subject, weight: 3 },
       { text: tagsOf(e).map(t => t.name).join(' '), weight: 2 },
       { text: e.description, weight: 1 },
-      { text: linkedFiles(e).map(f => f.name).join(' '), weight: 1 },
+      { text: byId.get(e.created_by) ? fullName(byId.get(e.created_by)) : '', weight: 1 },
     ]);
-  }, [entries, activeTags, search, linkedFiles]);
-
-  const selected = entries.find(e => e.id === selectedId) || null;
-
-  // Desktop always shows something on the right when there's something to show.
-  useEffect(() => {
-    if (loading || isPhone) return;
-    if (!selected && filtered.length) setSelectedId(filtered[0].id);
-  }, [loading, isPhone, selected, filtered]);
-
-  const select = (id) => {
-    setSelectedId(id);
-    if (isPhone) setPhoneDetail(true);
-    if (params.get('id')) { const p = new URLSearchParams(params); p.delete('id'); setParams(p, { replace: true }); }
-  };
+  }, [entries, activeTags, search, byId]);
 
   const toggleTagFilter = (k) => setActiveTags(list => (list.includes(k) ? list.filter(x => x !== k) : [...list, k]));
-
-  const openFile = (f) => navigate(`/files?id=${f.id}`);
-
-  // "Add file" on an entry: the file goes into Files and is linked to the
-  // entry. Read from a ref so "Save & add another" keeps adding to the
-  // latest list rather than one captured when the sheet opened.
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
-  const linkNewFile = async (entryId, f) => {
-    if (!f?.id) return;
-    setFiles(list => (list.some(x => x.id === f.id) ? list : [...list, f].sort((a, b) => a.name.localeCompare(b.name))));
-    const entry = entriesRef.current.find(e => e.id === entryId);
-    if (!entry) return;
-    const ids = [...new Set([...(Array.isArray(entry.file_ids) ? entry.file_ids : []), f.id])];
-    const next = entriesRef.current.map(e => (e.id === entryId ? { ...e, file_ids: ids } : e));
-    entriesRef.current = next;
-    setEntries(next);
-    const { error } = await supabase.from('context_entries').update({ file_ids: ids }).eq('id', entryId);
-    if (error) { toast(`Added the file, but couldn’t link it: ${error.message}`, { icon: 'alert' }); load(); }
-  };
-  const fileSections = useMemo(() => [...new Set(files.map(f => (f.section || '').trim()).filter(Boolean))].sort(), [files]);
 
   const remove = async () => {
     const entry = confirmDelete;
@@ -237,18 +240,14 @@ export default function Context() {
     setDeleting(false);
     setConfirmDelete(null);
     if (error) { toast(error.message, { icon: 'alert' }); return; }
-    setPhoneDetail(false);
-    const idx = filtered.findIndex(e => e.id === entry.id);
-    const next = filtered[idx + 1] || filtered[idx - 1];
-    setSelectedId(next?.id || null);
     setEntries(list => list.filter(e => e.id !== entry.id));
-    toast('Context deleted', {
+    toast('Post deleted', {
       action: {
         label: 'Undo',
         onClick: async () => {
           const { error: err } = await supabase.from('context_entries').insert(entry);
           if (err) { toast(err.message, { icon: 'alert' }); return; }
-          setSelectedId(entry.id);
+          setFlashId(entry.id);
           load();
         },
       },
@@ -258,52 +257,47 @@ export default function Context() {
   const topBar = (
     <TopBarPortal>
       {!isPhone && (
-        <SearchInput inputRef={searchRef} value={search} onChange={setSearch} placeholder="Search context" className="ctx-topsearch" />
+        <SearchInput inputRef={searchRef} value={search} onChange={setSearch} placeholder="Search the board" className="ctx-topsearch" />
       )}
-      <button type="button" className="btn btn-primary" onClick={() => setSheet({ entry: null })} disabled={!activeTeamId}>
-        <Icon name="plus" size={15} />{isPhone ? 'Add' : 'Add context'}
+      <button type="button" className="btn btn-primary" onClick={() => composerRef.current?.open()} disabled={!activeTeamId}>
+        <Icon name="plus" size={15} />{isPhone ? 'Post' : 'New post'}
       </button>
     </TopBarPortal>
   );
 
   if (!activeTeamId) {
     return (
-      <div className="ctx-noteam">
+      <div className="ctxb">
         {topBar}
-        <Empty icon="users" title="No team yet">Join or create a team to save context.</Empty>
+        <Empty icon="users" title="No team yet">Join or create a team to use the board.</Empty>
       </div>
     );
   }
 
-  const detailActions = selected && (
-    <>
-      <button type="button" className="btn" onClick={() => setSheet({ entry: selected })}>Edit</button>
-      <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(selected)}>Delete</button>
-    </>
-  );
-
-  const listKey = activeTags.join('|') || 'all';
+  const filtering = !!(search || activeTags.length);
 
   return (
-    <div className="ctx">
+    <div className="ctxb">
       {topBar}
 
-      <section className="ctx-list-col">
-        <header className="ctx-head anim-rise">
-          <div className="eyebrow">Knowledge</div>
+      <div className="ctxb-col">
+        <header className="ctxb-head anim-rise">
+          <div className="eyebrow">Team board</div>
           <h1 className="page-title">Context</h1>
-          <p className="ctx-sub">
+          <p className="ctxb-sub">
             {loading ? 'Loading…' : (
-              <><span key={entries.length} className="bump ctx-sub-n">{entries.length}</span> entr{entries.length === 1 ? 'y' : 'ies'}. Notes on how things are built, for later.</>
+              <><span key={entries.length} className="bump">{entries.length}</span> post{entries.length === 1 ? '' : 's'}. How things are built, where they live, and why.</>
             )}
           </p>
           {isPhone && (
-            <SearchInput value={search} onChange={setSearch} placeholder="Search context" className="ctx-phone-search" />
+            <SearchInput value={search} onChange={setSearch} placeholder="Search the board" className="ctxb-phone-search" />
           )}
         </header>
 
+        <ContextComposer ref={composerRef} teamTags={teamTags} onPosted={(row) => { if (row?.id) setFlashId(row.id); }} />
+
         {teamTags.length > 0 && (
-          <div className="ctx-filters anim-rise" role="group" aria-label="Filter by tag">
+          <div className="ctxb-filters anim-rise" role="group" aria-label="Filter by tag">
             {teamTags.map(t => {
               const k = tagKey(t);
               const on = activeTags.includes(k);
@@ -327,113 +321,73 @@ export default function Context() {
           </div>
         )}
 
-        {loadError && <p className="notice notice-error ctx-error"><Icon name="alert" size={15} />{loadError}</p>}
+        {loadError && <p className="notice notice-error ctxb-error"><Icon name="alert" size={15} />{loadError}</p>}
 
         {loading ? (
-          <div className="ctx-skel"><SkeletonRows rows={5} widths={['56%', '18%']} /></div>
+          <div className="ctxb-board ctxb-board-skel">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="ctxb-post">
+                <div className="ctxb-post-head">
+                  <span className="skel" style={{ width: 36, height: 36, borderRadius: '50%' }} />
+                  <span className="skel skel-line" style={{ width: 140 }} />
+                </div>
+                <span className="skel" style={{ width: '55%', height: 22, display: 'block', marginTop: 16 }} />
+                <span className="skel skel-line" style={{ width: '90%', display: 'block', marginTop: 14 }} />
+                <span className="skel skel-line" style={{ width: '70%', display: 'block', marginTop: 10 }} />
+              </div>
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
-          <div key={`empty-${listKey}`} className="anim-fade">
-            {search || activeTags.length ? (
+          <div className="anim-fade ctxb-empty">
+            {filtering ? (
               <Empty
                 icon="search"
                 title="Nothing matches"
                 action={<button type="button" className="btn btn-sm" onClick={() => { setSearch(''); setActiveTags([]); }}>Clear filters</button>}
               >
-                {search ? <>No context matches “{search}”.</> : 'No entries have those tags.'}
+                {search ? <>No posts match “{search}”.</> : 'No posts have those tags.'}
               </Empty>
             ) : (
               <Empty
                 icon="book"
-                title="No context saved yet"
-                action={<button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet({ entry: null })}><Icon name="plus" size={13} />Add the first one</button>}
+                title="The board is empty"
+                action={<button type="button" className="btn btn-primary btn-sm" onClick={() => composerRef.current?.open()}><Icon name="plus" size={13} />Write the first post</button>}
               >
                 Where something lives, which plugin controls what, why a decision was made.
               </Empty>
             )}
           </div>
         ) : (
-          <div key={listKey} className={`ctx-rows stagger ${settled ? 'settled' : ''} ${listKey !== 'all' ? 'anim-fade' : ''}`}>
+          <Board>
             {filtered.map(e => (
-              <ContextRow
+              <Post
                 key={e.id}
                 entry={e}
-                linkedCount={linkedFiles(e).length}
-                selected={!isPhone && e.id === selectedId}
-                onSelect={select}
+                author={byId.get(e.created_by)}
+                flash={flashId === e.id}
+                activeTags={activeTags}
+                onTag={toggleTagFilter}
+                onEdit={() => setSheet({ entry: e })}
+                onDelete={() => setConfirmDelete(e)}
               />
             ))}
-          </div>
+          </Board>
         )}
-      </section>
-
-      {!isPhone && (
-        <section className="ctx-detail">
-          {loading ? (
-            <div className="ctx-detail-inner">
-              <span className="skel skel-line" style={{ width: 120, display: 'block' }} />
-              <span className="skel" style={{ width: '46%', height: 30, display: 'block', marginTop: 18 }} />
-              <span className="skel skel-line" style={{ width: '70%', display: 'block', marginTop: 34 }} />
-              <span className="skel skel-line" style={{ width: '54%', display: 'block', marginTop: 14 }} />
-            </div>
-          ) : selected ? (
-            <ContextDetail
-              entry={selected}
-              files={linkedFiles(selected)}
-              onOpenFile={openFile}
-              onAddFile={() => setAddFileTo(selected.id)}
-              actions={detailActions}
-            />
-          ) : (
-            <div className="ctx-detail-empty">
-              <Empty icon="book" title={entries.length ? 'Pick an entry' : 'Nothing here yet'}>
-                {entries.length ? 'Choose something on the left to read it.' : 'Saved context shows up here.'}
-              </Empty>
-            </div>
-          )}
-        </section>
-      )}
-
-      {isPhone && phoneDetail && selected && (
-        <Sheet
-          eyebrow={<>Context<span className="t-4">· {shortDate(selected.updated_at || selected.created_at)}</span></>}
-          onClose={() => setPhoneDetail(false)}
-          mainClassName="ctx-phone-main"
-          footer={(
-            <>
-              <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(selected)}>Delete</button>
-              <span className="spacer" />
-              <button type="button" className="btn btn-primary" onClick={() => setSheet({ entry: selected })}>Edit</button>
-            </>
-          )}
-        >
-          <ContextDetail entry={selected} files={linkedFiles(selected)} onOpenFile={openFile} onAddFile={() => setAddFileTo(selected.id)} />
-        </Sheet>
-      )}
+      </div>
 
       {sheet && (
         <ContextSheet
           key={sheet.entry?.id || 'new'}
           entry={sheet.entry}
-          files={files}
           teamTags={teamTags}
           onClose={() => setSheet(null)}
-          onSaved={(row) => { if (row?.id) setSelectedId(row.id); }}
-        />
-      )}
-
-      {addFileTo && (
-        <FileSheet
-          entry={null}
-          sections={fileSections}
-          teamId={activeTeamId}
-          onClose={() => setAddFileTo(null)}
-          onSaved={(f) => linkNewFile(addFileTo, f)}
+          onSaved={(row) => { if (row?.id) setFlashId(row.id); }}
         />
       )}
 
       {confirmDelete && (
         <ConfirmDialog
-          title="Delete this context?"
+          title="Delete this post?"
           text={`“${confirmDelete.subject}” will be removed for the whole team.`}
           confirmLabel="Delete"
           danger

@@ -33,7 +33,6 @@ function verbFor(n) {
     case 'task_created': return 'added';
     case 'task_completed': return 'completed';
     case 'submission': return 'submitted';
-    case 'file_added': return 'New file';
     case 'review_comment': return 'commented on';
     case 'review_request':
     case 'review_decision': return REVIEW_VERB[d.event?.kind] || 'updated';
@@ -226,13 +225,6 @@ function detailFor(notif) {
       ['From', notif.from || '—'],
     ].filter(Boolean);
     action = { label: 'Open review', to: `/review?post=${d.postId}` };
-  } else if (d.kind === 'file') {
-    rows = [
-      ['File', d.file?.name || d.file?.title || '—', 'mono'],
-      d.file?.path && ['Path', d.file.path, 'mono'],
-      d.file?.section && ['Section', d.file.section],
-    ].filter(Boolean);
-    action = { label: 'Open Files', to: d.file?.id ? `/files?id=${d.file.id}` : '/files' };
   }
   return { rows, action };
 }

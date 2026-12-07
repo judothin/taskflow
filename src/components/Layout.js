@@ -9,7 +9,7 @@ import { HeaderActionsProvider } from '../context/HeaderActionsContext';
 import { useWaitingOnMeCount } from '../lib/reviews';
 import useIsPhone from '../lib/useIsPhone';
 import {
-  openNewTask, openQuickLog, openQuickContext, openSearch, openNotifications, openNoteScan,
+  openNewTask, openQuickLog, openQuickContext, openSearch, openNotifications, openNoteScan, openContextMenu, copyText,
 } from '../lib/events';
 import { Icon, Avatar, ToastHost, fullName } from '../ui';
 import ModalPortal from './ModalPortal';
@@ -21,6 +21,7 @@ import QuickContext from './QuickContext';
 import NotificationCenter from './NotificationCenter';
 import NoteScan from './NoteScan';
 import TaskContextMenu from './TaskContextMenu';
+import ContextMenuHost from './ContextMenuHost';
 import TopBar, { TenurePill } from './TopBar';
 import ErrorBoundary from './ErrorBoundary';
 import { useEscapeStack } from '../ui/Sheet';
@@ -28,11 +29,9 @@ import { useEscapeStack } from '../ui/Sheet';
 // The rail, top to bottom. `phone` = also a tab in the phone tab bar.
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: 'home' },
-  { to: '/tasks', label: 'Tasks', icon: 'tasks' },
   { to: '/completed', label: 'Completed', icon: 'done' },
   { to: '/review', label: 'Ready for review', icon: 'eye', badge: 'review' },
   { to: '/context', label: 'Context', icon: 'book' },
-  { to: '/files', label: 'Files', icon: 'fileCode' },
   { to: '/submissions', label: 'Submissions', icon: 'inbox' },
   { to: '/team-activity', label: 'Team activity', icon: 'activity', adminOnly: true },
 ];
@@ -42,10 +41,26 @@ const NAV = [
 const BadgeContext = React.createContext({});
 const useBadge = (kind) => React.useContext(BadgeContext)[kind] || 0;
 
+// Right-click on a page in the rail or tab bar.
+const navMenu = (e, navigate, to, label) => openContextMenu(e, {
+  title: label,
+  items: [
+    { icon: 'arrowRight', label: `Go to ${label}`, onClick: () => navigate(to) },
+    { icon: 'external', label: 'Open in new tab', onClick: () => window.open(to, '_blank', 'noopener') },
+    { icon: 'link', label: 'Copy link', onClick: () => copyText(`${window.location.origin}${to}`, 'Link copied') },
+  ],
+});
+
 function RailItem({ item }) {
   const count = useBadge(item.badge);
+  const navigate = useNavigate();
   return (
-    <NavLink to={item.to} className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`} aria-label={item.label}>
+    <NavLink
+      to={item.to}
+      className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`}
+      aria-label={item.label}
+      onContextMenu={(e) => navMenu(e, navigate, item.to, item.label)}
+    >
       <Icon name={item.icon} size={18} />
       {count > 0 && <span key={count} className="rail-badge">{count > 9 ? '9+' : count}</span>}
       <span className="rail-tip">{item.label}</span>
@@ -62,7 +77,7 @@ function Rail({ nav }) {
         {nav.map(item => <RailItem key={item.to} item={item} />)}
       </nav>
       <div className="rail-foot">
-        <NavLink to="/settings" className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`} aria-label="Settings">
+        <NavLink to="/settings" className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`} aria-label="Settings" onContextMenu={(e) => navMenu(e, navigate, '/settings', 'Settings')}>
           <Icon name="settings" size={18} />
           <span className="rail-tip">Settings</span>
         </NavLink>
@@ -181,7 +196,7 @@ function TabBar({ nav }) {
     <>
       <nav className="tabbar" aria-label="Primary">
         {tab('/dashboard', 'Home', 'home')}
-        {tab('/tasks', 'Tasks', 'tasks')}
+        {tab('/completed', 'Completed', 'done')}
         <button type="button" className="tabbar-item" onClick={() => setSheet('create')} aria-label="Create">
           <span className={`tabbar-add ${sheet === 'create' ? 'is-open' : ''}`}><Icon name="plus" size={20} stroke={2.2} /></span>
         </button>
@@ -191,7 +206,7 @@ function TabBar({ nav }) {
         </button>
       </nav>
       {sheet === 'create' && <CreateSheet onClose={() => setSheet(null)} />}
-      {sheet === 'more' && <MoreSheet nav={nav.filter(n => !['/dashboard', '/tasks', '/review'].includes(n.to))} onClose={() => setSheet(null)} />}
+      {sheet === 'more' && <MoreSheet nav={nav.filter(n => !['/dashboard', '/completed', '/review'].includes(n.to))} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -247,6 +262,7 @@ export default function Layout() {
       <ScanNotifier />
       <QuickContext hideTrigger />
       <TaskContextMenu />
+      <ContextMenuHost />
       {notifOpen && <NotificationCenter onClose={() => setNotifOpen(false)} />}
       {scanOpen && <NoteScan onClose={() => setScanOpen(false)} />}
       <ToastHost />

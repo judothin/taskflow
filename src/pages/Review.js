@@ -7,7 +7,7 @@ import { TopBarPortal } from '../context/HeaderActionsContext';
 import { fetchTeamMembers } from '../lib/teams';
 import { searchRank } from '../lib/fuzzySearch';
 import useFlipRows from '../lib/useFlipRows';
-import { openNewTask } from '../lib/events';
+import { openNewTask, openContextMenu, copyText as copyToClipboard } from '../lib/events';
 import useDraft from '../lib/useDraft';
 import {
   Icon, Sheet, Dialog, ConfirmDialog, Tabs, toast,
@@ -1000,6 +1000,18 @@ function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast
       tabIndex={0}
       onClick={() => onOpen(post.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(post.id); }}
+      onContextMenu={(e) => openContextMenu(e, {
+        title: post.title,
+        sub: `${st.label} · Round ${post.round}`,
+        items: [
+          { icon: 'arrowUpRight', label: 'Open', hint: '↵', onClick: () => onOpen(post.id) },
+          tab === 'approved' && canGoLive && { icon: 'rocket', label: 'Mark live', onClick: () => onMarkLive(post) },
+          post.url && { icon: 'external', label: 'Open page in new tab', onClick: () => window.open(post.url, '_blank', 'noopener') },
+          '-',
+          { icon: 'link', label: 'Copy link to this post', onClick: () => copyToClipboard(`${window.location.origin}/review?post=${post.id}`, 'Link copied') },
+          post.url && { icon: 'copy', label: 'Copy page URL', onClick: () => copyToClipboard(post.url, 'URL copied') },
+        ],
+      })}
       draggable={!!drag && drag.armed}
       onDragStart={drag?.onDragStart}
       onDragOver={drag?.onDragOver}

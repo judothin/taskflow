@@ -11,7 +11,6 @@ export const NOTIF_TYPES = {
   task_completed:  { label: 'Task completed',   icon: 'done',     tone: 'completed' },
   task_created:    { label: 'Task created',     icon: 'plus',     tone: 'open' },
   submission:      { label: 'Guest submission', icon: 'inbox',    tone: 'on_hold' },
-  file_added:      { label: 'File added',       icon: 'fileCode', tone: 'in_progress' },
   review_request:  { label: 'Review request',   icon: 'eye',      tone: 'open' },
   review_decision: { label: 'Review decision',  icon: 'check',    tone: 'completed' },
   review_comment:  { label: 'Review comment',   icon: 'message',  tone: 'in_progress' },
@@ -32,7 +31,7 @@ const REVIEW_EVENT_SUBTITLE = {
 
 const DEFAULT_SETTINGS = {
   types: {
-    task_completed: true, task_created: true, submission: true, file_added: true,
+    task_completed: true, task_created: true, submission: true,
     review_request: true, review_decision: true, review_comment: true,
   },
   completedScope: 'all',     // 'all' | 'selected'
@@ -200,8 +199,7 @@ export function NotificationProvider({ children }) {
       supabase.from('tasks').select('*').eq('team_id', activeTeamId).order('created_at', { ascending: false }).limit(80),
       supabase.from('submissions').select('*').eq('team_id', activeTeamId).gte('created_at', since)
         .order('created_at', { ascending: false }).limit(30),
-      supabase.from('file_entries').select('*').eq('team_id', activeTeamId).gte('created_at', since)
-        .order('created_at', { ascending: false }).limit(30),
+      Promise.resolve({ data: [] }), // was file_entries (Files page removed); kept so the indexes below line up
       // Ready for Review (tables from supabase-review-migration.sql — if
       // they're missing these just come back empty).
       supabase.from('review_posts').select('id, title, created_by').eq('team_id', activeTeamId),
@@ -229,12 +227,6 @@ export function NotificationProvider({ children }) {
       subtitle: 'Guest submission',
       from: s.noticed_by || 'a guest',
       data: { kind: 'submission', submission: s },
-    }));
-    val(3).forEach(f => out.push({
-      id: `fl-${f.id}`, type: 'file_added', createdAt: f.created_at || new Date().toISOString(),
-      title: f.name || f.title || 'New file',
-      subtitle: 'Added to Files',
-      data: { kind: 'file', file: f },
     }));
 
 
@@ -298,15 +290,6 @@ export function NotificationProvider({ children }) {
         })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'review_reviewers', filter: teamFilter },
         (p) => { if (p.new.user_id === uid) myReviewsRef.current = new Set([...myReviewsRef.current, p.new.post_id]); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'file_entries', filter: teamFilter },
-        (p) => {
-          const f = p.new;
-          addItems([{
-            id: `fl-${f.id}`, type: 'file_added', createdAt: f.created_at || new Date().toISOString(),
-            title: f.name || f.title || 'New file', subtitle: 'Added to Files',
-            data: { kind: 'file', file: f },
-          }]);
-        })
       .subscribe();
 
     // Fallbacks so the feed stays live even if realtime replication isn't

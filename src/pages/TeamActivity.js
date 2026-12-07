@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers } from '../lib/teams';
 import { REVIEWS_CHANGED } from '../lib/reviews';
-import { openTask, openTaskMenu, TASKS_CHANGED } from '../lib/events';
+import { openTask, openTaskMenu, openContextMenu, copyText, TASKS_CHANGED } from '../lib/events';
 import { taskTitle, pageLabel } from '../lib/taskText';
 import Collapse from '../components/Collapse';
 import { Icon, Segmented, Avatar, Empty, fullName } from '../ui';
@@ -448,6 +448,14 @@ function PersonRow({ row, mode, days, range, open, onToggle, onOpenEntry }) {
         aria-expanded={n ? open : undefined}
         onClick={n ? onToggle : undefined}
         onKeyDown={n ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } } : undefined}
+        onContextMenu={(e) => openContextMenu(e, {
+          title: name,
+          sub: meta,
+          items: [
+            n > 0 && { icon: open ? 'chevronUp' : 'chevronDown', label: open ? 'Collapse' : 'Show activity', onClick: onToggle },
+            { icon: 'copy', label: 'Copy name', onClick: () => copyText(name) },
+          ],
+        })}
       >
         <div className="table-cell ta-who">
           {person ? <Avatar person={person} size={30} /> : <Avatar name={name} size={30} className="ta-outside" />}

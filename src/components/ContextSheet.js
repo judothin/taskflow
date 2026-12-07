@@ -3,9 +3,7 @@ import useDraft from '../lib/useDraft';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
-import { searchRank } from '../lib/fuzzySearch';
-import { Sheet, SheetLabel, SearchInput, Icon, toast } from '../ui';
-import { FileSheet } from '../pages/Files';
+import { Sheet, SheetLabel, Icon, toast } from '../ui';
 import './ContextSheet.css';
 
 // Fired after any context save/delete so an open Context page refreshes
@@ -47,25 +45,52 @@ export function Tag({ tag, className = '' }) {
 // PostgREST answers PGRST204 ("could not find the 'tags' column … in the
 // schema cache") until supabase sql/context.sql has run; Postgres itself says
 // 42703. Either way: save without tags rather than lose the entry.
-function isMissingTagsColumn(err) {
+export function isMissingTagsColumn(err) {
   const msg = err?.message || '';
   return /tags/i.test(msg) && (err.code === 'PGRST204' || err.code === '42703' || /column|schema cache/i.test(msg));
 }
 
 /**
- * Add / edit a context entry. Used by the Context page and by the app-wide
+ * Insert (entry null) or update a context entry. If the tags column hasn't
+ * been migrated yet, it saves without tags. Returns { row, error, tagsDropped }
+ * and tells any open Context page it changed.
+ */
+export async function saveContextEntry({ entry, subject, description, tags, teamId, userId }) {
+  const editing = !!entry?.id;
+  const base = {
+    subject: subject.trim(),
+    description: description.trim(),
+    updated_at: new Date().toISOString(),
+  };
+  const run = (payload) => (editing
+    ? supabase.from('context_entries').update(payload).eq('id', entry.id).select().maybeSingle()
+    : supabase.from('context_entries').insert({ ...payload, team_id: teamId, created_by: userId }).select().maybeSingle());
+
+  let { data, error } = await run({ ...base, tags });
+  let tagsDropped = false;
+  if (error && isMissingTagsColumn(error)) {
+    ({ data, error } = await run(base));
+    tagsDropped = true;
+  }
+  if (error) return { error };
+  const row = data || { ...entry, ...base };
+  window.dispatchEvent(new CustomEvent(CONTEXT_CHANGED, { detail: { id: row.id } }));
+  return { row, tagsDropped };
+}
+
+/**
+ * Add / edit a context entry in a side sheet. Used for edits on the Context
+ * page and by the app-wide
  * "Save context" (QuickContext), so both look and save the same way.
  *
- *   <ContextSheet entry={entry|null} files={files?} teamTags={tags?}
+ *   <ContextSheet entry={entry|null} teamTags={tags?}
  *                 onClose={…} onSaved={(row) => …} onView={(row) => …} />
  *
- * `files` / `teamTags` are loaded here when the caller doesn't pass them.
+ * `teamTags` are loaded here when the caller doesn't pass them.
  * `onView`, when given, adds a "View" action to the saved toast.
  */
-// Sections already in use, for the add-file sheet's chips.
-const sectionsOf = (files) => [...new Set(files.map(f => (f.section || '').trim()).filter(Boolean))].sort();
 
-export default function ContextSheet({ entry = null, files: filesProp, teamTags: tagsProp, onClose, onSaved, onView }) {
+export default function ContextSheet({ entry = null, teamTags: tagsProp, onClose, onSaved, onView }) {
   const { user } = useAuth();
   const { activeTeamId } = useTeam();
   const editing = !!entry?.id;
@@ -77,25 +102,19 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
     () => ({
       subject: entry?.subject || '',
       description: entry?.description || '',
-      fileIds: Array.isArray(entry?.file_ids) ? entry.file_ids : [],
       tags: tagsOf(entry),
     }),
     { version: entry?.id ? (entry.updated_at || null) : null },
   );
   const field = (k) => (v) => setD(prev => ({ ...prev, [k]: typeof v === 'function' ? v(prev[k]) : v }));
-  const { subject, description, fileIds, tags } = d;
+  const { subject, description, tags } = d;
   const setSubject = field('subject');
   const setDescription = field('description');
-  const setFileIds = field('fileIds');
   const setTags = field('tags');
-  const [fileQuery, setFileQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [shake, setShake] = useState(0);
 
-  const [loadedFiles, setLoadedFiles] = useState(null);
-  const [addedFiles, setAddedFiles] = useState([]); // made with "New file" in this sheet
-  const [addingFile, setAddingFile] = useState(false);
   const [loadedTags, setLoadedTags] = useState(null);
   const [tagsSupported, setTagsSupported] = useState(true);
   const [created, setCreated] = useState([]); // tags made in this sheet
@@ -108,30 +127,18 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
 
   // Only fetch what the caller didn't hand us.
   useEffect(() => {
-    if (!activeTeamId || (filesProp && tagsProp)) return undefined;
+    if (!activeTeamId || tagsProp) return undefined;
     let alive = true;
     (async () => {
-      const [f, t] = await Promise.all([
-        filesProp ? null : supabase.from('file_entries').select('id, name, path, section').eq('team_id', activeTeamId).order('name'),
-        tagsProp ? null : supabase.from('context_entries').select('tags').eq('team_id', activeTeamId),
-      ]);
+      const t = await supabase.from('context_entries').select('tags').eq('team_id', activeTeamId);
       if (!alive) return;
-      if (f) setLoadedFiles(f.data || []);
-      if (t) {
-        if (t.error) { setLoadedTags([]); if (isMissingTagsColumn(t.error)) setTagsSupported(false); }
-        else setLoadedTags(teamTagsFrom(t.data || []));
-      }
+      if (t.error) { setLoadedTags([]); if (isMissingTagsColumn(t.error)) setTagsSupported(false); }
+      else setLoadedTags(teamTagsFrom(t.data || []));
     })();
     return () => { alive = false; };
-  }, [activeTeamId, filesProp, tagsProp]);
+  }, [activeTeamId, tagsProp]);
 
-  const files = useMemo(() => {
-    const base = filesProp || loadedFiles || [];
-    const have = new Set(base.map(f => f.id));
-    return [...base, ...addedFiles.filter(f => !have.has(f.id))];
-  }, [filesProp, loadedFiles, addedFiles]);
   const teamTags = useMemo(() => tagsProp || loadedTags || [], [tagsProp, loadedTags]);
-  const filesLoading = !filesProp && loadedFiles === null;
 
   // Palette = the team's tags + whatever this entry already has + new ones.
   const palette = useMemo(() => {
@@ -140,33 +147,6 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
     return [...m.values()];
   }, [teamTags, entry, created]);
 
-  const fileById = useMemo(() => new Map(files.map(f => [f.id, f])), [files]);
-
-  // Ranked by the app's forgiving matcher; with no query the linked files
-  // float to the top so you can see what's picked without scrolling.
-  const fileOptions = useMemo(() => {
-    const ranked = searchRank(files, fileQuery, f => [
-      { text: f.name, weight: 3 },
-      { text: f.path, weight: 2 },
-      { text: f.section, weight: 1.5 },
-    ]);
-    if (fileQuery.trim()) return ranked.slice(0, 60);
-    const on = ranked.filter(f => fileIds.includes(f.id));
-    const off = ranked.filter(f => !fileIds.includes(f.id));
-    return [...on, ...off].slice(0, Math.max(60, on.length));
-    // fileIds is intentionally read only when the query/list changes, so a
-    // ticked row doesn't jump to the top under your cursor.
-  }, [files, fileQuery]);
-
-  const toggleFile = (id) => setFileIds(ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]));
-
-  // A file made from here is added to the team's Files and linked straight away.
-  const onFileAdded = (f) => {
-    if (!f?.id) return;
-    setAddedFiles(list => [...list.filter(x => x.id !== f.id), f]);
-    setFileIds(ids => (ids.includes(f.id) ? ids : [...ids, f.id]));
-    setFileQuery('');
-  };
 
   const hasTag = (t) => tags.some(x => tagKey(x) === tagKey(t));
   const toggleTag = (t) => setTags(list => (hasTag(t) ? list.filter(x => tagKey(x) !== tagKey(t)) : [...list, t]));
@@ -187,89 +167,26 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
     if (!subject.trim()) { setError('Give it a subject so you can find it again.'); setShake(s => s + 1); return; }
     setSaving(true);
     setError('');
-    const base = {
-      subject: subject.trim(),
-      description: description.trim(),
-      file_ids: fileIds.filter(id => fileById.has(id) || filesLoading),
-      updated_at: new Date().toISOString(),
-    };
-    const run = (payload) => (editing
-      ? supabase.from('context_entries').update(payload).eq('id', entry.id).select().maybeSingle()
-      : supabase.from('context_entries').insert({ ...payload, team_id: activeTeamId, created_by: user?.id }).select().maybeSingle());
-
-    let { data, error: err } = await run({ ...base, tags });
-    let tagsDropped = false;
-    if (err && isMissingTagsColumn(err)) {
-      ({ data, error: err } = await run(base));
-      tagsDropped = true;
-    }
+    const { row, error: err, tagsDropped } = await saveContextEntry({
+      entry, subject, description, tags, teamId: activeTeamId, userId: user?.id,
+    });
     setSaving(false);
     if (err) { setError(err.message); setShake(s => s + 1); return; }
 
-    const row = data || { ...entry, ...base };
     draft.clear();
-    window.dispatchEvent(new CustomEvent(CONTEXT_CHANGED, { detail: { id: row.id } }));
     if (tagsDropped && tags.length) {
       toast('Saved without tags. Tags need the context migration first.', { icon: 'alert', duration: 6000 });
     } else {
-      toast(editing ? 'Context updated' : 'Saved to Context', onView && row.id ? { action: { label: 'View', onClick: () => onView(row) } } : {});
+      toast(editing ? 'Post updated' : 'Posted to the board', onView && row.id ? { action: { label: 'View', onClick: () => onView(row) } } : {});
     }
     onSaved?.(row);
     onClose?.();
   };
 
-  const linked = fileIds.filter(id => fileById.has(id)).length || (filesLoading ? fileIds.length : 0);
-  const note = [
-    linked ? `${linked} file${linked === 1 ? '' : 's'} linked` : 'No files linked',
-    tags.length ? `${tags.length} tag${tags.length === 1 ? '' : 's'}` : null,
-  ].filter(Boolean).join(' · ');
+  const note = tags.length ? `${tags.length} tag${tags.length === 1 ? '' : 's'}` : 'No tags';
 
   const aside = (
     <>
-      <section className="cs-section">
-        <div className="cs-files-head">
-          <SheetLabel sub="Source files this is about">Files</SheetLabel>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingFile(true)} disabled={!activeTeamId}>
-            <Icon name="plus" size={13} />New file
-          </button>
-        </div>
-        <SearchInput
-          value={fileQuery}
-          onChange={setFileQuery}
-          placeholder={files.length || filesLoading ? 'Search files to link' : 'No files on this team yet'}
-          className="cs-file-search"
-        />
-        <div className="cs-files">
-          {filesLoading ? (
-            [0, 1, 2, 3].map(i => (
-              <div key={i} className="cs-file-skel">
-                <span className="skel" style={{ width: 17, height: 17 }} />
-                <span className="skel skel-line" style={{ width: `${62 - i * 9}%` }} />
-              </div>
-            ))
-          ) : !files.length ? (
-            <p className="cs-none">No files on this team yet. <button type="button" className="btn-link" onClick={() => setAddingFile(true)}>Add one</button> and it’s linked here.</p>
-          ) : !fileOptions.length ? (
-            <p className="cs-none">No files match “{fileQuery}”.</p>
-          ) : (
-            <div key={fileQuery ? 'q' : 'all'} className="cs-file-list anim-fade">
-              {fileOptions.map(f => {
-                const on = fileIds.includes(f.id);
-                return (
-                  <label key={f.id} className={`cs-file ${on ? 'is-on' : ''}`}>
-                    <input type="checkbox" className="check" checked={on} onChange={() => toggleFile(f.id)} />
-                    <span className="cs-file-text">
-                      <span className="cs-file-name mono truncate">{f.name}</span>
-                      <span className="cs-file-sub truncate">{[f.section, f.path].filter(Boolean).join(' · ') || '—'}</span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </section>
-
       <section className="cs-section">
         <SheetLabel sub="Team-wide labels, e.g. Dev only or Live">Tags</SheetLabel>
         {!tagsSupported && (
@@ -350,7 +267,7 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
 
   return (
     <Sheet
-      eyebrow={editing ? 'Edit context' : 'Add context'}
+      eyebrow={editing ? 'Edit post' : 'New post'}
       onClose={onClose}
       onSubmit={save}
       mainClassName="cs-main"
@@ -361,7 +278,7 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
           <span className="spacer" />
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !subject.trim()}>
-            {saving ? <span className="spinner" /> : (editing ? 'Save changes' : 'Add context')}
+            {saving ? <span className="spinner" /> : (editing ? 'Save changes' : 'Post')}
             {!saving && <span className="kbd">⌘↵</span>}
           </button>
         </>
@@ -370,7 +287,7 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
       <input
         className="title-input"
         autoFocus
-        placeholder="Subject, e.g. Captcha on contact forms"
+        placeholder="Title, e.g. Captcha on contact forms"
         value={subject}
         maxLength={200}
         onChange={(e) => { setSubject(e.target.value); if (error) setError(''); }}
@@ -385,15 +302,6 @@ export default function ContextSheet({ entry = null, files: filesProp, teamTags:
         onChange={(e) => setDescription(e.target.value)}
       />
       {error && <p key={shake} className="notice notice-error wiggle cs-error"><Icon name="alert" size={15} />{error}</p>}
-      {addingFile && (
-        <FileSheet
-          entry={null}
-          sections={sectionsOf(files)}
-          teamId={activeTeamId}
-          onClose={() => setAddingFile(false)}
-          onSaved={onFileAdded}
-        />
-      )}
     </Sheet>
   );
 }

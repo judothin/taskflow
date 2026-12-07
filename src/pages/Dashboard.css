@@ -185,34 +185,33 @@
 }
 .db-ins-down { color: var(--danger, #d14343); }
 
-.db-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin-top: 30px;
-  border-top: 1px solid var(--border);
-}
-.db-stat {
-  padding: 16px 0 14px;
-  border-bottom: 1px solid var(--border);
-  animation: tf-rise 0.42s var(--ease-out) both;
-}
-.db-stat .stat-num { animation: tf-bump 0.4s var(--ease-spring); }
-.db-stat.is-on .stat-label { color: var(--text); font-weight: 600; }
-.db-stat.is-on .stat-num { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
 /* ── All tasks ── */
-.db-all { padding: 34px var(--page-pad) 70px; scroll-margin-top: calc(var(--topbar-h) + 8px); }
-.db-all-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
-.db-all-head .section-title { display: flex; align-items: center; gap: 12px; }
-.db-clear {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 24px; padding: 0 8px;
-  border-radius: var(--r-pill);
-  background: var(--surface-3);
-  font-size: 12px; font-weight: 500; color: var(--text-2);
-  animation: tf-pop 0.3s var(--ease-spring);
+.db-all-sub { font-size: 13.5px; font-weight: 400; letter-spacing: 0; }
+/* Tabs on the left, search + controls on the right, all on one line. The
+   toolbar carries the tabs' bottom rule so the active underline sits on it. */
+.db-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
 }
-.db-clear:hover { background: var(--press); color: var(--text); }
+.db-toolbar .tabs { border-bottom: 0; flex: 0 1 auto; min-width: 0; }
+.db-search { width: 220px; }
+.db-toolbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.db-toolbar-right .btn { height: 34px; }
+.db-badge {
+  display: inline-grid; place-items: center;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--accent); color: var(--accent-text);
+  font-family: var(--mono); font-size: 10.5px;
+}
+.db-all { padding: 34px var(--page-pad) 70px; scroll-margin-top: calc(var(--topbar-h) + 8px); }
+.db-all-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.db-all-head .section-title { display: flex; align-items: center; gap: 12px; }
 
 @media (max-width: 1100px) {
   .db-top { grid-template-columns: 1fr; }
@@ -224,6 +223,9 @@
   .db-focus { padding: 26px var(--page-pad) 30px; }
   .db-month { padding: 26px var(--page-pad) 28px; }
   .db-ins { grid-template-columns: 1fr; }
+  .db-search { width: 100%; flex: 1 1 100%; }
+  .db-toolbar-right { width: 100%; }
+  .db-toolbar-right .btn { flex: 1; }
   .db-headline { font-size: 28px; margin-top: 14px; }
   .db-lede { font-size: 15px; }
   .db-facts { gap: 12px 22px; }
@@ -248,3 +250,11 @@ button.db-file { padding: 0; cursor: zoom-in; }
 .db-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .db-thumb-more { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0, 0, 0, 0.55); }
 @media (max-width: 640px) { .db-thumbs { display: none; } }
+
+/* Not enough room for one line: tabs above, controls below. */
+@media (max-width: 1180px) {
+  .db-toolbar { flex-direction: column; align-items: stretch; gap: 14px; padding-bottom: 12px; }
+  .db-toolbar .tabs { border-bottom: 1px solid var(--border); }
+  .db-toolbar-right { flex-wrap: wrap; }
+  .db-toolbar-right .db-search { margin-right: auto; }
+}

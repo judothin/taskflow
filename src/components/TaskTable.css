@@ -1,4 +1,4 @@
-/* Task table (Dashboard + Tasks). Base row/head styles are .table-* in components.css. */
+/* Task list (Dashboard), as rows or cards. Base row/head styles are .table-* in components.css. */
 .tt .table-row { font-size: 14.5px; }
 .tt-task { gap: 10px; }
 .tt-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15,9 +15,91 @@
 .tt-sub-count.is-done { background: var(--success-soft); color: var(--success); }
 .tt-group + .tt-group .table-group { padding-top: 30px; }
 
+/* ── Complete check: one click marks a task done ── */
+.tt-check {
+  display: inline-grid; place-items: center;
+  flex-shrink: 0;
+  width: 22px; height: 22px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--control);
+  color: transparent;
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease, color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
+}
+.tt-check:hover { border-color: var(--success); color: var(--success); background: var(--success-soft); transform: scale(1.08); }
+.tt-check:active { transform: scale(0.92); }
+.tt-check.is-done {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+  cursor: default;
+  transform: none;
+  animation: tf-check 0.34s var(--ease-spring);
+}
+.table-row.is-done .tt-title,
+.tt-card.is-done .tt-card-title { text-decoration: line-through; color: var(--text-3); }
+.table-row.is-done, .tt-card.is-done { opacity: 0.6; transition: opacity var(--dur-3) ease; }
+
+/* ── Cards view ── */
+.tt-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  padding-top: 4px;
+}
+.tt-is-cards > .tt-group:first-child .tt-cards { padding-top: 12px; }
+.tt-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-2) ease, transform var(--dur-2) var(--ease-spring);
+}
+.tt-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm, var(--shadow-xs)); transform: translateY(-2px); }
+.tt-card:active { transform: translateY(0) scale(0.99); }
+.tt-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tt-card-img { height: 120px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.tt-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tt-card-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 14px; flex: 1; }
+.tt-card-top { display: flex; align-items: flex-start; gap: 10px; }
+.tt-card-top .check { margin-top: 2px; }
+.tt-card-title {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding-top: 1px;
+}
+.tt-card-page { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); padding-left: 32px; }
+.tt-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.tt-card-due { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+
+.view-toggle .seg-btn { padding: 0 10px; }
+
 @media (max-width: 768px) {
   .tt-title { white-space: normal; }
   .tt .table-row > .tt-task { flex: 1 0 calc(100% - 40px); }
+  .tt-cards { grid-template-columns: 1fr; }
+  .view-toggle .seg-btn { padding: 0 8px; }
   .tt .table-row > .table-cell + .table-cell:not(:last-child)::after {
     content: '·';
     margin-left: 12px;

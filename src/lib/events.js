@@ -2,6 +2,7 @@
 // log, context sheet, search, notifications, note scan) are mounted once,
 // in the shell, so any page or button can ask for them without owning one.
 
+import { toast } from '../ui';
 export const OPEN_NEW_TASK = 'open-new-task';          // detail: prefill | undefined
 export const OPEN_TASK = 'open-task';                  // detail: { id } | { task }
 export const OPEN_TASK_MENU = 'open-task-menu';        // detail: { task } | { id }, x, y
@@ -35,3 +36,31 @@ export const openTaskMenu = (e, taskOrId) => {
   const ref = typeof taskOrId === 'object' ? { task: taskOrId } : { id: taskOrId };
   fire(OPEN_TASK_MENU, { ...ref, x: e.clientX, y: e.clientY });
 };
+
+// A right-click menu for anything else. Use as an onContextMenu handler:
+//   onContextMenu={(e) => openContextMenu(e, { title, sub, items: [...] })}
+// items: { icon, label, onClick, danger, hint, disabled } or '-' for a rule.
+// Rendered by components/ContextMenuHost. Shift + right-click keeps the
+// browser's own menu everywhere.
+export const OPEN_CONTEXT_MENU = 'open-context-menu';
+export const openContextMenu = (e, menu) => {
+  if (e.shiftKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  fire(OPEN_CONTEXT_MENU, { ...menu, x: e.clientX, y: e.clientY });
+};
+
+// Small helper for "Copy …" items.
+export const copyText = async (text, done = 'Copied') => {
+  try { await navigator.clipboard.writeText(text); toast(done); } catch { toast('Couldn’t copy', { icon: 'alert' }); }
+};
+
+// Lets a side sheet grow out of the button that opened it. Call
+// growFrom(e.currentTarget) in the click handler, just before opening;
+// the next Sheet to mount (within a moment) animates out of that button.
+let sheetOrigin = null;
+export const growFrom = (el) => {
+  if (!el?.getBoundingClientRect) return;
+  sheetOrigin = { rect: el.getBoundingClientRect(), at: Date.now() };
+};
+export const peekSheetOrigin = () => (sheetOrigin && Date.now() - sheetOrigin.at < 700 ? sheetOrigin.rect : null);

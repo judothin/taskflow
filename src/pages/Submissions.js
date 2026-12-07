@@ -6,9 +6,9 @@ import { useTeam } from '../context/TeamContext';
 import { TopBarPortal } from '../context/HeaderActionsContext';
 import { fetchTeamMembers } from '../lib/teams';
 import { awardTaskCreatedXp } from '../lib/xp';
-import { openTask, tasksChanged } from '../lib/events';
+import { openTask, tasksChanged, openContextMenu, copyText } from '../lib/events';
 import { searchRank } from '../lib/fuzzySearch';
-import { taskTitle, taskPreview, pageLabel } from '../lib/taskText';
+import { taskTitle, taskPreview, pageLabel, isUrl } from '../lib/taskText';
 import AssigneeSelect from '../components/AssigneeSelect';
 import DatePicker from '../components/DatePicker';
 import {
@@ -441,6 +441,17 @@ export default function Submissions() {
                   role="button"
                   tabIndex={0}
                   onKeyDown={e => { if (e.key === 'Enter') setOpenId(s.id); }}
+                  onContextMenu={(e) => openContextMenu(e, {
+                    title: taskTitle(s),
+                    sub: [s.noticed_by, STATUS_TEXT[s.status]].filter(Boolean).join(' · '),
+                    items: [
+                      { icon: 'eye', label: s.status === 'pending' ? 'Review' : 'Open', hint: '↵', onClick: () => setOpenId(s.id) },
+                      isUrl(s.page) && { icon: 'external', label: 'Open page in new tab', onClick: () => window.open(s.page.trim(), '_blank', 'noopener') },
+                      '-',
+                      { icon: 'copy', label: 'Copy feedback', onClick: () => copyText(taskPreview(s, 5000) || taskTitle(s)) },
+                      s.page && { icon: 'link', label: 'Copy page', onClick: () => copyText(s.page) },
+                    ],
+                  })}
                 >
                   <div className="table-cell" style={{ display: 'block' }}>
                     <div className="table-title truncate">{taskTitle(s)}</div>
