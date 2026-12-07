@@ -240,7 +240,7 @@ function QuickLogPop({ f, titleRef, onClose, onMore, onSubmit }) {
       : f.completedBy[0] === f.myName ? 'you' : f.completedBy[0].split(' ')[0];
 
   return (
-    <ModalPortal onDismiss={onClose}>
+    <ModalPortal onDismiss={onClose} lockScroll={false}>
       <div className="qlp-overlay" onMouseDown={onClose} />
       <div className="qlp" role="dialog" aria-label="Quick log">
         <div className="qlp-row">

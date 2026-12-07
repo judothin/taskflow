@@ -101,7 +101,9 @@ function playExit(snap) {
 }
 
 // `animateExit={false}` for anything that animates its own close (search).
-export default function ModalPortal({ children, onDismiss, animateExit = true }) {
+// `lockScroll={false}` keeps the page (and its scrollbar) as it is, for
+// small boxes that float over the page rather than take it over.
+export default function ModalPortal({ children, onDismiss, animateExit = true, lockScroll: lock = true }) {
   const elRef = useRef(null);
   const animateExitRef = useRef(animateExit);
   animateExitRef.current = animateExit;
@@ -121,12 +123,14 @@ export default function ModalPortal({ children, onDismiss, animateExit = true })
     return () => { exitSnap.current = animateExitRef.current ? snapshot(el) : null; };
   }, []);
 
+  const lockRef = useRef(lock);
   useEffect(() => {
     const el = elRef.current;
+    const locked = lockRef.current;
     document.body.appendChild(el);
-    lockScroll();
+    if (locked) lockScroll();
     return () => {
-      unlockScroll();
+      if (locked) unlockScroll();
       if (el.parentNode) el.parentNode.removeChild(el);
       const snap = exitSnap.current;
       exitSnap.current = null;
