@@ -46,6 +46,12 @@ export const SETTINGS_SECTIONS = [
     blurb: 'Text size, weight, motion, and what shows on your screen.',
     icon: 'accessibility',
   },
+  {
+    id: 'shortcuts',
+    label: 'Shortcuts',
+    blurb: 'Keyboard shortcuts for the things you do most. Click one and press new keys.',
+    icon: 'keyboard',
+  },
 ];
 
 export const SETTINGS_SECTION_IDS = SETTINGS_SECTIONS.map(s => s.id);

@@ -440,3 +440,48 @@
 /* .notice / .field-error carry their own entrance animation (components.css
    comes after motion.css), so a plain .wiggle wouldn't play on them. */
 .notice.wiggle, .field-error.wiggle, .st-photo-hint.wiggle { animation: tf-wiggle 0.42s var(--ease-out); }
+
+/* ── Shortcuts (components/HotkeySettings.js) ── */
+.hk-intro { margin: 0 0 22px; font-size: 13.5px; line-height: 1.6; color: var(--text-2); max-width: 620px; }
+.hk-intro b { color: var(--text); font-weight: 600; }
+.hk-group + .hk-group { margin-top: 26px; }
+.hk-group-title {
+  margin: 0 0 8px;
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-3);
+}
+.hk-ctrl { flex-wrap: nowrap; gap: 6px; justify-content: flex-end; }
+.hk-kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 22px; padding: 0 6px;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1; color: var(--text);
+  animation: tf-pop 0.26s var(--ease-spring) backwards;
+}
+.hk-intro .hk-kbd { height: 20px; min-width: 20px; font-size: 11px; vertical-align: 1px; animation: none; }
+.hk-key {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 120px; height: 36px; padding: 0 10px;
+  border: 1px solid var(--border-input, var(--border-strong));
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-2) ease, transform var(--dur-2) var(--ease-spring);
+}
+.hk-key:hover { border-color: var(--border-strong); }
+.hk-key:active { transform: scale(0.97); }
+.hk-key.is-rec {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.hk-none { font-size: 12.5px; color: var(--text-4); }
+.hk-rec { font-size: 12.5px; color: var(--text-2); animation: hk-blink 1.2s ease-in-out infinite; }
+@keyframes hk-blink { 50% { opacity: 0.45; } }
+.hk-x { color: var(--text-3); }
+.hk-foot { display: flex; align-items: center; gap: 14px; margin-top: 22px; }
+.hk-msg { flex: 1; margin: 0; min-height: 1em; font-size: 13px; color: var(--text-3); animation: tf-rise-sm 0.3s var(--ease-out); }
+.hk-msg.is-warn { color: var(--warning); }
+.hk-msg:empty { animation: none; }

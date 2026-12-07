@@ -10,7 +10,8 @@ import { useHeaderActions } from '../context/HeaderActionsContext';
 import { useNotifications } from '../context/NotificationContext';
 import { userXpToNext } from '../lib/xp';
 import { openSearch, openNotifications } from '../lib/events';
-import { Icon, Avatar, Menu, MenuItem, MenuSep, MenuLabel, useMenu, fullName } from '../ui';
+import { hotkeyLabel } from '../lib/hotkeys';
+import { Icon, Avatar, Menu, MenuItem, MenuSep, MenuLabel, useMenu, LogoMark, fullName } from '../ui';
 
 // First path segment → the page name in the breadcrumb.
 const TITLES = {
@@ -126,7 +127,7 @@ export function AccountMenu() {
         <MenuItem icon="moon" checked={mode === 'dark'} onClick={() => setThemeMode('dark')} keepOpen>Dark</MenuItem>
         <MenuItem icon="monitor" checked={mode === 'system'} onClick={() => setThemeMode('system')} keepOpen>System</MenuItem>
         <MenuSep />
-        <MenuItem icon="search" kbd="/" onClick={openSearch}>Search</MenuItem>
+        <MenuItem icon="search" kbd={hotkeyLabel('search') || undefined} onClick={openSearch}>Search</MenuItem>
         <MenuItem icon="settings" onClick={() => navigate('/settings')}>Settings</MenuItem>
         {activeTeam?.slug && (
           <MenuItem icon="external" onClick={() => window.open(`/submit/${activeTeam.slug}`, '_blank', 'noopener')}>Guest portal</MenuItem>
@@ -156,7 +157,7 @@ export default function TopBar() {
   const title = routeTitle(pathname);
   return (
     <header className="topbar">
-      <span className="mobile-logo" aria-hidden="true">T</span>
+      <span className="mobile-logo" aria-hidden="true"><LogoMark size={14} /></span>
       <div className="crumb">
         <span className="crumb-root">TaskFlow</span>
         <span className="crumb-sep">/</span>

@@ -9,7 +9,7 @@ import { completeTask } from '../lib/completeTask';
 import useRefresh from '../lib/useRefresh';
 import { taskTitle, pageLabel, taskBodyHtml, htmlToText, isUrl } from '../lib/taskText';
 import { asSubtasks, sortSubtasks, subtaskProgress } from '../lib/subtasks';
-import { openTask, openTaskMenu, openNewTask, growFrom, openContextMenu, copyText, tasksChanged, queueChanged, TASKS_CHANGED, QUEUE_CHANGED } from '../lib/events';
+import { openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, TASKS_CHANGED, QUEUE_CHANGED } from '../lib/events';
 import { TopBarPortal } from '../context/HeaderActionsContext';
 import TaskTable, { GROUPS } from '../components/TaskTable';
 import BulkActionBar from '../components/BulkActionBar';
@@ -531,7 +531,7 @@ export default function Dashboard() {
         <button type="button" className={`btn ${bulk.selectMode ? 'btn-primary' : ''} hide-phone`} onClick={bulk.toggleSelectMode}>
           <Icon name="check" size={14} />{bulk.selectMode ? 'Done' : 'Select'}
         </button>
-        <button type="button" className="btn btn-primary" onClick={(e) => { growFrom(e.currentTarget); openNewTask(); }}>
+        <button type="button" className="btn btn-primary" onClick={() => openNewTask()}>
           <Icon name="plus" size={15} stroke={2.2} /><span className="hide-phone">New task</span><span className="show-phone">New</span>
         </button>
       </TopBarPortal>

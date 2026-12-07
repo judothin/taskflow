@@ -836,43 +836,6 @@
 .sheet-closing .sheet-overlay, .modal-portal-exit .sheet-overlay { animation: tf-fade-out 0.22s ease forwards; }
 .sheet-closing .sheet, .modal-portal-exit .sheet { animation: tf-sheet-out 0.24s var(--ease-out) forwards; }
 
-/* Grown from the button that opened it (growFrom() in lib/events). The
-   sheet starts as the button — its size, place, colour and round corners —
-   and opens out to full size; its contents fade in once it has room.
-   Closing shrinks it back into the button. --gx/--gy/--gsx/--gsy are set
-   by Sheet from the two rects. */
-.sheet.sheet-grow-pending { animation: none; visibility: hidden; }
-.sheet.sheet-grow {
-  transform-origin: 0 0;
-  animation: tf-sheet-grow 0.52s cubic-bezier(0.2, 0.9, 0.25, 1) both;
-}
-.sheet.sheet-grow > * { animation: tf-fade-in 0.26s ease 0.2s both; }
-@keyframes tf-sheet-grow {
-  from {
-    transform: translate(var(--gx), var(--gy)) scale(var(--gsx), var(--gsy));
-    background: var(--accent);
-    border-radius: 240px;
-    box-shadow: none;
-  }
-  45% { background: var(--surface-solid); }
-  to { transform: none; border-radius: 0; }
-}
-.sheet-closing .sheet.sheet-grow, .modal-portal-exit .sheet.sheet-grow {
-  animation: tf-sheet-shrink 0.28s cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
-}
-.sheet-closing .sheet.sheet-grow > *, .modal-portal-exit .sheet.sheet-grow > * { animation: tf-fade-out 0.12s ease forwards; }
-@keyframes tf-sheet-shrink {
-  to {
-    transform: translate(var(--gx), var(--gy)) scale(var(--gsx), var(--gsy));
-    background: var(--accent);
-    border-radius: 240px;
-    opacity: 0.4;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sheet.sheet-grow, .sheet.sheet-grow > * { animation: tf-fade-in 0.2s ease both; }
-}
-
 .sheet-head {
   display: flex;
   align-items: center;

@@ -11,7 +11,7 @@ import useIsPhone from '../lib/useIsPhone';
 import {
   openNewTask, openQuickLog, openQuickContext, openSearch, openNotifications, openNoteScan, openContextMenu, copyText,
 } from '../lib/events';
-import { Icon, Avatar, ToastHost, fullName } from '../ui';
+import { Icon, Avatar, ToastHost, LogoMark, fullName } from '../ui';
 import ModalPortal from './ModalPortal';
 import ScrollMemory from './ScrollMemory';
 import GlobalSearch from './GlobalSearch';
@@ -72,7 +72,7 @@ function Rail({ nav }) {
   const navigate = useNavigate();
   return (
     <aside className="rail" aria-label="Primary">
-      <button type="button" className="rail-logo" onClick={() => navigate('/dashboard')} aria-label="TaskFlow home">T</button>
+      <button type="button" className="rail-logo" onClick={() => navigate('/dashboard')} aria-label="TaskFlow home"><LogoMark size={16} /></button>
       <nav className="rail-nav">
         {nav.map(item => <RailItem key={item.to} item={item} />)}
       </nav>
@@ -94,7 +94,7 @@ function CreateSheet({ onClose }) {
   const go = (fn) => { onClose(); setTimeout(fn, 140); };
   const items = [
     { icon: 'plus', label: 'New task', run: () => openNewTask() },
-    { icon: 'done', label: 'Log a completed task', run: openQuickLog },
+    { icon: 'done', label: 'Quick log', run: openQuickLog },
     { icon: 'camera', label: 'Scan notebook notes', run: openNoteScan },
     { icon: 'book', label: 'Save context', run: openQuickContext },
     { icon: 'eye', label: 'Post for review', run: () => navigate('/review?new=1') },

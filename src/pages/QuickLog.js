@@ -10,14 +10,18 @@ import FeedbackEditor from '../components/FeedbackEditor';
 import useDraft from '../lib/useDraft';
 import {
   Sheet, Icon, Avatar, Segmented, SheetLabel, CheckRow, toast, fullName, ROIS, COMPLEXITIES,
+  Menu, MenuItem, MenuLabel, useMenu, useEscapeStack,
 } from '../ui';
+import ModalPortal from '../components/ModalPortal';
 import './QuickLog.css';
 
 // ══════════════════════════════════════════════════════════════
-// Log a completed task — something already done that was never tracked.
+// Quick log — something already done that was never tracked.
 // Opened by the 'open-quick-log' event / the "q" shortcut; GlobalShortcuts
-// mounts <QuickLogModal onClose />. QuickLogForm is the same form without
-// the sheet around it, for embedding.
+// mounts <QuickLogModal onClose />. It opens as a one-line box (say what you
+// did, optionally a link, Enter); "More details" swaps it for the full sheet
+// with what's typed carried over. QuickLogForm is the full form without the
+// sheet around it, for embedding.
 // ══════════════════════════════════════════════════════════════
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,7 +67,6 @@ function useQuickLog({ onLogged }) {
   const submit = async () => {
     if (saving) return false;
     if (!title.trim()) { fail('Say what you finished.'); return false; }
-    if (!page.trim()) { fail('Add the page or area it was on.'); return false; }
     if (!completedBy.length) { fail('Pick at least one person who completed it.'); return false; }
 
     setSaving(true);
@@ -136,7 +139,7 @@ function MainFields({ f, titleRef }) {
         <input
           value={f.page}
           onChange={(e) => f.setPage(e.target.value)}
-          placeholder="Page name or URL, e.g. Checkout or https://example.com/page"
+          placeholder="Link or page, e.g. Checkout or https://example.com/page (optional)"
           aria-label="Page or area"
         />
       </label>
@@ -227,6 +230,77 @@ export function QuickLogForm({ onLogged }) {
   );
 }
 
+/** The one-line box: what you did, an optional link, Enter. */
+function QuickLogPop({ f, titleRef, onClose, onMore, onSubmit }) {
+  const people = useMenu();
+  useEscapeStack(() => { if (!people.open) onClose(); });
+  const grow = (el) => { if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 180)}px`; } };
+  const by = f.completedBy.length === 0 ? 'nobody'
+    : f.completedBy.length > 1 ? `${f.completedBy.length} people`
+      : f.completedBy[0] === f.myName ? 'you' : f.completedBy[0].split(' ')[0];
+
+  return (
+    <ModalPortal onDismiss={onClose}>
+      <div className="qlp-overlay" onMouseDown={onClose} />
+      <div className="qlp" role="dialog" aria-label="Quick log">
+        <div className="qlp-row">
+          <span className="qlp-ico"><Icon name="check" size={15} stroke={2.6} /></span>
+          <textarea
+            ref={(el) => { titleRef.current = el; grow(el); }}
+            className="qlp-in"
+            rows={1}
+            maxLength={2000}
+            placeholder="What did you finish?"
+            value={f.title}
+            onChange={(e) => { f.setTitle(e.target.value); grow(e.target); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSubmit(); } }}
+            aria-label="What did you finish?"
+            disabled={f.saving}
+          />
+          <button type="button" className="qlp-more" onClick={onMore} title="Open the full form, with what you've typed">More details</button>
+        </div>
+        <label className="qlp-link">
+          <Icon name="link" size={15} />
+          <input
+            value={f.page}
+            onChange={(e) => f.setPage(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSubmit(); } }}
+            placeholder="Link or page, e.g. https://example.com/contact (optional)"
+            aria-label="Link or page (optional)"
+            spellCheck={false}
+          />
+        </label>
+        {f.error && <div key={f.errorKey} className="qlp-err wiggle" role="alert">{f.error}</div>}
+        <div className="qlp-foot">
+          <button ref={people.anchorRef} type="button" className="qlp-by" onClick={people.toggle} title="Who did it">
+            by <b>{by}</b><Icon name="chevronDown" size={12} />
+          </button>
+          <Menu {...people.props} width={240}>
+            <MenuLabel>Completed by</MenuLabel>
+            {(f.members || []).map(m => {
+              const name = fullName(m);
+              return (
+                <MenuItem key={m.id} keepOpen checked={f.completedBy.includes(name)} onClick={() => f.togglePerson(name)}>
+                  {name}{name === f.myName ? ' (you)' : ''}
+                </MenuItem>
+              );
+            })}
+          </Menu>
+          {f.count > 0 && <span key={f.count} className="qlp-count bump">{f.count} logged</span>}
+          <span className="spacer" />
+          <label className="qlp-another" title="Keep the box open after logging, to log several in a row">
+            <input type="checkbox" className="switch" checked={f.another} onChange={(e) => f.setAnother(e.target.checked)} />
+            Log another
+          </label>
+          <span className="qlp-keys hide-phone">
+            {f.saving ? <span className="spinner" /> : <><kbd>↵</kbd> log <span className="qlp-dot">·</span> <kbd>⇧↵</kbd> new line</>}
+          </span>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
+
 export default function QuickLogModal({ onClose }) {
   const navigate = useNavigate();
   const titleRef = useRef(null);
@@ -239,7 +313,8 @@ export default function QuickLogModal({ onClose }) {
   const f = useQuickLog({ onLogged });
   anotherRef.current = f.another;
 
-  useEffect(() => { setTimeout(() => titleRef.current?.focus(), 60); }, []);
+  const [full, setFull] = useState(false);
+  useEffect(() => { setTimeout(() => titleRef.current?.focus(), 60); }, [full]);
 
   const submit = async () => {
     const ok = await f.submit();
@@ -248,9 +323,21 @@ export default function QuickLogModal({ onClose }) {
     else onClose();
   };
 
+  if (!full) {
+    return (
+      <QuickLogPop
+        f={f}
+        titleRef={titleRef}
+        onClose={onClose}
+        onMore={() => setFull(true)}
+        onSubmit={submit}
+      />
+    );
+  }
+
   return (
     <Sheet
-      eyebrow={<>Log completed{f.count > 0 && <span key={f.count} className="t-4 bump">· {f.count} logged</span>}</>}
+      eyebrow={<>Quick log{f.count > 0 && <span key={f.count} className="t-4 bump">· {f.count} logged</span>}</>}
       onClose={onClose}
       onSubmit={submit}
       mainClassName="ql-main"

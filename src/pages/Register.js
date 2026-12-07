@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { usePets } from '../context/PetContext';
-import { Icon } from '../ui';
+import { Icon, LogoMark } from '../ui';
 import ColorSwatches, { PERSON_COLORS } from '../components/ColorSwatches';
 import './Auth.css';
 
@@ -44,7 +44,7 @@ export default function Register() {
   return (
     <div className="au-page">
       <div className="au-card au-card-wide">
-        <div className="au-logo" aria-hidden="true">T</div>
+        <div className="au-logo" aria-hidden="true"><LogoMark size={19} /></div>
         <h1 className="au-title">Create your account</h1>
         <p className="au-sub">{invite ? 'You’ve been invited to a team. Make an account to join it.' : 'Join your team on TaskFlow.'}</p>
 

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { usePets } from '../context/PetContext';
 import TeamJoinCreateForm from '../components/TeamJoinCreateForm';
+import { LogoMark } from '../ui';
 import './Auth.css';
 
 // After sign-up (or for anyone with no team): create one, or join with a code.
@@ -30,7 +31,7 @@ export default function Onboarding() {
   return (
     <div className="au-page">
       <div className="au-card au-card-wide">
-        <div className="au-logo" aria-hidden="true">T</div>
+        <div className="au-logo" aria-hidden="true"><LogoMark size={19} /></div>
         <h1 className="au-title">{invite ? 'Join your team' : 'Set up your team'}</h1>
         <p className="au-sub">
           {invite

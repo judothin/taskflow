@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Icon } from '../ui';
+import { Icon, LogoMark } from '../ui';
 import './Auth.css';
 
 export default function Login() {
@@ -33,7 +33,7 @@ export default function Login() {
   return (
     <div className="au-page">
       <div className="au-card">
-        <div className="au-logo" aria-hidden="true">T</div>
+        <div className="au-logo" aria-hidden="true"><LogoMark size={19} /></div>
         <h1 className="au-title">Sign in to TaskFlow</h1>
         <p className="au-sub">Welcome back. Pick up where you left off.</p>
 

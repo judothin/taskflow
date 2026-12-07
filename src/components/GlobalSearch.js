@@ -8,6 +8,7 @@ import { taskTitle, taskPreview, pageLabel, htmlToText } from '../lib/taskText';
 import {
   openTask, openTaskMenu, openNewTask, openQuickLog, openQuickContext, openNotifications, openNoteScan,
 } from '../lib/events';
+import { hotkeyLabel } from '../lib/hotkeys';
 import { Icon, STATUS_LABEL, cap } from '../ui';
 import ModalPortal from './ModalPortal';
 import { tagsOf } from './ContextSheet';
@@ -46,11 +47,11 @@ const PAGES = [
 ];
 
 const ACTIONS = [
-  { id: 'new-task', title: 'New task', icon: 'plus', kbd: 'N', run: () => openNewTask(), words: 'create add task' },
-  { id: 'quick-log', title: 'Log a completed task', icon: 'done', kbd: 'Q', run: openQuickLog, words: 'quick log done finished' },
-  { id: 'scan', title: 'Scan notebook notes', icon: 'camera', run: openNoteScan, words: 'photo camera notebook scan' },
-  { id: 'context', title: 'Save context', icon: 'book', run: openQuickContext, words: 'note remember context' },
-  { id: 'notifications', title: 'Notifications', icon: 'bell', run: openNotifications, words: 'inbox alerts' },
+  { id: 'new-task', title: 'New task', icon: 'plus', hk: 'newTask', run: () => openNewTask(), words: 'create add task' },
+  { id: 'quick-log', title: 'Quick log', icon: 'done', hk: 'quickLog', run: openQuickLog, words: 'quick log done finished' },
+  { id: 'scan', title: 'Scan notebook notes', icon: 'camera', hk: 'noteScan', run: openNoteScan, words: 'photo camera notebook scan' },
+  { id: 'context', title: 'Save context', icon: 'book', hk: 'newPost', run: openQuickContext, words: 'note remember context' },
+  { id: 'notifications', title: 'Notifications', icon: 'bell', hk: 'notifications', run: openNotifications, words: 'inbox alerts' },
 ];
 
 const REVIEW_LABEL = { pending: 'Waiting', approved: 'Approved', needs_work: 'Needs work', live: 'Live' };
@@ -140,7 +141,7 @@ export default function GlobalSearch() {
     const q = norm(query).trim();
 
     const actions = searchRank(ACTIONS, q, a => [{ text: a.title, weight: 2 }, { text: a.words, weight: 1 }])
-      .map(a => ({ type: 'action', id: a.id, title: a.title, icon: a.icon, kbd: a.kbd, run: a.run }));
+      .map(a => ({ type: 'action', id: a.id, title: a.title, icon: a.icon, kbd: hotkeyLabel(a.hk), run: a.run }));
 
     const pages = searchRank([
       ...PAGES.filter(p => !p.adminOnly || isAdmin)

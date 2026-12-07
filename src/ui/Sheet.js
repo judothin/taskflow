@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import ModalPortal from '../components/ModalPortal';
 import Icon from './Icon';
-import { peekSheetOrigin } from '../lib/events';
 
 // Escape closes the topmost overlay only: every open sheet/dialog pushes
 // itself onto this stack, and only the last one listens.
@@ -47,30 +46,6 @@ export default function Sheet({
 }) {
   useEscapeStack(onClose);
 
-  // Opened from a button that called growFrom(): grow out of that button
-  // instead of sliding in. Desktop only (phones get a full-screen sheet).
-  const sheetRef = useRef(null);
-  const [origin] = useState(() => (window.innerWidth > 768 ? peekSheetOrigin() : null));
-  const [grow, setGrow] = useState(origin ? 'pending' : null);
-  useEffect(() => {
-    if (!origin) return undefined;
-    // The portal joins the page in its own effect, so measure a frame later.
-    const raf = requestAnimationFrame(() => {
-      const el = sheetRef.current;
-      if (!el) return;
-      const to = el.getBoundingClientRect();
-      if (!to.width || !to.height) { setGrow(null); return; }
-      // translate() is in the page's zoomed CSS pixels; rects are on screen.
-      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-      el.style.setProperty('--gx', `${(origin.left - to.left) / zoom}px`);
-      el.style.setProperty('--gy', `${(origin.top - to.top) / zoom}px`);
-      el.style.setProperty('--gsx', String(origin.width / to.width));
-      el.style.setProperty('--gsy', String(origin.height / to.height));
-      setGrow('on');
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [origin]);
-
   useEffect(() => {
     if (!onSubmit) return undefined;
     const onKey = (e) => {
@@ -84,8 +59,7 @@ export default function Sheet({
     <ModalPortal onDismiss={onClose}>
       <div className="sheet-overlay" onMouseDown={onClose} />
       <div
-        ref={sheetRef}
-        className={`sheet ${size === 'sm' ? 'sheet-sm' : ''} ${grow === 'pending' ? 'sheet-grow-pending' : ''} ${grow === 'on' ? 'sheet-grow' : ''} ${className}`}
+        className={`sheet ${size === 'sm' ? 'sheet-sm' : ''} ${className}`}
         role="dialog" aria-modal="true"
         onPaste={onPaste} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}
       >

@@ -9,6 +9,7 @@ import { Icon, Segmented, ConfirmDialog, initialsOf, longDate, toast } from '../
 import AvatarCrop from '../components/AvatarCrop';
 import TeamSettings from '../components/TeamSettings';
 import SubtaskPresetsCard from '../components/SubtaskPresetsCard';
+import HotkeySettings from '../components/HotkeySettings';
 import ColorSwatches, { PERSON_COLORS } from '../components/ColorSwatches';
 import { SettingRow, Toggle, Range } from '../components/SettingsControls';
 import {
@@ -735,6 +736,7 @@ export default function Settings() {
           {section === 'presets' && <SubtaskPresetsCard />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'accessibility' && <AccessibilitySection />}
+          {section === 'shortcuts' && <HotkeySettings />}
         </div>
       </div>
     </div>

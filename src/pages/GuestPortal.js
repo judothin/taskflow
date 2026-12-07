@@ -3,7 +3,7 @@ import useDraft from '../lib/useDraft';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fetchGuestTeamInfo } from '../lib/teams';
-import { Icon, Dropzone, Lightbox, PageHeader, Empty } from '../ui';
+import { Icon, Dropzone, Lightbox, PageHeader, Empty, LogoMark } from '../ui';
 import './Auth.css';
 
 // Public page (/submit/:slug, no account, no app shell): anyone with a team's
@@ -21,7 +21,7 @@ const missingTitle = (err) => !!err && /title/i.test(`${err.message || ''} ${err
 function Bar() {
   return (
     <header className="gp-bar">
-      <span className="au-logo" aria-hidden="true">T</span>
+      <span className="au-logo" aria-hidden="true"><LogoMark size={14} /></span>
       <span className="gp-bar-name">TaskFlow</span>
       <span className="crumb-sep">/</span>
       <span className="t-2">Feedback</span>

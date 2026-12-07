@@ -1,6 +1,7 @@
 // The shared UI kit. Styles live in src/styles/ (components.css documents
 // every class); these are the pieces with behaviour.
 export { default as Icon } from './Icon';
+export { default as LogoMark } from './Logo';
 export { default as Sheet, useEscapeStack } from './Sheet';
 export { default as Dialog, ConfirmDialog } from './Dialog';
 export { Menu, MenuItem, MenuSep, MenuLabel, useMenu } from './Menu';

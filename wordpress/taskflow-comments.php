@@ -2694,7 +2694,7 @@ textarea.tfin.nt-desc{display:block;margin-top:12px;min-height:140px}
 .auth .abrand{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:22px}
 .auth .abrand .tfmark{width:32px;height:32px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--logo-bg);color:var(--logo-text);
   margin-bottom:18px;font-size:14px;font-weight:700;animation:tf-pop .5s var(--ease-spring) .1s both}
-.auth .abrand .tfmark svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.auth .abrand .tfmark svg{width:17px;height:auto;fill:currentColor;stroke:none}
 .auth .abrand .eyebrow{margin-bottom:8px}
 .auth h4{margin:0 0 6px;font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.15;color:var(--text)}
 .auth .asub{margin:0;font-size:13.5px;line-height:1.5;color:var(--text-2)}
@@ -2726,7 +2726,7 @@ textarea.tfin.nt-desc{display:block;margin-top:12px;min-height:140px}
 .rail .tfmark{width:31px;height:31px;margin-bottom:14px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--logo-bg);color:var(--logo-text);
   transition:transform .4s var(--ease-spring)}
 .rail .tfmark:hover{transform:rotate(-8deg) scale(1.06)}
-.rail .tfmark svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.4}
+.rail .tfmark svg{width:16px;height:auto;fill:currentColor;stroke:none}
 .rbtn{position:relative;width:38px;height:38px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--text-3);
   transition:color var(--dur-1) ease,background-color var(--dur-2) ease,transform var(--dur-2) var(--ease-spring)}
 .rbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;transition:transform var(--dur-3) var(--ease-spring)}
@@ -3342,7 +3342,7 @@ a.tfpage:hover{color:var(--text);text-decoration:underline;text-underline-offset
 <div class="panel" role="complementary" aria-label="TaskFlow">
   <i class="pshadow" aria-hidden="true"></i>
   <nav class="rail out" aria-label="TaskFlow">
-    <span class="tfmark" title="TaskFlow"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+    <span class="tfmark" title="TaskFlow"><svg viewBox="0 0 828 783"><path d="M0 0H537V783L364 615V173H162Z"/><path d="M585 0H828V173H585Z"/><path d="M585 243H828V416H585Z"/></svg></span>
     <button class="radd rtf" data-tip="Add to TaskFlow" aria-label="Add to TaskFlow" aria-haspopup="menu" aria-expanded="false">
       <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button class="rbtn on" data-view="comments" data-tip="Focus &amp; comments" aria-label="Focus and comments">
@@ -3797,7 +3797,7 @@ a.tfpage:hover{color:var(--text);text-decoration:underline;text-underline-offset
   <div class="auth">
     <div class="acard">
       <div class="abrand">
-        <span class="tfmark"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+        <span class="tfmark"><svg viewBox="0 0 828 783"><path d="M0 0H537V783L364 615V173H162Z"/><path d="M585 0H828V173H585Z"/><path d="M585 243H828V416H585Z"/></svg></span>
         <span class="eyebrow">TaskFlow</span>
         <h4>Sign in</h4>
         <div class="asub">Use your TaskFlow email and password to comment and see your team’s tasks.</div>

@@ -5,6 +5,7 @@ import {
   tasksChanged, queueChanged, copyText,
 } from '../lib/events';
 import { Icon, Menu, MenuSep } from '../ui';
+import { hotkeyLabel as hk } from '../lib/hotkeys';
 
 // Where the browser's own menu is more useful than ours.
 const NATIVE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href], img, video, .menu, .sheet, .dialog';
@@ -42,15 +43,15 @@ export default function ContextMenuHost() {
     x, y,
     title: 'TaskFlow',
     items: [
-      { icon: 'plus', label: 'New task', hint: 'N', onClick: () => openNewTask() },
-      { icon: 'book', label: 'New context post', onClick: () => openQuickContext() },
-      { icon: 'search', label: 'Search', hint: '/', onClick: () => openSearch() },
-      { icon: 'bell', label: 'Notifications', onClick: () => openNotifications() },
+      { icon: 'plus', label: 'New task', hint: hk('newTask'), onClick: () => openNewTask() },
+      { icon: 'book', label: 'New context post', hint: hk('newPost'), onClick: () => openQuickContext() },
+      { icon: 'search', label: 'Search', hint: hk('search'), onClick: () => openSearch() },
+      { icon: 'bell', label: 'Notifications', hint: hk('notifications'), onClick: () => openNotifications() },
       '-',
-      { icon: 'home', label: 'Dashboard', onClick: () => navigate('/dashboard') },
-      { icon: 'done', label: 'Completed', onClick: () => navigate('/completed') },
-      { icon: 'eye', label: 'Ready for review', onClick: () => navigate('/review') },
-      { icon: 'book', label: 'Context board', onClick: () => navigate('/context') },
+      { icon: 'home', label: 'Dashboard', hint: hk('goDashboard'), onClick: () => navigate('/dashboard') },
+      { icon: 'done', label: 'Completed', hint: hk('goCompleted'), onClick: () => navigate('/completed') },
+      { icon: 'eye', label: 'Ready for review', hint: hk('goReview'), onClick: () => navigate('/review') },
+      { icon: 'book', label: 'Context board', hint: hk('goContext'), onClick: () => navigate('/context') },
       '-',
       { icon: 'refresh', label: 'Refresh', onClick: () => { tasksChanged(); queueChanged(); window.dispatchEvent(new CustomEvent('context-changed')); } },
       { icon: 'link', label: 'Copy page link', onClick: () => copyText(window.location.href, 'Link copied') },

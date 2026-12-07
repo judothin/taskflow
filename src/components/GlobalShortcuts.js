@@ -3,7 +3,12 @@ import { supabase } from '../lib/supabase';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers } from '../lib/teams';
 import { consumeNewTaskDeepLink, clearDeepLinkFromUrl } from '../lib/deepLink';
-import { OPEN_NEW_TASK, OPEN_TASK, OPEN_QUICK_LOG, OPEN_SEARCH, openSearch } from '../lib/events';
+import { useNavigate } from 'react-router-dom';
+import {
+  OPEN_NEW_TASK, OPEN_TASK, OPEN_QUICK_LOG, OPEN_SEARCH,
+  openSearch, openQuickContext, openNotifications, openNoteScan,
+} from '../lib/events';
+import { HOTKEY_ACTIONS, getHotkeys, comboOf, isSingleKey, isRecording, IS_MAC } from '../lib/hotkeys';
 import { toast } from '../ui';
 import TaskSheet from './TaskSheet';
 import QuickLogModal from '../pages/QuickLog';
@@ -11,14 +16,17 @@ import QuickLogModal from '../pages/QuickLog';
 export { OPEN_NEW_TASK, OPEN_QUICK_LOG };
 
 const isTyping = (el) => !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
-const overlayOpen = () => [...document.querySelectorAll('.sheet, .dialog, .gs-overlay, .more-sheet')]
+const overlayOpen = () => [...document.querySelectorAll('.sheet, .dialog, .gs-overlay, .more-sheet, .qlp')]
   .some(el => !el.closest('.modal-portal-exit'));
 
-// Owns the app-wide task sheet and quick log, and the single-key shortcuts:
-//   /  search      n  new task      q  log a completed task
+// Owns the app-wide task sheet and quick log, and runs the keyboard
+// shortcuts set in Settings → Shortcuts (lib/hotkeys.js). By default:
+//   /  search   n  new task   q  quick log   p  new context post
+//   Alt+1…5  jump to a page
 // Anything that wants one of these fires the event in lib/events.js.
 export default function GlobalShortcuts() {
   const { activeTeamId } = useTeam();
+  const navigate = useNavigate();
   const [sheet, setSheet] = useState(null); // { task?, prefill?, key }
   const [quickLog, setQuickLog] = useState(false);
   const [users, setUsers] = useState([]);
@@ -54,11 +62,27 @@ export default function GlobalShortcuts() {
       setSheet({ task: data, key: Date.now() });
     };
     const openLog = () => setQuickLog(true);
+    const run = {
+      search: openSearch,
+      newTask: () => openNew({ detail: null }),
+      quickLog: openLog,
+      newPost: openQuickContext,
+      noteScan: openNoteScan,
+      notifications: openNotifications,
+    };
     const onKey = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || overlayOpen()) return;
-      if (e.key === '/') { e.preventDefault(); openSearch(); }
-      else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openNew({ detail: null }); }
-      else if (e.key === 'q' || e.key === 'Q') { e.preventDefault(); openLog(); }
+      if (e.defaultPrevented || e.repeat || e.isComposing || isRecording()) return;
+      if (e.getModifierState?.('AltGraph')) return;
+      const m = getHotkeys();
+      const tries = [comboOf(e)];
+      if (IS_MAC && e.metaKey && !e.ctrlKey) tries.push(comboOf(e, true));
+      const hit = HOTKEY_ACTIONS.find(a => m[a.id] && tries.includes(m[a.id]));
+      if (!hit) return;
+      // Single keys never fire while typing or with a sheet/dialog on top.
+      if (isSingleKey(m[hit.id]) && (isTyping(e.target) || overlayOpen())) return;
+      e.preventDefault();
+      if (hit.to) navigate(hit.to);
+      else run[hit.id]?.();
     };
     window.addEventListener(OPEN_NEW_TASK, openNew);
     window.addEventListener(OPEN_TASK, openOne);
@@ -70,7 +94,7 @@ export default function GlobalShortcuts() {
       window.removeEventListener(OPEN_QUICK_LOG, openLog);
       window.removeEventListener('keydown', onKey);
     };
-  }, [loadUsers]);
+  }, [loadUsers, navigate]);
 
   return (
     <>

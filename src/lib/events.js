@@ -54,13 +54,3 @@ export const openContextMenu = (e, menu) => {
 export const copyText = async (text, done = 'Copied') => {
   try { await navigator.clipboard.writeText(text); toast(done); } catch { toast('Couldn’t copy', { icon: 'alert' }); }
 };
-
-// Lets a side sheet grow out of the button that opened it. Call
-// growFrom(e.currentTarget) in the click handler, just before opening;
-// the next Sheet to mount (within a moment) animates out of that button.
-let sheetOrigin = null;
-export const growFrom = (el) => {
-  if (!el?.getBoundingClientRect) return;
-  sheetOrigin = { rect: el.getBoundingClientRect(), at: Date.now() };
-};
-export const peekSheetOrigin = () => (sheetOrigin && Date.now() - sheetOrigin.at < 700 ? sheetOrigin.rect : null);
