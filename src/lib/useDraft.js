@@ -165,6 +165,10 @@ export default function useDraft(key, initial, { version = null, announce = true
     if (k) removeDraft(k);
     const next = resetTo === undefined ? v : resetTo;
     suppress.current = json(next);
+    // Saving usually closes the form in the same render, so the unmount
+    // flush runs before a render with `next` ever happens: point it at
+    // `next` now, or it writes the old text straight back as a draft.
+    latest.current = { ...latest.current, value: next };
     if (resetTo !== undefined) setValue(resetTo);
     setRestored(false);
   }, []);
