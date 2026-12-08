@@ -8,6 +8,7 @@ import { fetchTeamMembers } from '../lib/teams';
 import { searchRank } from '../lib/fuzzySearch';
 import useFlipRows from '../lib/useFlipRows';
 import { openNewTask, openContextMenu, copyText as copyToClipboard } from '../lib/events';
+import ReviewTask from '../components/ReviewTask';
 import useDraft from '../lib/useDraft';
 import {
   Icon, Sheet, Dialog, ConfirmDialog, Tabs, toast,
@@ -21,6 +22,9 @@ import {
   fetchDefaultReviewers, saveDefaultReviewers, isUrl, shortUrl, normalizeUrl,
   reorderReviews, markReviewLive, unmarkReviewLive,
 } from '../lib/reviews';
+import ViewToggle, { useViewMode } from '../components/ViewToggle';
+import { CardImage } from '../components/TaskTable';
+import { warmImages } from '../lib/warmImages';
 import './Review.css';
 
 // ══════════════════════════════════════════════════════════════
@@ -48,11 +52,11 @@ const TABS = [
 
 const EMPTY_TEXT = {
   mine:       ["Nothing's waiting on you", 'When someone picks you as a reviewer, it shows up here.'],
-  open:       ['Nothing is waiting for review', "Post a link when something's ready and pick who should look at it."],
+  open:       ['Nothing is waiting for review', "Right-click a task and choose Ready for review (or press R) to send it here."],
   needs_work: ['Nothing needs work', 'Posts sent back with notes land here.'],
   approved:   ['Nothing is ready for live', 'Reviewed posts wait here until someone marks them live.'],
   live:       ['Nothing has gone live yet', 'Mark a reviewed post live and it moves here.'],
-  all:        ['Nothing posted yet', "Post a link when something's ready and pick who should look at it."],
+  all:        ['Nothing posted yet', "Right-click a task and choose Ready for review (or press R) to send it here."],
 };
 
 const EVENT_TEXT = {
@@ -179,7 +183,7 @@ function useAutoGrow(ref, value) {
 }
 
 // ── Reviewer pick list (round checks) ─────────────────────────
-function ReviewerPick({ members, value, onChange, uid, readOnly }) {
+export function ReviewerPick({ members, value, onChange, uid, readOnly }) {
   if (!members.length) return <SkeletonRows rows={3} widths={['8%', '50%']} />;
   return (
     <div className="rv-pick" role="group" aria-label="Reviewers">
@@ -208,7 +212,7 @@ function ReviewerPick({ members, value, onChange, uid, readOnly }) {
 }
 
 // ── New / edit post sheet ─────────────────────────────────────
-function ComposerSheet({ post, teamId, members, defaults, uid, onClose, onSaved }) {
+function ComposerSheet({ post, teamId, projectId, members, defaults, uid, onClose, onSaved }) {
   const editing = !!post;
   // Everything typed is kept as a draft until it posts (lib/useDraft).
   // `reviewers: null` means "the team defaults", which load async — so an
@@ -286,7 +290,7 @@ function ComposerSheet({ post, teamId, members, defaults, uid, onClose, onSaved 
         toast('Post updated');
         onSaved(post.id);
       } else {
-        const id = await createReview({ teamId, title: title.trim(), url, description, screenshots: shots, reviewers, files });
+        const id = await createReview({ teamId, projectId, title: title.trim(), url, description, screenshots: shots, reviewers, files });
         draft.clear();
         toast('Posted for review');
         onSaved(id);
@@ -663,7 +667,12 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
             onClick={() => act(() => decideReview(post.id, 'approved'), 'Marked ready for live')}>
             <Icon name="check" /> Reviewed — ready for live
           </button>
-          <button type="button" className="btn btn-lg rv-btn-warn" disabled={busy} onClick={() => setMode('needs_work')}>
+          {/* A review from a task goes straight back: its subtasks say what's
+              left, and anything else can go in a comment. */}
+          <button type="button" className="btn btn-lg rv-btn-warn" disabled={busy}
+            onClick={() => (post.task_id
+              ? act(() => decideReview(post.id, 'needs_work', ''), 'Sent back — needs work')
+              : setMode('needs_work'))}>
             <Icon name="alert" /> Needs work
           </button>
           {isUrl(post.url) && (
@@ -677,7 +686,7 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
   } else if (post.status === 'pending' && isReviewer) {
     verdict = (
       <>
-        <label className="rv-verdict-q" htmlFor="rv-nw-note">What needs work?</label>
+        <label className="rv-verdict-q" htmlFor="rv-nw-note">What needs work? <span className="t-3">Optional</span></label>
         <textarea id="rv-nw-note" className="textarea" rows={3} autoFocus value={note}
           onChange={e => setNote(e.target.value)} placeholder="Be specific so it can be fixed in one go…"
           onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.stopPropagation(); }} />
@@ -687,7 +696,7 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
         )}
         <div className="rv-verdict-actions">
           <button type="button" className="btn btn-lg rv-btn-warn is-solid"
-            disabled={busy || !composeNote(note, checks)}
+            disabled={busy}
             onClick={() => act(() => decideReview(post.id, 'needs_work', composeNote(note, checks)), 'Sent back — needs work')}>
             {busy ? <span className="spinner" /> : 'Send back — needs work'}
           </button>
@@ -866,7 +875,7 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
         </>
       )}
     >
-      {post.url && (
+      {post.url && !post.task_id && (
         <div className="link-field rv-link">
           <Icon name="link" size={15} />
           <span className="link-field-text" title={post.url}>{linkText(post.url)}</span>
@@ -878,8 +887,13 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
         </div>
       )}
 
+      {post.task_id && <ReviewTask key={post.task_id} taskId={post.task_id} />}
+
+      {/* A review made from a task shows the task above; its own text is just
+          the note the sender added, so it's left out when there isn't one. */}
+      {(!post.task_id || post.description?.trim()) && (
       <section className="rv-sec">
-        <SheetLabel>Description</SheetLabel>
+        <SheetLabel>{post.task_id ? 'Note' : 'Description'}</SheetLabel>
         {post.description?.trim() ? (
           <div className="prose rv-desc">{post.description}</div>
         ) : (
@@ -889,6 +903,7 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
           </p>
         )}
       </section>
+      )}
 
       {post.screenshots?.length > 0 && (
         <section className="rv-sec">
@@ -984,6 +999,71 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
 // ── List row ──────────────────────────────────────────────────
 // Owners and admins get a handle: drag it (or Alt+↑/↓ on it) on desktop,
 // or tap the arrows on a phone, where drag-and-drop doesn't exist.
+// Right-click on a post, in either view.
+const postMenu = (e, post, st, tab, canGoLive, onOpen, onMarkLive) => openContextMenu(e, {
+  title: post.title,
+  sub: `${st.label} · Round ${post.round}`,
+  items: [
+    { icon: 'arrowUpRight', label: 'Open', hint: '↵', onClick: () => onOpen(post.id) },
+    tab === 'approved' && canGoLive && { icon: 'rocket', label: 'Mark live', onClick: () => onMarkLive(post) },
+    post.url && { icon: 'external', label: 'Open page in new tab', onClick: () => window.open(post.url, '_blank', 'noopener') },
+    '-',
+    { icon: 'link', label: 'Copy link to this post', onClick: () => copyToClipboard(`${window.location.origin}/review?post=${post.id}`, 'Link copied') },
+    post.url && { icon: 'copy', label: 'Copy page URL', onClick: () => copyToClipboard(post.url, 'URL copied') },
+  ],
+});
+
+// One post as a card (Cards view): its first screenshot, then the details.
+function PostCard({ post, index, members, uid, tab, onOpen, onMarkLive, canGoLive }) {
+  const st = reviewStatusFor(post, uid);
+  const author = members[post.created_by] || post.author;
+  const people = post.reviewers.map(id => members[id]).filter(Boolean);
+  const live = tab === 'live';
+  const shot = post.screenshots?.[0];
+  return (
+    <div
+      className="rv-card"
+      style={{ '--i': Math.min(index, 12) }}
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(post.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(post.id); }}
+      onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive)}
+    >
+      {shot && <CardImage key={shot} src={shot} eager={index < 12} />}
+      {post.screenshots?.length > 1 && <span className="rv-card-shots mono">+{post.screenshots.length - 1}</span>}
+      <div className="rv-card-body">
+        <div className="rv-card-top">
+          <span className="status rv-status">
+            <span className={`dot dot-${st.dot}`} />
+            <span className="truncate">{st.label}</span>
+          </span>
+          <span className="mono t-3 rv-card-round">R{post.round}</span>
+        </div>
+        <div className="rv-card-title">{post.title}</div>
+        {post.url && <div className="rv-card-url truncate"><Icon name="link" size={12} />{linkText(post.url)}</div>}
+        <div className="rv-card-foot">
+          <span className="truncate t-3">
+            {live
+              ? <>{nameOr(members[post.went_live_by])} · {ago(post.went_live_at)}</>
+              : <>{nameOr(author)} · {ago(post.created_at)}</>}
+          </span>
+          <span className="spacer" />
+          <span className={`rv-c-notes ${post.commentCount ? '' : 'is-zero'}`} title={`${post.commentCount} comment${post.commentCount === 1 ? '' : 's'}`}>
+            <Icon name="message" size={14} />{post.commentCount}
+          </span>
+          {people.length > 0 && <AvatarStack people={people} size={22} max={3} />}
+        </div>
+        {tab === 'approved' && canGoLive && (
+          <button type="button" className="btn btn-sm rv-live-btn rv-card-live" onClick={(e) => { e.stopPropagation(); onMarkLive(post); }}>
+            <Icon name="rocket" /> Mark live
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast, onOpen, onMarkLive, canGoLive }) {
   const st = reviewStatusFor(post, uid);
   const author = members[post.created_by] || post.author;
@@ -1000,18 +1080,7 @@ function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast
       tabIndex={0}
       onClick={() => onOpen(post.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(post.id); }}
-      onContextMenu={(e) => openContextMenu(e, {
-        title: post.title,
-        sub: `${st.label} · Round ${post.round}`,
-        items: [
-          { icon: 'arrowUpRight', label: 'Open', hint: '↵', onClick: () => onOpen(post.id) },
-          tab === 'approved' && canGoLive && { icon: 'rocket', label: 'Mark live', onClick: () => onMarkLive(post) },
-          post.url && { icon: 'external', label: 'Open page in new tab', onClick: () => window.open(post.url, '_blank', 'noopener') },
-          '-',
-          { icon: 'link', label: 'Copy link to this post', onClick: () => copyToClipboard(`${window.location.origin}/review?post=${post.id}`, 'Link copied') },
-          post.url && { icon: 'copy', label: 'Copy page URL', onClick: () => copyToClipboard(post.url, 'URL copied') },
-        ],
-      })}
+      onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive)}
       draggable={!!drag && drag.armed}
       onDragStart={drag?.onDragStart}
       onDragOver={drag?.onDragOver}
@@ -1085,11 +1154,27 @@ function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast
 }
 
 // ══════════════════════════════════════════════════════════════
-export default function Review() {
+/**
+ * Ready for review. On its own page it shows every post in the team; as a
+ * project's Review tab (`projectId`) it shows that project's posts, and new
+ * posts go into that project.
+ */
+export default function Review({ projectId } = {}) {
   const { user } = useAuth();
   const uid = user?.id;
   const { activeTeamId, isAdmin } = useTeam();
-  const { posts, loading, error } = useReviewPosts(activeTeamId);
+  const { posts: teamPosts, loading, error } = useReviewPosts(activeTeamId);
+  const inProject = !!projectId && projectId !== 'all';
+  const [view, setView] = useViewMode('review');
+  const cards = view === 'cards';
+  // Screenshots are big: fetch the first ones early so Cards shows them at once.
+  useEffect(() => {
+    warmImages(teamPosts.slice(0, 30).map(p => p.screenshots?.[0]).filter(Boolean));
+  }, [teamPosts]);
+  const posts = useMemo(
+    () => (inProject ? teamPosts.filter(p => p.project_id === projectId) : teamPosts),
+    [teamPosts, inProject, projectId],
+  );
   const [memberList, setMemberList] = useState([]);
   const [defaults, setDefaults] = useState([]);
   const [search, setSearch] = useState('');
@@ -1099,7 +1184,6 @@ export default function Review() {
   const [params, setParams] = useSearchParams();
   const openId = params.get('post');
   const tabParam = params.get('tab');
-  const wantsNew = params.get('new');
 
   useEffect(() => {
     let live = true;
@@ -1112,29 +1196,8 @@ export default function Review() {
   }, [activeTeamId]);
   const members = useMemo(() => Object.fromEntries(memberList.map(m => [m.id, m])), [memberList]);
 
-  // /review?new=1 (the phone's create menu) opens the composer once.
-  useEffect(() => {
-    if (!wantsNew) return;
-    setComposer({});
-    const next = new URLSearchParams(params);
-    next.delete('new');
-    setParams(next, { replace: true });
-  }, [wantsNew, params, setParams]);
-
-  // "N" starts a new post from anywhere on the page.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== 'n' && e.key !== 'N') return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target;
-      if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-      if (document.querySelector('.sheet, .dialog')) return;
-      e.preventDefault();
-      setComposer({});
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // Reviews start from tasks now ("Ready for review" on a task), so there's
+  // no new-post button here; the composer only edits existing posts.
 
   // ── Shared order (owners/admins) ──
   // The list follows the team's saved order. While a new order is saving,
@@ -1305,17 +1368,16 @@ export default function Review() {
   const [emptyTitle, emptyText] = EMPTY_TEXT[tab];
 
   return (
-    <div className="page rv-page">
+    <div className={projectId ? 'rv-page rv-in-project' : 'page rv-page'}>
       <TopBarPortal>
         <button type="button" className="btn" onClick={() => setShowDefaults(true)} aria-label="Default reviewers" title="Team default reviewers">
           <Icon name="users" /> <span className="hide-phone">Default reviewers</span>
         </button>
-        <button type="button" className="btn btn-primary" onClick={() => setComposer({})} title="New post (N)">
-          <Icon name="plus" /> New post
-        </button>
       </TopBarPortal>
 
-      <PageHeader eyebrow="Review" title="Ready for review" sub={loading ? ' ' : sub} />
+      {projectId
+        ? <p className="rv-project-sub t-3">{loading ? ' ' : sub}</p>
+        : <PageHeader eyebrow="Review" title="Ready for review" sub={loading ? ' ' : sub} />}
 
       <div className="rv-bar anim-rise">
         <Tabs
@@ -1324,7 +1386,10 @@ export default function Review() {
           onChange={setTab}
           items={TABS.map(t => ({ value: t.id, label: t.label, count: loading ? null : counts[t.id] }))}
         />
-        <SearchInput className="rv-search" value={search} onChange={setSearch} placeholder="Search posts" />
+        <div className="rv-bar-right">
+          <SearchInput className="rv-search" value={search} onChange={setSearch} placeholder="Search posts" />
+          <ViewToggle value={view} onChange={setView} />
+        </div>
       </div>
 
       {error && (
@@ -1334,6 +1399,33 @@ export default function Review() {
         </div>
       )}
 
+      {cards ? (
+        loading ? (
+          <div className="rv-cards">{[0, 1, 2, 3].map(i => <div key={i} className="rv-card rv-card-ghost" />)}</div>
+        ) : listed.length === 0 ? (
+          <div className="rv-cards-empty">
+            {search
+              ? <Empty icon="search" title="No matches">Nothing in this tab matches “{search}”.</Empty>
+              : <Empty icon={tab === 'live' ? 'rocket' : 'eye'} title={emptyTitle}>{emptyText}</Empty>}
+          </div>
+        ) : (
+          <div key={tab} className="rv-cards stagger">
+            {listed.map((p, i) => (
+              <PostCard
+                key={p.id}
+                post={p}
+                index={i}
+                members={members}
+                uid={uid}
+                tab={tab}
+                onOpen={openPost}
+                onMarkLive={markLive}
+                canGoLive={canGoLive(p)}
+              />
+            ))}
+          </div>
+        )
+      ) : (
       <div className={`table rv-table ${reorderable ? 'has-grip' : ''}`} style={{ '--cols': cols }}>
         <div className="table-head">
           <span className="rv-h-post">Post</span>
@@ -1354,11 +1446,6 @@ export default function Review() {
               <Empty
                 icon={tab === 'live' ? 'rocket' : 'eye'}
                 title={emptyTitle}
-                action={(tab === 'open' || tab === 'all' || tab === 'mine') ? (
-                  <button type="button" className="btn btn-primary" onClick={() => setComposer({})}>
-                    <Icon name="plus" /> New post
-                  </button>
-                ) : null}
               >
                 {emptyText}
               </Empty>
@@ -1385,12 +1472,15 @@ export default function Review() {
           </div>
         )}
       </div>
+      )}
 
       {reorderable && !loading && listed.length > 1 && (
         <p className="table-foot rv-foot">
-          {canReorder
-            ? 'Drag the handle to reorder. Everyone on the team sees the same order.'
-            : 'Clear the search to reorder.'}
+          {cards
+            ? 'Switch to List to reorder.'
+            : canReorder
+              ? 'Drag the handle to reorder. Everyone on the team sees the same order.'
+              : 'Clear the search to reorder.'}
         </p>
       )}
 
@@ -1412,6 +1502,7 @@ export default function Review() {
         <ComposerSheet
           post={composer.post}
           teamId={activeTeamId}
+          projectId={projectId}
           members={memberList}
           defaults={defaults}
           uid={uid}

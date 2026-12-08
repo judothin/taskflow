@@ -7,13 +7,28 @@ import { taskTitle } from '../lib/taskText';
 
 // ── Notification types ──────────────────────────────────────
 // `icon` names an Icon from src/ui; `tone` is a status dot (.dot-<tone>).
+// `group` sorts them in settings and the inbox filters; `hint` explains each.
 export const NOTIF_TYPES = {
-  task_completed:  { label: 'Task completed',   icon: 'done',     tone: 'completed' },
-  task_created:    { label: 'Task created',     icon: 'plus',     tone: 'open' },
-  submission:      { label: 'Guest submission', icon: 'inbox',    tone: 'on_hold' },
-  review_request:  { label: 'Review request',   icon: 'eye',      tone: 'open' },
-  review_decision: { label: 'Review decision',  icon: 'check',    tone: 'completed' },
-  review_comment:  { label: 'Review comment',   icon: 'message',  tone: 'in_progress' },
+  task_assigned:   { label: 'Assigned to you',  icon: 'user',     tone: 'in_progress', group: 'you',    hint: 'Tasks and subtasks someone puts you on' },
+  task_due:        { label: 'Due dates',        icon: 'calendar', tone: 'on_hold',     group: 'you',    hint: 'The day before your open tasks are due, and when they slip' },
+  review_request:  { label: 'Review request',   icon: 'eye',      tone: 'open',        group: 'review', hint: 'Posts sent for review or resubmitted' },
+  review_decision: { label: 'Review decision',  icon: 'check',    tone: 'completed',   group: 'review', hint: 'Approved, needs work, or marked live' },
+  review_comment:  { label: 'Review comment',   icon: 'message',  tone: 'in_progress', group: 'review', hint: 'New comments on review posts' },
+  task_created:    { label: 'Task created',     icon: 'plus',     tone: 'open',        group: 'team',   hint: 'New tasks on your team' },
+  task_completed:  { label: 'Task completed',   icon: 'done',     tone: 'completed',   group: 'team',   hint: 'Tasks your team finishes' },
+  submission:      { label: 'Guest submission', icon: 'inbox',    tone: 'on_hold',     group: 'team',   hint: 'Requests that come in through the guest portal' },
+};
+export const NOTIF_GROUPS = [
+  { id: 'you', label: 'Your work' },
+  { id: 'review', label: 'Ready for review' },
+  { id: 'team', label: 'Team activity' },
+];
+
+// When a due-date reminder goes off: 9am the day before.
+const dueAt = (due) => {
+  const [y, m, d] = String(due).slice(0, 10).split('-').map(Number);
+  if (!y) return null;
+  return new Date(y, m - 1, d - 1, 9).getTime();
 };
 
 const REVIEW_TYPES = new Set(['review_request', 'review_decision', 'review_comment']);
@@ -31,9 +46,11 @@ const REVIEW_EVENT_SUBTITLE = {
 
 const DEFAULT_SETTINGS = {
   types: {
+    task_assigned: true, task_due: true,
     task_completed: true, task_created: true, submission: true,
     review_request: true, review_decision: true, review_comment: true,
   },
+  desktop: false,            // browser alerts for new notifications while TaskFlow is in the background
   completedScope: 'all',     // 'all' | 'selected'
   completedPeople: [],       // names matched against tasks.completed_by when scope === 'selected'
   includeSelf: false,        // notify me about things *I* do — off by default (people rarely want to be pinged for their own actions)
@@ -45,6 +62,14 @@ const MAX_ITEMS = 120;
 
 const NotificationContext = createContext({});
 export const useNotifications = () => useContext(NotificationContext);
+
+// The last feed per team, so the bell and the inbox open full rather than
+// filling in once the backfill lands.
+const itemsKey = (uid, team) => `tf-notif-items:${uid}:${team}`;
+function loadItems(uid, team) {
+  if (!uid || !team) return [];
+  try { const v = JSON.parse(localStorage.getItem(itemsKey(uid, team))); return Array.isArray(v) ? v : []; } catch { return []; }
+}
 
 const settingsKey = (uid) => `tf-notif-settings-${uid || 'anon'}`;
 const readsKey    = (uid) => `tf-notif-reads-${uid || 'anon'}`;
@@ -81,7 +106,7 @@ export function NotificationProvider({ children }) {
   // their own activity (completions store a name string, not an id).
   const myName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim().toLowerCase();
 
-  const [items, setItems]       = useState([]);     // raw notifications (unfiltered)
+  const [items, setItems]       = useState(() => loadItems(uid, activeTeamId)); // raw notifications (unfiltered)
   const [settings, setSettings] = useState(() => loadSettings(uid));
   const [reads, setReads]       = useState(() => loadReads(uid));
   const [people, setPeople]     = useState([]);     // full names for the per-person filter
@@ -93,6 +118,8 @@ export function NotificationProvider({ children }) {
   // Ready for Review: post id -> { title, created_by }, and the posts I review.
   const reviewPostsRef = useRef({});
   const myReviewsRef   = useRef(new Set());
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
 
   // Reload per-user persisted state when the signed-in user changes, then
   // reconcile settings with the server so they're identical across devices.
@@ -135,7 +162,7 @@ export function NotificationProvider({ children }) {
   const addItems = useCallback((incoming) => {
     setItems(prev => {
       const map = new Map(prev.map(n => [n.id, n]));
-      incoming.forEach(n => { if (n && !map.has(n.id)) map.set(n.id, n); });
+      incoming.forEach(n => { if (n) map.set(n.id, n); });
       return [...map.values()]
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .slice(0, MAX_ITEMS);
@@ -161,6 +188,42 @@ export function NotificationProvider({ children }) {
         from: task.completed_by || null,
         data: { kind: 'task', task },
       });
+    }
+    const me = uidRef.current;
+    if (me) {
+      const by = profilesRef.current[task.created_by] || task.noticed_by || null;
+      // When you were put on it isn't stored: a task made with you on it
+      // dates from its creation, otherwise from its last change.
+      const when = task.updated_at && task.updated_at > (task.created_at || '') ? task.updated_at : task.created_at;
+      const onIt = (task.assignee_ids || []).includes(me) || task.assignee_id === me;
+      if (onIt && task.created_by !== me) {
+        out.push({
+          id: `ta-${task.id}`, type: 'task_assigned', createdAt: task.created_at || when,
+          title, subtitle: 'Assigned to you',
+          from: by,
+          data: { kind: 'task', task },
+        });
+      }
+      (Array.isArray(task.subtasks) ? task.subtasks : []).forEach(sub => {
+        const ids = sub.assignee_ids || (sub.assignee_id ? [sub.assignee_id] : []);
+        // Who put you on a subtask isn't stored; on your own task it was you.
+        if (!ids.includes(me) || sub.done || task.status === 'completed' || task.created_by === me) return;
+        out.push({
+          id: `ts-${task.id}-${sub.id}`, type: 'task_assigned', createdAt: when || new Date().toISOString(),
+          title: sub.text || 'A subtask', subtitle: `Subtask on ${title}`,
+          from: by,
+          data: { kind: 'task', task, subtask: sub },
+        });
+      });
+      const at = onIt && task.due_date && task.status !== 'completed' ? dueAt(task.due_date) : null;
+      if (at && at <= Date.now()) {
+        out.push({
+          id: `td-${task.id}-${String(task.due_date).slice(0, 10)}`, type: 'task_due', createdAt: new Date(at).toISOString(),
+          title, subtitle: 'Due soon',
+          from: null,
+          data: { kind: 'task', task, due: String(task.due_date).slice(0, 10) },
+        });
+      }
     }
     return out;
   }, []);
@@ -208,6 +271,9 @@ export function NotificationProvider({ children }) {
         .order('created_at', { ascending: false }).limit(60),
       supabase.from('review_comments').select('id, post_id, user_id, content, created_at').eq('team_id', activeTeamId)
         .gte('created_at', since).order('created_at', { ascending: false }).limit(60),
+      // Everything I'm on, however old, for assignments and due dates.
+      uid ? supabase.from('tasks').select('*').eq('team_id', activeTeamId).contains('assignee_ids', [uid])
+        .order('updated_at', { ascending: false }).limit(60) : Promise.resolve({ data: [] }),
     ]);
     const val = (i) => (results[i].status === 'fulfilled' ? results[i].value.data : null) || [];
 
@@ -221,6 +287,7 @@ export function NotificationProvider({ children }) {
 
     const out = [];
     val(1).forEach(t => out.push(...buildTaskNotifs(t)));
+    val(8).forEach(t => out.push(...buildTaskNotifs(t)));
     val(2).forEach(s => out.push({
       id: `sb-${s.id}`, type: 'submission', createdAt: s.created_at,
       title: s.page || 'Guest submission',
@@ -256,7 +323,7 @@ export function NotificationProvider({ children }) {
 
   useEffect(() => {
     if (!uid || !activeTeamId) { setItems([]); return; }
-    setItems([]); // clear the previous team's feed immediately when switching
+    setItems(loadItems(uid, activeTeamId)); // the last feed we saw for this team, until the backfill lands
     seenRef.current = new Set();
     backfill();
 
@@ -314,6 +381,14 @@ export function NotificationProvider({ children }) {
     };
   }, [uid, activeTeamId, backfill, addItems, buildTaskNotifs, buildReviewEventNotif, buildReviewCommentNotif, ensureReviewPost]);
 
+  useEffect(() => {
+    if (!uid || !activeTeamId || !items.length) return undefined;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(itemsKey(uid, activeTeamId), JSON.stringify(items.slice(0, 80))); } catch { /* full: skip */ }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [items, uid, activeTeamId]);
+
   // ── Settings ─────────────────────────────────────────────
   const updateSettings = useCallback((next) => {
     setSettings(prev => {
@@ -356,6 +431,8 @@ export function NotificationProvider({ children }) {
   const isSelf = useCallback((n) => {
     const d = n.data || {};
     if (n.type === 'task_created') return !!uid && d.task?.created_by === uid;
+    // Assignments name whoever made the task; if that's you, you did it.
+    if (n.type === 'task_assigned') return (!!uid && d.task?.created_by === uid) || (!!myName && (n.from || '').trim().toLowerCase() === myName);
     if (REVIEW_TYPES.has(n.type)) return !!uid && d.actorId === uid;
     if (n.type === 'task_completed') {
       if (!myName) return false;
@@ -383,23 +460,61 @@ export function NotificationProvider({ children }) {
     return true;
   }, [settings, isSelf, uid]);
 
-  const visible = items.filter(passesSettings).map(n => ({ ...n, read: reads.has(n.id) }));
+  // Read and archived state live in one synced list: an archived id is
+  // stored as "a:<id>" next to its plain (read) id.
+  const all = items
+    .filter(n => n.type !== 'task_due' || n.data?.task?.status !== 'completed')
+    .filter(passesSettings)
+    .map(n => ({ ...n, read: reads.has(n.id), archived: reads.has(`a:${n.id}`) }));
+  const visible = all.filter(n => !n.archived);
 
-  const markAllRead = useCallback(() => {
+  const changeReads = useCallback((fn) => {
     setReads(prev => {
       const next = new Set(prev);
-      visible.forEach(n => next.add(n.id));
+      fn(next);
       persistReads(next);
       return next;
     });
-  }, [visible, persistReads]);
+  }, [persistReads]);
+
+  const markAllRead = useCallback(() => {
+    changeReads(next => visible.forEach(n => next.add(n.id)));
+  }, [visible, changeReads]);
+  const markUnread = useCallback((id) => changeReads(next => next.delete(id)), [changeReads]);
+  const archive = useCallback((ids) => changeReads(next => [].concat(ids).forEach(id => { next.add(id); next.add(`a:${id}`); })), [changeReads]);
+  const unarchive = useCallback((ids) => changeReads(next => [].concat(ids).forEach(id => next.delete(`a:${id}`))), [changeReads]);
 
   const unreadCount = visible.filter(n => !n.read).length;
+
+  // Desktop alerts: new, unread notifications that arrive while the tab is
+  // in the background. The first batch for a team only sets the baseline.
+  const knownRef = useRef(null);
+  useEffect(() => { knownRef.current = null; }, [activeTeamId, uid]);
+  useEffect(() => {
+    if (!items.length) return;
+    if (!knownRef.current) { knownRef.current = new Set(visible.map(n => n.id)); return; }
+    const fresh = visible.filter(n => !knownRef.current.has(n.id));
+    fresh.forEach(n => knownRef.current.add(n.id));
+    if (!settings.desktop || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (document.visibilityState === 'visible') return;
+    fresh.filter(n => !n.read && Date.now() - new Date(n.createdAt).getTime() < 10 * 60000).slice(0, 3).forEach(n => {
+      try {
+        const alert = new Notification(n.from ? `${n.from} · ${NOTIF_TYPES[n.type]?.label || ''}` : NOTIF_TYPES[n.type]?.label || 'TaskFlow', {
+          body: n.title, tag: n.id, icon: '/favicon.ico',
+        });
+        alert.onclick = () => { window.focus(); window.location.assign('/inbox'); };
+      } catch { /* some browsers only allow alerts from a service worker */ }
+    });
+  }, [items, visible, settings.desktop]);
 
   return (
     <NotificationContext.Provider value={{
       notifications: visible,
+      allNotifications: all,
       unreadCount,
+      markUnread,
+      archive,
+      unarchive,
       settings,
       updateSettings,
       people,

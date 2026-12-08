@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import useRefresh from './useRefresh';
+import { peek, fetchInto } from './instant';
 
 // `dot` is the shared .dot-* class; `short` is the tab / eyebrow word.
 export const REVIEW_STATUS = {
@@ -105,12 +106,25 @@ async function rpc(name, args) {
 
 // p_files only goes over the wire when there are files, so posting still
 // works against a database that hasn't had the Go Live merge SQL yet.
-export const createReview = ({ teamId, title, url, description, screenshots, reviewers, files }) =>
-  rpc('review_create', {
+// The post lands in the team's first project (a database trigger); posting
+// from inside another project moves it there straight after.
+export async function createReview({ teamId, projectId, taskId, title, url, description, screenshots, reviewers, files }) {
+  const id = await rpc('review_create', {
     p_team_id: teamId, p_title: title, p_url: normalizeUrl(url), p_description: description,
     p_screenshots: screenshots, p_reviewers: reviewers,
     ...(files && files.trim() ? { p_files: files.trim() } : {}),
   });
+  const link = {
+    ...(projectId && projectId !== 'all' ? { project_id: projectId } : {}),
+    ...(taskId ? { task_id: taskId } : {}),
+  };
+  if (Object.keys(link).length) {
+    const { error } = await supabase.from('review_posts').update(link).eq('id', id);
+    if (error) console.warn('Could not link the post to its project/task:', error.message);
+    notifyReviewsChanged();
+  }
+  return id;
+}
 export const decideReview = (postId, verdict, note) =>
   rpc('review_decide', { p_post_id: postId, p_verdict: verdict, p_note: note || '' });
 export const reopenReview = (postId) => rpc('review_reopen', { p_post_id: postId });
@@ -175,15 +189,16 @@ export async function saveDefaultReviewers(teamId, ids) {
 // ── Live data hook ─────────────────────────────────────────
 // Posts for the active team, kept current by realtime plus this tab's own
 // change events (burst-coalesced, latest-only — see useRefresh).
+export const reviewsKey = (teamId) => teamId && `reviews:${teamId}`;
 export function useReviewPosts(teamId) {
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [posts, setPosts] = useState(() => peek(reviewsKey(teamId)) || []);
+  const [loading, setLoading] = useState(() => !peek(reviewsKey(teamId)));
   const [error, setError] = useState('');
 
   const { run, refresh } = useRefresh(async (isStale) => {
     if (!teamId) { setPosts([]); setLoading(false); return; }
     try {
-      const list = await fetchReviewPosts(teamId);
+      const list = await fetchInto(reviewsKey(teamId), () => fetchReviewPosts(teamId));
       if (isStale()) return;
       setPosts(list);
       setError('');
@@ -195,7 +210,8 @@ export function useReviewPosts(teamId) {
   });
 
   useEffect(() => {
-    setLoading(true);
+    const had = peek(reviewsKey(teamId));
+    if (had) { setPosts(had); setLoading(false); } else setLoading(true);
     run();
     if (!teamId) return undefined;
     const filter = `team_id=eq.${teamId}`;
@@ -217,14 +233,17 @@ export function useReviewPosts(teamId) {
 
 // How many open posts are waiting on this user's verdict — the sidebar badge.
 // A count query rather than the whole list, since the shell is always mounted.
-export function useWaitingOnMeCount(teamId, uid) {
+// Pass projectId to count only that project's posts.
+export function useWaitingOnMeCount(teamId, uid, projectId) {
   const [count, setCount] = useState(0);
   const { run, refresh } = useRefresh(async (isStale) => {
     if (!teamId || !uid) { setCount(0); return; }
-    const { count: n } = await supabase
+    let q = supabase
       .from('review_reviewers')
-      .select('post_id, review_posts!inner(status)', { count: 'exact', head: true })
+      .select('post_id, review_posts!inner(status, project_id)', { count: 'exact', head: true })
       .eq('team_id', teamId).eq('user_id', uid).eq('review_posts.status', 'pending');
+    if (projectId && projectId !== 'all') q = q.eq('review_posts.project_id', projectId);
+    const { count: n } = await q;
     if (isStale()) return;
     setCount(n || 0);
   });

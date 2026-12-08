@@ -24,8 +24,8 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'teams',
-    label: 'Teams',
-    blurb: 'Members, invites, the guest portal, and team-wide settings.',
+    label: 'Organizations',
+    blurb: 'Switch, create or join organizations; members, invites and the guest portal.',
     icon: 'users',
   },
   {

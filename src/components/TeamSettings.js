@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import {
-  fetchTeamMembers, regenerateInviteCode, setMemberRole, removeMember, renameTeam, setTeamGamification,
+  fetchTeamMembers, cachedTeamMembers, regenerateInviteCode, setMemberRole, removeMember, renameTeam, setTeamGamification, setOrgLogo,
 } from '../lib/teams';
 import { Icon, Avatar, Dialog, ConfirmDialog, Empty, SkeletonRows, fullName, toast } from '../ui';
 import { SettingRow, Toggle } from './SettingsControls';
@@ -39,8 +39,8 @@ export default function TeamSettings() {
   const { user } = useAuth();
   const { teams, activeTeam, activeTeamId, switchTeam, isOwner, isAdmin, refreshTeams } = useTeam();
 
-  const [members, setMembers] = useState([]);
-  const [loadingMembers, setLoadingMembers] = useState(true);
+  const [members, setMembers] = useState(() => cachedTeamMembers(activeTeamId));
+  const [loadingMembers, setLoadingMembers] = useState(() => !cachedTeamMembers(activeTeamId).length);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(null);
   const [removeText, setRemoveText] = useState('');
@@ -52,6 +52,8 @@ export default function TeamSettings() {
   const [nameDraft, setNameDraft] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [savingGamification, setSavingGamification] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInput = useRef(null);
 
   const loadMembers = useCallback(async () => {
     if (!activeTeamId) { setMembers([]); setLoadingMembers(false); return; }
@@ -75,9 +77,9 @@ export default function TeamSettings() {
     e.preventDefault();
     if (!nameDraft.trim() || nameDraft.trim() === activeTeam.name) { setEditingName(false); return; }
     setRenaming(true);
-    const ok = await run(async () => { await renameTeam(activeTeamId, nameDraft.trim()); await refreshTeams(); }, 'Failed to rename team');
+    const ok = await run(async () => { await renameTeam(activeTeamId, nameDraft.trim()); await refreshTeams(); }, 'Failed to rename organization');
     setRenaming(false);
-    if (ok) { setEditingName(false); toast('Team renamed'); }
+    if (ok) { setEditingName(false); toast('Organization renamed'); }
   };
 
   const addTeamDone = async (team) => {
@@ -116,13 +118,22 @@ export default function TeamSettings() {
     setSavingGamification(false);
   };
 
+  const changeLogo = async (file) => {
+    if (file && !file.type.startsWith('image/')) { setError('That isn’t an image.'); return; }
+    if (file && file.size > 15 * 1024 * 1024) { setError('Logos up to 15 MB.'); return; }
+    setLogoBusy(true);
+    const ok = await run(async () => { await setOrgLogo(activeTeamId, file); await refreshTeams(); }, 'Failed to update the logo');
+    setLogoBusy(false);
+    if (ok) toast(file ? 'Logo updated for everyone' : 'Logo removed');
+  };
+
   const removeName = confirmRemove ? fullName(confirmRemove) : '';
   const removeMatches = removeText.trim().toLowerCase() === removeName.toLowerCase();
 
   return (
     <div className="ts">
       <div className="st-rows stagger">
-        <SettingRow label="Team" desc="The team you’re working in. Everything in TaskFlow belongs to one." top>
+        <SettingRow label="Organization" desc="The organization you’re working in. Everything in TaskFlow belongs to one." top>
           <div className="chip-row ts-teams">
             {teams.map(t => (
               <button
@@ -138,13 +149,13 @@ export default function TeamSettings() {
               </button>
             ))}
             <button type="button" className="chip-toggle is-dashed" onClick={() => setShowAddTeam(true)}>
-              <Icon name="plus" size={13} />Add team
+              <Icon name="plus" size={13} />Add organization
             </button>
           </div>
         </SettingRow>
 
         {activeTeam && (
-          <SettingRow label="Name" desc={isAdmin ? 'Owners and admins can rename the team.' : 'Only owners and admins can rename it.'}>
+          <SettingRow label="Name" desc={isAdmin ? 'Owners and admins can rename the organization.' : 'Only owners and admins can rename it.'}>
             {editingName ? (
               <form className="st-inline-form anim-fade" onSubmit={rename}>
                 <input
@@ -170,6 +181,23 @@ export default function TeamSettings() {
                 )}
               </>
             )}
+          </SettingRow>
+        )}
+
+        {activeTeam && isAdmin && (
+          <SettingRow label="Logo" desc={<>Shown to everyone in <strong>{activeTeam.name}</strong>, top left. We trim the background and empty space and size it to fit.</>}>
+            <span className="ts-logo">
+              {activeTeam.logo_url
+                ? <img key={activeTeam.logo_url} src={activeTeam.logo_url} alt="" />
+                : <span className="ts-logo-default">{activeTeam.name.trim().charAt(0).toUpperCase()}</span>}
+            </span>
+            <button type="button" className="btn btn-sm" onClick={() => logoInput.current?.click()} disabled={logoBusy}>
+              {logoBusy ? <span className="spinner" /> : <Icon name="upload" size={13} />}{activeTeam.logo_url ? 'Replace' : 'Upload logo'}
+            </button>
+            {activeTeam.logo_url && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => changeLogo(null)} disabled={logoBusy}>Remove</button>
+            )}
+            <input ref={logoInput} type="file" accept="image/*" hidden onChange={(e) => { changeLogo(e.target.files?.[0]); e.target.value = ''; }} />
           </SettingRow>
         )}
 
@@ -213,10 +241,10 @@ export default function TeamSettings() {
               on={activeTeam.gamification_enabled !== false}
               onClick={toggleGamification}
               disabled={savingGamification}
-              label="Levels and XP for this team"
+              label="Levels and XP for this organization"
             />
             <span key={String(activeTeam.gamification_enabled !== false)} className="st-note anim-fade">
-              {activeTeam.gamification_enabled === false ? 'Off for this team' : 'On for this team'}
+              {activeTeam.gamification_enabled === false ? 'Off for this organization' : 'On for this organization'}
             </span>
           </SettingRow>
         )}
@@ -229,8 +257,8 @@ export default function TeamSettings() {
       )}
 
       {!activeTeam ? (
-        <Empty icon="users" title="No team selected" action={<button type="button" className="btn btn-primary" onClick={() => setShowAddTeam(true)}>Create or join a team</button>}>
-          Create a team, or join one with an invite code.
+        <Empty icon="users" title="No organization selected" action={<button type="button" className="btn btn-primary" onClick={() => setShowAddTeam(true)}>Create or join an organization</button>}>
+          Create an organization, or join one with an invite code.
         </Empty>
       ) : (
         <>
@@ -241,7 +269,7 @@ export default function TeamSettings() {
           <p className="st-group-sub">
             {isOwner ? 'You can make people admins, and remove anyone but yourself.'
               : isAdmin ? 'Admins can remove members. Only the owner can change roles.'
-                : 'Everyone on this team.'}
+                : 'Everyone in this organization.'}
           </p>
           <div className="table ts-table" style={{ '--cols': 'minmax(0, 1fr) 100px 190px' }}>
             <div className="table-head">
@@ -285,7 +313,7 @@ export default function TeamSettings() {
                             className="btn btn-danger btn-sm btn-icon"
                             onClick={() => { setConfirmRemove(m); setRemoveText(''); setError(''); }}
                             aria-label={`Remove ${fullName(m)}`}
-                            title="Remove from team"
+                            title="Remove from organization"
                           >
                             <Icon name="trash" size={13} />
                           </button>
@@ -301,7 +329,7 @@ export default function TeamSettings() {
       )}
 
       {showAddTeam && (
-        <Dialog title="Add a team" text="Start a new team, or join one with the code a teammate sent you." onClose={() => setShowAddTeam(false)}>
+        <Dialog title="Add an organization" text="Start a new organization, or join one with the code a teammate sent you." onClose={() => setShowAddTeam(false)}>
           <div style={{ marginTop: 18, paddingBottom: 16 }}>
             <TeamJoinCreateForm onDone={addTeamDone} onCancel={() => setShowAddTeam(false)} />
           </div>
@@ -311,7 +339,7 @@ export default function TeamSettings() {
       {confirmRegen && (
         <ConfirmDialog
           title="Make a new invite code?"
-          text="The current code and invite link stop working straight away. People already on the team aren’t affected."
+          text="The current code and invite link stop working straight away. People already in the organization aren’t affected."
           confirmLabel="Make new code"
           busy={regenerating}
           onConfirm={doRegenerate}
@@ -322,7 +350,7 @@ export default function TeamSettings() {
       {confirmRemove && (
         <Dialog
           title="Remove member"
-          text={<>This removes <strong>{removeName}</strong> from <strong>{activeTeam?.name}</strong>. They’ll lose access to all of this team’s tasks, reviews and files.</>}
+          text={<>This removes <strong>{removeName}</strong> from <strong>{activeTeam?.name}</strong>. They’ll lose access to all of this organization’s tasks, reviews and files.</>}
           onClose={() => busyId !== confirmRemove.id && setConfirmRemove(null)}
           footer={(
             <>

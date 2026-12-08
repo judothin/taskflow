@@ -21,7 +21,8 @@ export function useMenu() {
   return { anchorRef, open, setOpen, close, toggle, props: { anchorRef, open, onClose: close } };
 }
 
-export function Menu({ anchorRef, open, onClose, align = 'start', width, point, children, className = '' }) {
+// side="right": open beside the anchor (top edges level) instead of under it.
+export function Menu({ anchorRef, open, onClose, align = 'start', side, width, point, children, className = '' }) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
 
@@ -61,6 +62,17 @@ export function Menu({ anchorRef, open, onClose, align = 'start', width, point, 
         setPos({ left, top, up, origin: `${ox}px ${oy}px` });
         return;
       }
+      if (side === 'right') {
+        // Rects are in screen pixels; left/top are in the UI-scale-zoomed CSS pixels.
+        const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        const ar = a.right / z; const al = a.left / z; const at = a.top / z;
+        const zw = vw / z; const zh = vh / z;
+        const fitsRight = ar + 8 + w <= zw - 8;
+        const left = fitsRight ? ar + 8 : Math.max(8, al - 8 - w);
+        const top = Math.max(8, Math.min(at, zh - h - 8));
+        setPos({ left, top, up: false, side: true, origin: `${fitsRight ? 'left' : 'right'} top` });
+        return;
+      }
       const below = a.bottom + 6;
       const up = below + h > vh - 8 && a.top - h - 6 > 8;
       const top = up ? a.top - h - 6 : Math.max(8, Math.min(below, vh - h - 8));
@@ -85,7 +97,7 @@ export function Menu({ anchorRef, open, onClose, align = 'start', width, point, 
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, anchorRef, align, point]);
+  }, [open, anchorRef, align, side, point]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -108,7 +120,7 @@ export function Menu({ anchorRef, open, onClose, align = 'start', width, point, 
   return createPortal(
     <div
       ref={ref}
-      className={`menu ${pos?.up ? 'is-up' : ''} ${className}`}
+      className={`menu ${pos?.up ? 'is-up' : ''} ${pos?.side ? 'is-side' : ''} ${className}`}
       role="menu"
       style={{
         left: pos ? pos.left : -9999,

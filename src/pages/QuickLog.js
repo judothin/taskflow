@@ -8,6 +8,7 @@ import { awardTaskCreatedXp, awardTaskCompletedXp } from '../lib/xp';
 import { tasksChanged } from '../lib/events';
 import FeedbackEditor from '../components/FeedbackEditor';
 import useDraft from '../lib/useDraft';
+import { defaultProjectId } from '../lib/projects';
 import {
   Sheet, Icon, Avatar, Segmented, SheetLabel, CheckRow, toast, fullName, ROIS, COMPLEXITIES,
   Menu, MenuItem, MenuLabel, useMenu, useEscapeStack,
@@ -89,6 +90,8 @@ function useQuickLog({ onLogged }) {
       updated_at: now,
       created_by: user?.id || null,
     };
+    const projectId = defaultProjectId(activeTeamId);
+    if (projectId) row.project_id = projectId;
     let { error: err } = await supabase.from('tasks').insert(row);
     if (err && missingTitleColumn(err)) {
       const { title: t, ...rest } = row;

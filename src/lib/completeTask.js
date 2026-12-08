@@ -1,8 +1,10 @@
 import { supabase } from './supabase';
 import { awardTaskCompletedXp } from './xp';
+import { myFocusRow, dropFromAllFocus, promoteNext } from './focus';
 
-// Marking a task done is more than a status write: it awards XP, drops the task out of the queue, and — if it was the task in
-// progress — promotes whatever was next in the queue to take its place.
+// Marking a task done is more than a status write: it awards XP, drops the
+// task out of everyone's focus, and — if it was your Now — promotes your
+// next Up next to take its place (lib/focus.js).
 //
 // This lives here because two surfaces do it: the desktop TaskCard's quick
 // complete, and the mobile companion's row. Duplicating the sequence would
@@ -25,22 +27,12 @@ export async function completeTask({ task, completedBy, userId, teamId, wasQueue
     wasQueued: wasQueued || task.status === 'in_progress',
   });
 
-  await supabase.from('queue').delete().eq('task_id', task.id);
-
-  // Finishing the in-progress task pulls the next queued one into its place,
-  // so there's always something current without anyone picking it by hand.
-  if (task.status === 'in_progress') {
-    const { data: nextItems } = await supabase
-      .from('queue').select('id, task_id').eq('team_id', teamId).order('position').limit(1);
-    if (nextItems && nextItems.length > 0) {
-      const next = nextItems[0];
-      await Promise.all([
-        supabase.from('tasks').update({ status: 'in_progress', updated_at: now }).eq('id', next.task_id),
-        supabase.from('queue').delete().eq('id', next.id),
-      ]);
-    }
-    window.dispatchEvent(new CustomEvent('queue-changed'));
-  }
+  // Done means done for everyone: it leaves every focus list. If it was
+  // *your* Now, your next Up next takes its place.
+  const mine = userId ? await myFocusRow(task.id, userId) : null;
+  await dropFromAllFocus([task.id]);
+  if (mine?.now) await promoteNext({ teamId, userId, projectId: task.project_id ?? null });
+  window.dispatchEvent(new CustomEvent('queue-changed'));
 
   // Let any mounted view (activity chart, counts, other lists) update live.
   window.dispatchEvent(new CustomEvent('tasks-changed'));

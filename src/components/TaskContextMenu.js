@@ -3,9 +3,10 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { completeTask } from '../lib/completeTask';
+import { myFocusRow, addToFocus, removeFromFocus, startTask, dropFromAllFocus } from '../lib/focus';
 import { fetchTeamMembers } from '../lib/teams';
 import { taskTitle, pageLabel } from '../lib/taskText';
-import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged } from '../lib/events';
+import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview } from '../lib/events';
 import { Avatar, Icon, Menu, MenuSep, ConfirmDialog, toast, fullName, cap, STATUS_LABEL } from '../ui';
 
 const now = () => new Date().toISOString();
@@ -49,6 +50,8 @@ export default function TaskContextMenu() {
   const myName = fullName(profile) || 'Someone';
   const myNameRef = useRef(myName);
   myNameRef.current = myName;
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
 
   useEffect(() => {
     let live = true;
@@ -66,14 +69,14 @@ export default function TaskContextMenu() {
       setQueued(null);
       setCompletedBy([myNameRef.current]);
       const taskId = t?.id || id;
-      const [{ data: full }, { data: q }] = await Promise.all([
+      const [{ data: full }, row] = await Promise.all([
         t ? Promise.resolve({ data: t }) : supabase.from('tasks').select('*').eq('id', taskId).maybeSingle(),
-        supabase.from('queue').select('id').eq('task_id', taskId).limit(1),
+        myFocusRow(taskId, userIdRef.current),
       ]);
       if (mine !== seq) return; // a newer right-click took over
       if (!full) { setAt(null); toast('That task no longer exists', { icon: 'alert' }); return; }
       setTask(full);
-      setQueued(!!q?.length);
+      setQueued(row ? (row.now ? 'now' : 'next') : false);
     };
     window.addEventListener(OPEN_TASK_MENU, onOpen);
     return () => window.removeEventListener(OPEN_TASK_MENU, onOpen);
@@ -92,7 +95,7 @@ export default function TaskContextMenu() {
 
   const t = task;
   const done = t?.status === 'completed';
-  const canStart = t && !done && t.status !== 'in_progress';
+  const canStart = t && !done && queued !== 'now';
 
   const update = async (patch, message) => {
     const { error } = await supabase.from('tasks').update({ ...patch, updated_at: now() }).eq('id', t.id);
@@ -119,26 +122,22 @@ export default function TaskContextMenu() {
 
   const reopen = () => update({ status: 'open', date_completed: null, completed_by: null }, 'Task reopened');
 
+  // Your Now (only yours: someone else's focus doesn't change).
   const start = async () => {
-    // Only one task is in progress at a time: the current one goes back to open.
-    await supabase.from('tasks').update({ status: 'open', updated_at: now() })
-      .eq('team_id', activeTeamId).eq('status', 'in_progress').neq('id', t.id);
-    await supabase.from('queue').delete().eq('task_id', t.id);
-    await update({ status: 'in_progress' }, 'Started — it’s in your focus');
-    queueChanged();
+    const { error } = await startTask({ taskId: t.id, teamId: activeTeamId, userId: user?.id });
+    if (error) { toast(error.message, { icon: 'alert' }); return; }
+    toast('Started — it’s your Now');
+    tasksChanged();
   };
 
   const toggleQueue = async () => {
     if (queued) {
-      await supabase.from('queue').delete().eq('task_id', t.id);
-      toast('Removed from your queue');
+      await removeFromFocus({ taskIds: [t.id], userId: user?.id });
+      toast('Removed from your focus');
     } else {
-      const { data: last } = await supabase.from('queue').select('position')
-        .eq('team_id', activeTeamId).order('position', { ascending: false }).limit(1);
-      const { error } = await supabase.from('queue')
-        .insert({ task_id: t.id, team_id: activeTeamId, position: (last?.[0]?.position || 0) + 1 });
+      const { error } = await addToFocus({ taskIds: [t.id], teamId: activeTeamId, userId: user?.id });
       if (error) { toast(error.message, { icon: 'alert' }); return; }
-      toast('Added to your queue');
+      toast('Added to your Up next');
     }
     queueChanged(); tasksChanged();
   };
@@ -152,7 +151,7 @@ export default function TaskContextMenu() {
 
   const remove = async () => {
     setBusy(true);
-    await supabase.from('queue').delete().eq('task_id', confirmDel.id);
+    await dropFromAllFocus([confirmDel.id]);
     const { error } = await supabase.from('tasks').delete().eq('id', confirmDel.id);
     setBusy(false);
     setConfirmDel(null);
@@ -182,6 +181,7 @@ export default function TaskContextMenu() {
       else if (k === 's' && a.canStart) run(a.start);
       else if (k === 'q' && a.canStart && a.queued !== null) run(a.toggleQueue);
       else if (k === 'c') run(a.done ? a.reopen : () => a.complete(a.completedBy));
+      else if (k === 'r' && !a.done) run(() => sendForReview(a.t));
       else if (k === 'backspace' || k === 'delete') run(() => setConfirmDel(a.t));
     };
     window.addEventListener('keydown', onKey, true);
@@ -203,7 +203,7 @@ export default function TaskContextMenu() {
         {canStart && <Item icon="play" hint="S" onClick={start}>Start now</Item>}
         {canStart && (
           <Item icon="queue" hint="Q" disabled={queued === null} onClick={toggleQueue}>
-            {queued ? 'Remove from queue' : 'Add to queue'}
+            {queued ? 'Remove from my focus' : 'Add to my focus'}
           </Item>
         )}
         {done ? (
@@ -248,6 +248,7 @@ export default function TaskContextMenu() {
             </div>
           </div>
         )}
+        {!done && <Item icon="eye" hint="R" disabled={!t} onClick={() => sendForReview(t)}>Ready for review</Item>}
         <MenuSep />
         <Item icon="link" hint={IS_MAC ? '⌘L' : 'Ctrl L'} disabled={!t} onClick={copyLink}>Copy link</Item>
         <Item icon="trash" hint="⌫" danger disabled={!t} onClick={() => setConfirmDel(t)}>Delete</Item>

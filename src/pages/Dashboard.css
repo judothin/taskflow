@@ -90,10 +90,43 @@
 .db-sub-fill { display: block; height: 100%; border-radius: 3px; background: var(--st-completed); transition: width 0.5s var(--ease-spring); }
 .db-sub-count { font-size: 12px; color: var(--text-2); }
 .db-subs { list-style: none; margin: 0; padding: 0; max-width: 760px; }
+/* Two columns in the focus card when each can be at least 260px wide; one
+   otherwise. Rows read down the first column, then the second. */
+.db-now-item .db-subs { max-width: none; columns: 2 260px; column-gap: 28px; }
+.db-now-item .db-subrow { break-inside: avoid; }
 .db-subrow label { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 8px; margin: 0 -8px; border-radius: var(--r-sm); cursor: pointer; font-size: 15px; transition: background-color var(--dur-1) ease; }
 .db-subrow label:hover { background: var(--hover); }
 .db-subrow span { transition: color var(--dur-2) ease; }
 .db-subrow.is-done span { color: var(--text-3); text-decoration: line-through; text-decoration-color: var(--text-4); }
+.db-subrow { position: relative; }
+.db-subrow label { padding-right: 66px; }
+.db-sub-who { position: absolute; right: 30px; top: 50%; transform: translateY(-50%); display: flex; }
+.db-sub-x {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: var(--r-sm); color: var(--text-3);
+  opacity: 0; transition: opacity var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+.db-subrow:hover .db-sub-x, .db-sub-x:focus-visible { opacity: 1; }
+.db-sub-x:hover { background: var(--hover); color: var(--text); }
+@media (hover: none) { .db-sub-x { opacity: 1; } }
+/* Quick add, right under the list: type, Enter, type the next. */
+.db-sub-add {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 760px; min-height: 38px; padding: 0 8px; margin: 2px -8px 0;
+  border-radius: var(--r-sm); color: var(--text-3);
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.db-sub-add:hover { background: var(--hover); }
+.db-sub-add:focus-within { background: var(--surface-2); color: var(--text); }
+.db-sub-add > svg { flex-shrink: 0; margin: 0 1px; }
+.db-sub-input {
+  flex: 1; min-width: 0; height: 36px;
+  border: 0; background: transparent; outline: none;
+  font: inherit; font-size: 15px; color: var(--text);
+}
+.db-sub-input::placeholder { color: var(--text-3); }
+.db-sub-enter { font-size: 11.5px; font-family: var(--mono); animation: tf-pop 0.2s var(--ease-spring); }
 .db-files { display: flex; flex-wrap: wrap; gap: 10px; }
 .db-file { display: block; width: 132px; height: 92px; border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) ease; }
 .db-file:hover { transform: translateY(-2px); box-shadow: var(--shadow-xs); }
@@ -258,3 +291,55 @@ button.db-file { padding: 0; cursor: zoom-in; }
   .db-toolbar-right { flex-wrap: wrap; }
   .db-toolbar-right .db-search { margin-right: auto; }
 }
+
+/* ── Project header (components/ProjectHeader.js) ── */
+.ph { padding: 22px var(--page-pad) 0; border-bottom: 1px solid var(--border); }
+.ph-top { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.ph-tile {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 9px;
+  background: var(--proj); color: #fff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #000 12%, transparent);
+  animation: tf-pop 0.45s var(--ease-spring) both;
+}
+.ph-tile-img { object-fit: cover; background: var(--surface-3); }
+.ph-name { font-size: 24px; font-weight: 650; letter-spacing: -0.025em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-skel { display: inline-block; width: 160px; height: 22px; vertical-align: middle; }
+.ph-more { color: var(--text-3); margin-left: -4px; }
+.ph-edit { color: var(--text-3); }
+.ph-counts { margin-left: auto; display: inline-flex; gap: 6px; font-size: 13px; }
+.ph-tabs { margin-top: 10px; border-bottom: 0; }
+.ph + .db-all { padding-top: 6px; }
+@media (max-width: 768px) {
+  .ph { padding: 16px 14px 0; }
+  .ph-name { font-size: 20px; }
+}
+
+/* Switching tabs inside a project: the whole view eases in once,
+   instead of each card replaying its own rise. */
+.ph-view { animation: ph-view-in .28s var(--ease-out, cubic-bezier(.2,.8,.2,1)) both; }
+.ph-view .anim-rise,
+.ph-view .stagger > * { animation: none; }
+@keyframes ph-view-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ph-view { animation: none; } }
+.db-sub-grip { position: absolute; left: -26px; top: 50%; transform: translateY(-50%); }
+.db-fact dd .db-assign { height: auto; min-height: 0; padding: 0 6px; margin-left: -6px; font-size: inherit; }
+/* The picker sits 6px left (to line up with the label), which its box
+   doesn't count, so don't clip it; the button shortens long names itself. */
+.db-fact dd:has(.db-assign) { overflow: visible; }
+.db-fact dd .db-assign { max-width: 360px; }
+.db-fact dd .db-assign .truncate { min-width: 0; }
+
+/* Completed tab: next page */
+.db-more-row { display: flex; justify-content: center; padding: 16px 0 4px; }
+.db-more-row .btn { gap: 8px; }
+
+/* Completed tab filtered to one day (from a chart bar). */
+.db-toolbar .db-day-chip { flex: 0 0 auto; align-self: flex-start; margin-block: auto; width: auto; gap: 6px; }
+
+/* Renaming a subtask: same footprint as its label, clear of the avatar. */
+.db-subrow .sub-rename-row { min-height: 38px; gap: 12px; padding-right: 66px; }
+.db-subrow .sub-rename { font-size: 15px; }

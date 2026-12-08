@@ -1,0 +1,117 @@
+/* Organization & team settings (pages/Organization.js) */
+.org-tabs { margin: 4px 0 22px; }
+.org-body { animation: tf-rise-sm 0.28s var(--ease-out) both; }
+.org-panel { display: flex; flex-direction: column; gap: 18px; }
+.org-lede { font-size: 14px; line-height: 1.55; max-width: 680px; }
+.org-lede b { color: var(--text-2); font-weight: 600; }
+
+/* New team */
+.org-new {
+  display: flex; align-items: center; gap: 10px;
+  max-width: 460px; min-height: 42px; padding: 0 6px 0 14px;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-lg);
+  color: var(--text-3);
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+.org-new:focus-within { border-style: solid; border-color: var(--accent); background: var(--surface); color: var(--text); }
+.org-new-input { flex: 1; min-width: 0; height: 38px; border: 0; outline: none; background: transparent; font-size: 14.5px; color: var(--text); }
+.org-new-input::placeholder { color: var(--text-3); }
+
+/* Team cards */
+.org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.org-team {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 14px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-xl);
+  background: var(--surface);
+  animation: tf-rise-sm 0.32s var(--ease-out) both;
+}
+.org-team-head { display: flex; align-items: center; gap: 9px; min-height: 30px; }
+.org-team-head .spacer { flex: 1; }
+.org-dot {
+  width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #000 14%, transparent);
+  transition: transform var(--dur-2) var(--ease-spring);
+}
+.org-dot:hover { transform: scale(1.2); }
+.org-team-name {
+  min-width: 0; max-width: 100%;
+  padding: 2px 6px; margin-left: -6px; border-radius: var(--r-sm);
+  font-size: 15.5px; font-weight: 600; color: var(--text); text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.org-team-name:hover { background: var(--hover); }
+.org-team-name-input { height: 30px; font-size: 15px; font-weight: 600; flex: 1; min-width: 0; }
+.org-del { color: var(--text-3); opacity: 0; transition: opacity var(--dur-1) ease; }
+.org-team:hover .org-del, .org-del:focus-visible { opacity: 1; }
+@media (hover: none) { .org-del { opacity: 1; } }
+
+.org-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.org-person {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 36px; padding: 0 6px; margin: 0 -6px;
+  border-radius: var(--r-sm); font-size: 14px;
+}
+.org-person:hover { background: var(--hover); }
+.org-person .truncate { flex: 1; min-width: 0; }
+.org-role { font-size: 11px; }
+.org-x {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: var(--r-sm); color: var(--text-3);
+  opacity: 0; transition: opacity var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+.org-person:hover .org-x, .org-x:focus-visible { opacity: 1; }
+.org-x:hover { background: var(--press); color: var(--text); }
+@media (hover: none) { .org-x { opacity: 1; } }
+.org-none { font-size: 13.5px; padding: 6px 0; }
+.org-add { align-self: flex-start; margin-left: -8px; color: var(--text-2); }
+
+.org-colors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 6px; }
+.org-color {
+  width: 28px; height: 28px; border-radius: 8px; background: var(--c);
+  transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) ease;
+}
+.org-color:hover { transform: scale(1.08); }
+.org-color.is-on { box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--c); }
+
+/* Not on a team */
+.org-loose { margin-top: 10px; }
+.org-loose-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.org-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 30px; padding: 0 12px 0 5px;
+  border: 1px solid var(--border); border-radius: var(--r-pill);
+  font-size: 13.5px; color: var(--text-2);
+}
+
+/* Project access */
+.org-access { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.org-access-row {
+  display: grid; grid-template-columns: minmax(160px, 240px) 1fr; align-items: center; gap: 16px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+  animation: tf-rise-sm 0.28s var(--ease-out) both;
+}
+.org-access-proj { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14.5px; font-weight: 550; color: var(--text); }
+.org-access-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.org-team-chip.is-on { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--text); }
+.org-chip-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+@media (max-width: 768px) {
+  .org-access-row { grid-template-columns: 1fr; gap: 8px; }
+}
+
+/* First-run team picker (components/TeamPickGate.js) */
+.tpg-list { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.tpg-team {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 52px; padding: 0 16px;
+  border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); text-align: left;
+  font-size: 15px; font-weight: 550; color: var(--text);
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
+  animation: tf-rise-sm 0.3s var(--ease-out) both;
+}
+.tpg-team:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
+.tpg-team:active { transform: scale(0.98); }
+.tpg-team .org-dot { width: 16px; height: 16px; }
+.tpg-team .t-3 { margin-left: auto; font-size: 13px; font-weight: 400; }

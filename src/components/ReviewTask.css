@@ -1,0 +1,67 @@
+/* The task a review is for, in the review sheet (components/ReviewTask.js). */
+.rt-skel { height: 120px; border-radius: var(--r-md); }
+.rt-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.rt-title {
+  text-align: left; font: inherit; font-size: 16px; font-weight: 600; line-height: 1.35;
+  color: var(--text);
+}
+.rt-title:hover { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.rt-head { display: flex; align-items: flex-start; gap: 10px; }
+.rt-head .rt-title { flex: 1; min-width: 0; }
+.rt-open { flex-shrink: 0; margin: -4px -6px 0 0; }
+.rt-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; white-space: nowrap; }
+.rt-meta .sep { color: var(--text-4); }
+.rt-meta .dot { flex-shrink: 0; }
+.rt-page { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.rt-problem { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+.rt-problem.is-clamped { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.rt-more { align-self: flex-start; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.rt-more:hover { color: var(--text); }
+
+.rt-subs { margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rt-subs-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.rt-subs-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.rt-track { flex: 1; max-width: 160px; height: 4px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.rt-fill { display: block; height: 100%; border-radius: 3px; background: var(--st-completed); transition: width 0.5s var(--ease-spring); }
+.rt-count { font-size: 12px; color: var(--text-3); }
+.rt-list { list-style: none; margin: 0; padding: 0; }
+.rt-row { position: relative; display: flex; align-items: center; }
+.rt-row label {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 11px;
+  min-height: 30px; padding: 0 58px 0 6px; margin: 0 -6px;
+  border-radius: var(--r-sm); cursor: pointer; font-size: 14px;
+  transition: background-color var(--dur-1) ease;
+}
+.rt-row label:hover { background: var(--hover); }
+.rt-row span { transition: color var(--dur-2) ease; }
+.rt-row.is-done span { color: var(--text-3); text-decoration: line-through; text-decoration-color: var(--text-4); }
+.rt-x {
+  position: absolute; right: 0;
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: var(--r-sm); color: var(--text-3);
+  opacity: 0; transition: opacity var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+.rt-row:hover .rt-x, .rt-x:focus-visible { opacity: 1; }
+.rt-x:hover { background: var(--hover); color: var(--text); }
+@media (hover: none) { .rt-x { opacity: 1; } }
+.rt-add { display: flex; align-items: center; gap: 11px; min-height: 30px; padding: 0 0 0 2px; color: var(--text-3); }
+.rt-add-input {
+  flex: 1; min-width: 0; height: 32px;
+  border: 0; background: transparent; outline: none;
+  font: inherit; font-size: 14px; color: var(--text);
+}
+.rt-add-input::placeholder { color: var(--text-4); }
+.rt-add:focus-within { color: var(--text); }
+.rt-who { position: absolute; right: 27px; display: flex; }
+.rt-grip { position: absolute; left: -24px; }
+
+/* Renaming a subtask in place: clear of the avatar, like the label. */
+.rt-row .sub-rename-row { min-height: 30px; gap: 11px; padding-right: 58px; }
+.rt-row .sub-rename { font-size: 14px; height: 28px; }

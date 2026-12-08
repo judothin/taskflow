@@ -40,7 +40,7 @@ export const FONT_SCALES = [
   { key: 1.25, label: 'Extra large' },
 ];
 
-const MANAGED_VARS = ['--accent', '--accent-text', '--glass-blur', '--glass-alpha', '--bg-tint', '--st-card-min'];
+const MANAGED_VARS = ['--accent', '--accent-text', '--chart', '--glass-blur', '--glass-alpha', '--bg-tint', '--st-card-min'];
 
 // ── Colour math ──
 function parseHex(h) {
@@ -143,6 +143,7 @@ export function clearThemeColors(clearBackground = true) {
   r.style.removeProperty('zoom');
   r.style.removeProperty('background-color');
   r.classList.remove('a11y-bold');
+  r.classList.remove('chart-fixed');
   document.body.classList.remove('has-bg-image');
   if (clearBackground) {
     const layer = document.getElementById('tf-bg-layer');
@@ -165,6 +166,13 @@ export function applyThemeColors(colors) {
     root.style.setProperty('--accent-text', contrastText(c.accent));
   }
 
+  // Graph colour: 'accent', a hex, or unset (each chart's own colour —
+  // yours on Home, the project's on a project).
+  if (c.chart === 'accent' || parseHex(c.chart)) {
+    root.style.setProperty('--chart', c.chart === 'accent' ? 'var(--accent)' : c.chart);
+    root.classList.add('chart-fixed');
+  }
+
   if (c.background) {
     const op = Math.min(Math.max(Number(c.glassOpacity) || 0.72, 0.1), 0.98);
     root.style.setProperty('--glass-alpha', String(op));
@@ -184,6 +192,8 @@ export function applyThemeColors(colors) {
       const next = `url("${src}")`;
       if (layer.style.backgroundImage !== next) layer.style.backgroundImage = next;
     }
+    // The built-in theme backgrounds flow (styles/base.css, .bg-flow).
+    layer.classList.toggle('bg-flow', /^\/themes\//.test(c.background));
     document.body.classList.add('has-bg-image');
   } else {
     const layer = document.getElementById('tf-bg-layer');

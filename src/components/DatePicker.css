@@ -60,3 +60,46 @@
 .dp-day.is-today { box-shadow: inset 0 0 0 1px var(--border-strong); font-weight: 600; }
 .dp-day.is-on { background: var(--accent); color: var(--accent-text); font-weight: 600; animation: tf-check 0.32s var(--ease-spring); }
 .dp-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* ── Quick edits from lists and cards ── */
+.dp-badge.is-empty { background: transparent; color: var(--text-3); box-shadow: inset 0 0 0 1px var(--border); font-family: inherit; }
+.dp-badge.is-empty:hover { background: var(--hover); color: var(--text-2); }
+.dp-cell {
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  font-size: inherit;
+  color: inherit;
+  white-space: nowrap;
+  transition: background-color var(--dur-1) ease;
+}
+.dp-cell:hover { background: var(--hover); }
+.dp-cell.is-empty { color: var(--text-4); font-family: inherit; }
+.dp-cell.is-empty:hover { color: var(--text-2); }
+
+/* ── Menu extras: mode, quick picks, range ── */
+.dp-mode { width: 100%; margin-bottom: 10px; }
+.dp-mode .seg-btn { flex: 1; }
+.dp-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; }
+.dp-chip {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text);
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+.dp-chip:hover { background: var(--hover); }
+.dp-chip.is-on { border-color: var(--accent); }
+.dp-chip-d { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
+.dp-hint { margin: 0 2px 10px; font-size: 12.5px; color: var(--text-2); }
+.dp-day.is-in { background: var(--accent-soft, color-mix(in srgb, var(--accent) 16%, transparent)); border-radius: 0; }
+.dp-day.is-start { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.dp-day.is-end { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.dp-foot { align-items: center; }
+.dp-foot-label { font-size: 12.5px; padding-left: 2px; }

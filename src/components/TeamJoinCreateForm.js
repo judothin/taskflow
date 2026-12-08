@@ -23,13 +23,13 @@ export default function TeamJoinCreateForm({ defaultCode = '', onDone, onCancel 
     e.preventDefault();
     const creating = mode === 'create';
     const value = (creating ? name : code).trim();
-    if (!value) { fail(creating ? 'Give the team a name.' : 'Enter the invite code.'); return; }
+    if (!value) { fail(creating ? 'Give the organization a name.' : 'Enter the invite code.'); return; }
     setSaving(true); setError('');
     try {
       const team = creating ? await createTeam(value) : await joinTeamByCode(value);
       onDone?.(team);
     } catch (err) {
-      fail(err.message || (creating ? 'Failed to create team' : 'Failed to join team'));
+      fail(err.message || (creating ? 'Failed to create organization' : 'Failed to join organization'));
     } finally {
       setSaving(false);
     }
@@ -42,15 +42,15 @@ export default function TeamJoinCreateForm({ defaultCode = '', onDone, onCancel 
       <Segmented
         value={mode}
         onChange={switchMode}
-        options={[{ value: 'create', label: 'Create a team' }, { value: 'join', label: 'Join with a code' }]}
+        options={[{ value: 'create', label: 'Create an organization' }, { value: 'join', label: 'Join with a code' }]}
         ariaLabel="Create or join"
       />
 
       <label key={mode} className="field tj-field">
         {mode === 'create' ? (
           <>
-            <span className="field-label">Team name</span>
-            <input className="input" placeholder="e.g. Palmer Web" value={name} onChange={e => { setName(e.target.value); setError(''); }} autoFocus maxLength={80} />
+            <span className="field-label">Organization name</span>
+            <input className="input" placeholder="e.g. Palmer Industries" value={name} onChange={e => { setName(e.target.value); setError(''); }} autoFocus maxLength={80} />
             <span className="field-hint">You’ll be the owner. Invite people with a code afterwards.</span>
           </>
         ) : (
@@ -65,7 +65,7 @@ export default function TeamJoinCreateForm({ defaultCode = '', onDone, onCancel 
               autoCapitalize="characters"
               spellCheck={false}
             />
-            <span className="field-hint">Ask a teammate — it’s under Settings › Teams.</span>
+            <span className="field-hint">Ask a teammate — it’s under Organization › Members & invites.</span>
           </>
         )}
       </label>
@@ -79,7 +79,7 @@ export default function TeamJoinCreateForm({ defaultCode = '', onDone, onCancel 
       <div className="tj-actions">
         {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>}
         <button type="submit" className="btn btn-primary btn-lg tj-submit" disabled={saving}>
-          {saving ? <span className="spinner" /> : mode === 'create' ? 'Create team' : 'Join team'}
+          {saving ? <span className="spinner" /> : mode === 'create' ? 'Create organization' : 'Join organization'}
           {!saving && <Icon name="arrowRight" size={15} />}
         </button>
       </div>

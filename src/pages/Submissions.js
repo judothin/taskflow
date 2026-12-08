@@ -16,6 +16,8 @@ import {
   Dropzone, Lightbox, SheetLabel, SkeletonRows, ROIS, COMPLEXITIES, shortDate, longDate, fullName,
 } from '../ui';
 import './Submissions.css';
+import { peek, fetchInto } from '../lib/instant';
+import { cachedTeamMembers } from '../lib/teams';
 
 // Inbox for the guest portal (/submit/:slug). Each submission is reviewed in
 // a sheet, then approved (which creates a task) or declined.
@@ -182,7 +184,7 @@ function ReviewSheet({ submission, users, onClose, onDone }) {
   const aside = (
     <>
       <div>
-        <SheetLabel>Noticed by</SheetLabel>
+        <SheetLabel>Owned by</SheetLabel>
         <input className="input" value={noticedBy} onChange={e => setNoticedBy(e.target.value)} readOnly={!pending} placeholder="Name" />
       </div>
       {pending && (
@@ -326,11 +328,18 @@ function ReviewSheet({ submission, users, onClose, onDone }) {
   );
 }
 
+export const submissionsKey = (teamId) => teamId && `subs:${teamId}`;
+export async function fetchSubmissions(teamId) {
+  const { data, error } = await supabase.from('submissions').select('*').eq('team_id', teamId).order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
 export default function Submissions() {
   const { activeTeam, activeTeamId } = useTeam();
-  const [all, setAll] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [all, setAll] = useState(() => peek(submissionsKey(activeTeamId)) || []);
+  const [users, setUsers] = useState(() => cachedTeamMembers(activeTeamId));
+  const [loading, setLoading] = useState(() => !peek(submissionsKey(activeTeamId)));
   const [tab, setTab] = useState('pending');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState(null);
@@ -338,8 +347,8 @@ export default function Submissions() {
 
   const fetchData = useCallback(async () => {
     if (!activeTeamId) { setAll([]); setUsers([]); setLoading(false); return; }
-    const [{ data }, members] = await Promise.all([
-      supabase.from('submissions').select('*').eq('team_id', activeTeamId).order('created_at', { ascending: false }),
+    const [data, members] = await Promise.all([
+      fetchInto(submissionsKey(activeTeamId), () => fetchSubmissions(activeTeamId)).catch(() => peek(submissionsKey(activeTeamId)) || []),
       fetchTeamMembers(activeTeamId),
     ]);
     setAll(data || []);
@@ -347,7 +356,12 @@ export default function Submissions() {
     setLoading(false);
   }, [activeTeamId]);
 
-  useEffect(() => { setLoading(true); setSettled(false); fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const had = peek(submissionsKey(activeTeamId));
+    if (had) { setAll(had); setLoading(false); } else setLoading(true);
+    setSettled(false);
+    fetchData();
+  }, [fetchData, activeTeamId]);
   useEffect(() => {
     if (loading) return undefined;
     const t = setTimeout(() => setSettled(true), 700);
@@ -409,7 +423,7 @@ export default function Submissions() {
       <div className="table sb-table" style={{ '--cols': 'minmax(0, 1fr) 160px 110px 70px 120px' }}>
         <div className="table-head">
           <span>Submission</span>
-          <span>Noticed by</span>
+          <span>Owned by</span>
           <span>Received</span>
           <span className="hide-phone">Shots</span>
           <span>Status</span>

@@ -11,10 +11,10 @@
 .stx-row {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 6px;
   min-height: 38px;
-  padding: 0 6px;
-  margin: 0 -6px;
+  padding: 0 6px 0 0;
+  margin: 0 -6px 0 -24px;
   border-radius: var(--r-sm);
   background: var(--surface-solid);
   animation: tf-rise-sm 0.28s var(--ease-out) both;
@@ -54,3 +54,39 @@
 .stx-add:hover svg { transform: rotate(90deg); }
 .stx-menu-note { padding: 10px; font-size: 13px; color: var(--text-3); line-height: 1.5; }
 @media (max-width: 768px) { .stx-input { font-size: 16px; } }
+.stx-row .check { margin-right: 5px; }
+
+/* Renaming a subtask in place (focus card, review post). */
+.sub-rename-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.sub-rename {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: -4px 0;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-solid);
+  color: var(--text);
+  font: inherit;
+  box-shadow: 0 0 0 3px var(--accent-ring, transparent);
+  outline: none;
+}
+
+/* "Add a subtask": who it goes to only shows once you're adding one
+   (box clicked, text typed, or the picker open). Its space is kept so
+   nothing shifts when it appears. */
+.sub-add .as-avatar {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.85);
+  transition: opacity var(--dur-2) ease, transform var(--dur-2) var(--ease-spring), visibility 0s linear var(--dur-2);
+}
+.sub-add:focus-within .as-avatar,
+.sub-add.has-text .as-avatar,
+.sub-add .as-avatar[aria-expanded="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity var(--dur-2) ease, transform var(--dur-2) var(--ease-spring), visibility 0s;
+}

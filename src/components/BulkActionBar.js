@@ -1,3 +1,4 @@
+import { fetchMyFocus, addToFocus, startTask, dropFromAllFocus, promoteNext } from '../lib/focus';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
@@ -49,46 +50,36 @@ export default function BulkActionBar({ selectedTasks = [], users = [], onChange
 
   if (count === 0) return null;
 
-  const queueableCount = selectedTasks.filter(t => t.status !== 'in_progress' && t.status !== 'completed').length;
+  const queueableCount = selectedTasks.filter(t => t.status !== 'completed').length;
   const completableCount = selectedTasks.filter(t => t.status !== 'completed').length;
 
   const finish = () => { onClear?.(); onChanged?.(); };
 
-  // ── Add to queue ──────────────────────────────────────────
-  // If nothing is in progress, promote the first queueable task directly
-  // (matching the single-card rule) and queue the rest; otherwise append
-  // everything to the end of the queue, skipping anything already queued.
+  // ── Add to your focus ─────────────────────────────────────
+  // If you've nothing on Now, the first one becomes your Now and the rest
+  // join your Up next; otherwise they all join the end of Up next.
   const handleQueue = async () => {
     if (busy) return;
-    const queueable = selectedTasks.filter(t => t.status !== 'in_progress' && t.status !== 'completed');
+    const queueable = selectedTasks.filter(t => t.status !== 'completed');
     if (!queueable.length) return;
     setBusy(true);
-
-    const { data: inProgress } = await supabase
-      .from('tasks').select('id').eq('team_id', activeTeamId).eq('status', 'in_progress').limit(1);
-
-    let toQueue = queueable;
-    if (!inProgress || inProgress.length === 0) {
-      const first = queueable[0];
-      await supabase.from('tasks')
-        .update({ status: 'in_progress', updated_at: now() }).eq('id', first.id);
-      toQueue = queueable.slice(1);
+    // Per project: where you've no Now yet, the first one becomes it.
+    const mine = await fetchMyFocus(activeTeamId, user?.id);
+    const nowIds = new Set(mine.filter(r => r.now).map(r => r.task_id));
+    const nowProjects = new Set();
+    const { data: nowRows } = nowIds.size
+      ? await supabase.from('tasks').select('project_id').in('id', [...nowIds])
+      : { data: [] };
+    (nowRows || []).forEach(r => nowProjects.add(r.project_id ?? null));
+    const rest = [];
+    for (const t of queueable) {
+      const pid = t.project_id ?? null;
+      if (!nowProjects.has(pid)) {
+        nowProjects.add(pid);
+        await startTask({ taskId: t.id, teamId: activeTeamId, userId: user?.id });
+      } else rest.push(t);
     }
-
-    if (toQueue.length) {
-      const [{ data: positions }, { data: existing }] = await Promise.all([
-        supabase.from('queue').select('position').eq('team_id', activeTeamId).order('position', { ascending: false }).limit(1),
-        supabase.from('queue').select('task_id').eq('team_id', activeTeamId),
-      ]);
-      let pos = positions && positions.length > 0 ? positions[0].position : 0;
-      const already = new Set((existing || []).map(e => e.task_id));
-      const rows = toQueue
-        .filter(t => !already.has(t.id))
-        .map(t => ({ task_id: t.id, team_id: activeTeamId, position: ++pos }));
-      if (rows.length) await supabase.from('queue').insert(rows);
-    }
-
-    window.dispatchEvent(new CustomEvent('queue-changed'));
+    await addToFocus({ taskIds: rest.map(t => t.id), teamId: activeTeamId, userId: user?.id });
     window.dispatchEvent(new CustomEvent('tasks-changed'));
     setBusy(false);
     finish();
@@ -118,26 +109,14 @@ export default function BulkActionBar({ selectedTasks = [], users = [], onChange
     for (const t of completable) {
       await awardTaskCompletedXp(user?.id, t.complexity, { roi: t.roi, status: t.status, wasQueued: t.status === 'in_progress' });
     }
-    await supabase.from('queue').delete().in('task_id', ids);
-
-    // If we just completed whatever was in progress, promote the next queued
-    // task so the focus queue never stalls empty.
-    if (completable.some(t => t.status === 'in_progress')) {
-      const { data: stillIP } = await supabase
-        .from('tasks').select('id').eq('team_id', activeTeamId).eq('status', 'in_progress').limit(1);
-      if (!stillIP || stillIP.length === 0) {
-        const { data: nextItems } = await supabase
-          .from('queue').select('id, task_id').eq('team_id', activeTeamId).order('position').limit(1);
-        if (nextItems && nextItems.length > 0) {
-          const next = nextItems[0];
-          await Promise.all([
-            supabase.from('tasks').update({ status: 'in_progress', updated_at: now() }).eq('id', next.task_id),
-            supabase.from('queue').delete().eq('id', next.id),
-          ]);
-        }
-      }
-      window.dispatchEvent(new CustomEvent('queue-changed'));
+    // Done leaves everyone's focus; if one was your Now, your next moves up.
+    const mine = await fetchMyFocus(activeTeamId, user?.id);
+    const nowProjects = new Set(completable.filter(t => mine.some(r => r.now && r.task_id === t.id)).map(t => t.project_id ?? null));
+    await dropFromAllFocus(ids);
+    for (const projectId of nowProjects) {
+      await promoteNext({ teamId: activeTeamId, userId: user?.id, projectId });
     }
+    window.dispatchEvent(new CustomEvent('queue-changed'));
 
     window.dispatchEvent(new CustomEvent('tasks-changed'));
     setBusy(false);
@@ -151,7 +130,7 @@ export default function BulkActionBar({ selectedTasks = [], users = [], onChange
     if (busy) return;
     setBusy(true);
     const ids = selectedTasks.map(t => t.id);
-    await supabase.from('queue').delete().in('task_id', ids);
+    await dropFromAllFocus(ids);
     await supabase.from('tasks').delete().in('id', ids);
     window.dispatchEvent(new CustomEvent('queue-changed'));
     window.dispatchEvent(new CustomEvent('tasks-changed'));

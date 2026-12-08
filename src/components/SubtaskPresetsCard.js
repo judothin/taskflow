@@ -8,6 +8,7 @@ import {
 } from '../lib/subtaskPresets';
 import '../pages/Settings.css';
 import './SubtaskPresets.css';
+import { peek, fetchInto } from '../lib/instant';
 
 let draftKey = 0;
 const draftItem = (text = '') => ({ key: `d${draftKey++}`, text });
@@ -20,8 +21,9 @@ export default function SubtaskPresetsCard() {
   const { user } = useAuth();
   const { activeTeam, activeTeamId, isAdmin } = useTeam();
 
-  const [presets, setPresets] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const presetsKey = activeTeamId && `presets:${activeTeamId}`;
+  const [presets, setPresets] = useState(() => peek(presetsKey) || []);
+  const [loading, setLoading] = useState(() => !peek(presetsKey));
   const [draft, setDraft] = useState(null); // { id|null, name, items:[{key,text}] }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,8 +33,10 @@ export default function SubtaskPresetsCard() {
 
   const load = useCallback(async () => {
     if (!activeTeamId) { setPresets([]); setLoading(false); return; }
-    setLoading(true);
-    setPresets(await fetchSubtaskPresets(activeTeamId));
+    const key = `presets:${activeTeamId}`;
+    const had = peek(key);
+    if (had) setPresets(had); else setLoading(true);
+    setPresets(await fetchInto(key, () => fetchSubtaskPresets(activeTeamId)));
     setLoading(false);
   }, [activeTeamId]);
 

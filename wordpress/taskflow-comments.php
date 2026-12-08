@@ -3260,7 +3260,7 @@ a.tfpage:hover{color:var(--text);text-decoration:underline;text-underline-offset
         <span class="tflabel">Status</span><div class="opt-grid nt-status"></div>
         <span class="tflabel">ROI</span><div class="tfseg full nt-roi"></div>
         <span class="tflabel">Complexity</span><div class="tfseg full nt-cx"></div>
-        <span class="tflabel">Noticed by</span><input class="tfin nt-noticed" type="text" list="nt-people" autocomplete="off" placeholder="Who noticed it?">
+        <span class="tflabel">Owned by</span><input class="tfin nt-noticed" type="text" list="nt-people" autocomplete="off" placeholder="Who owns it?">
         <div class="nt-donerow" hidden><span class="tflabel">Completed by</span><input class="tfin nt-doneby" type="text" list="nt-people" autocomplete="off"></div>
         <datalist id="nt-people"></datalist>
         <span class="tflabel">Assignee</span><select class="tfin nt-as" aria-label="Assignee"></select>
@@ -9209,7 +9209,7 @@ function qrMatrix(text){
       }else if(what==='tasks'){
         TFS.tasks=await taskRest(`tasks?select={SEL}&team_id=eq.${t}&status=neq.completed&order=date_received.desc&limit=500`)||[];
       }else if(what==='queue'){
-        TFS.queue=await TF.rest(`queue?select=id,task_id,position&team_id=eq.${t}&order=position`)||[];
+        TFS.queue=ME&&ME.sb_uid?(await TF.rest(`queue?select=id,task_id,position,now&team_id=eq.${t}&user_id=eq.${ME.sb_uid}&order=now.desc,position`)||[]):[];
       }else if(what==='files'){   /* TaskFlow's Files page: Go live searches and adds here */
         const r=await TF.rest(`file_entries?select=id,name,path,section,description&team_id=eq.${t}&order=name&limit=2000`);
         TFS.files=(r||[]).map(lvFromTf);
@@ -9498,7 +9498,7 @@ function qrMatrix(text){
       <div class="tfd-fb">${fb||'<span class="tfnote">No description.</span>'}</div>
       <div class="tfd-line">
         ${pageLink(t.page)}${hereTag(t.page)}
-        ${t.noticed_by?`<span>Noticed by <b>${escHtml(t.noticed_by)}</b></span>`:''}
+        ${t.noticed_by?`<span>Owned by <b>${escHtml(t.noticed_by)}</b></span>`:''}
         ${t.status==='completed'&&t.completed_by?`<span>Completed by <b>${escHtml(t.completed_by)}</b></span>`:''}
       </div>
       ${foreign?'<div class="tfnote" style="margin-top:10px">This task is outside the team you’re viewing.</div>':''}
@@ -9568,7 +9568,7 @@ function qrMatrix(text){
       <textarea class="tfin" data-ff="feedback" rows="5" style="margin-top:12px" placeholder="Describe the change or the problem…">${escHtml(f.feedback)}</textarea>
       <span class="tflabel">Page</span>
       <input class="tfin" data-ff="page" type="text" value="${escHtml(f.page)}" style="font-family:var(--mono);font-size:13px">
-      <span class="tflabel">Noticed by</span>
+      <span class="tflabel">Owned by</span>
       <input class="tfin" data-ff="noticed" type="text" value="${escHtml(f.noticed)}">
       <span class="tflabel">ROI</span>${segs('roi',['critical','high','medium','low'])}
       <span class="tflabel">Complexity</span>${segs('complexity',['high','medium','low'])}
@@ -9701,14 +9701,28 @@ function qrMatrix(text){
      queue, and leaving "in progress" promotes the next queued task */
   async function promoteQueue(){
     try{
-      const q=await TF.rest(`queue?select=id,task_id&team_id=eq.${TFS.team}&order=position&limit=1`);
+      if(!ME||!ME.sb_uid)return;
+      const me=ME.sb_uid;
+      const cur=await TF.rest(`queue?select=id&team_id=eq.${TFS.team}&user_id=eq.${me}&now=eq.true&limit=1`);
+      if(cur&&cur[0])return;
+      const q=await TF.rest(`queue?select=id,task_id&team_id=eq.${TFS.team}&user_id=eq.${me}&now=eq.false&order=position&limit=1`);
       if(q&&q[0]){
         const now=new Date().toISOString();
         await Promise.all([
           TF.rest(`tasks?id=eq.${q[0].task_id}`,{method:'PATCH',body:{status:'in_progress',updated_at:now}}),
-          TF.rest(`queue?id=eq.${q[0].id}`,{method:'DELETE'})]);
+          TF.rest(`queue?id=eq.${q[0].id}`,{method:'PATCH',body:{now:true}})]);
         await tfLoad('tasks');
       }
+    }catch(e){}
+  }
+  /* starting a task makes it my Now (my old Now goes back to the top of Up next) */
+  async function focusStart(id){
+    if(!ME||!ME.sb_uid||!TFS.team)return;
+    const me=ME.sb_uid;
+    try{
+      await TF.rest(`queue?user_id=eq.${me}&team_id=eq.${TFS.team}&now=eq.true&task_id=neq.${encodeURIComponent(id)}`,{method:'PATCH',body:{now:false,position:0}});
+      await TF.rest('queue?on_conflict=user_id,task_id',{method:'POST',prefer:'resolution=merge-duplicates',
+        body:{task_id:id,team_id:TFS.team,user_id:me,position:0,now:true}});
     }catch(e){}
   }
   /* after a change, a task sits in whichever list it now belongs to; one
@@ -9735,7 +9749,11 @@ function qrMatrix(text){
         if(p.status==='completed'){awardCompleted(before);
           if(TFS.queue)TFS.queue=TFS.queue.filter(q=>q.task_id!==id);}
         if(p.status==='completed')await TF.rest(`queue?task_id=eq.${encodeURIComponent(id)}`,{method:'DELETE'}).catch(()=>{});
-        if(before.status==='in_progress'&&p.status!=='in_progress'){await promoteQueue();await tfLoad('queue');tfAfterData();}
+        const mine=(TFS.queue||[]).find(q=>q.task_id===id);
+        if(p.status==='in_progress'){await focusStart(id);await tfLoad('queue');tfAfterData();}
+        else if(before.status==='in_progress'||(mine&&mine.now)){
+          if(p.status!=='completed'&&mine&&ME&&ME.sb_uid)await TF.rest(`queue?task_id=eq.${encodeURIComponent(id)}&user_id=eq.${ME.sb_uid}`,{method:'DELETE'}).catch(()=>{});
+          await promoteQueue();await tfLoad('queue');tfAfterData();}
         else if(p.status==='completed')renderFocus();
       }
       return true;
@@ -10255,8 +10273,8 @@ function qrMatrix(text){
   focusEl.querySelector('.fc-head').setAttribute('aria-expanded',String(!focusEl.classList.contains('shut')));
   function focusItems(){
     const open=TFS.tasks||[], byId=Object.fromEntries(open.map(t=>[t.id,t])), seen=new Set(), out=[];
-    open.filter(t=>t.status==='in_progress').forEach(t=>{seen.add(t.id);out.push({t,now:true});});
-    (TFS.queue||[]).forEach(q=>{const t=byId[q.task_id];if(t&&!seen.has(t.id)){seen.add(t.id);out.push({t,q});}});
+    (TFS.queue||[]).filter(q=>q.now).forEach(q=>{const t=byId[q.task_id];if(t&&!seen.has(t.id)){seen.add(t.id);out.push({t,now:true});}});
+    (TFS.queue||[]).filter(q=>!q.now).forEach(q=>{const t=byId[q.task_id];if(t&&!seen.has(t.id)){seen.add(t.id);out.push({t,q});}});
     return out;
   }
   function renderFocus(){
@@ -10323,9 +10341,9 @@ function qrMatrix(text){
     const pos=Math.max(0,...(TFS.queue||[]).map(q=>q.position||0))+1;
     try{
       const r=await TF.rest('queue?select=id,task_id,position',{method:'POST',prefer:'return=representation',
-        body:{task_id:id,team_id:TFS.team,position:pos}});
+        body:{task_id:id,team_id:TFS.team,position:pos,now:false,...(ME&&ME.sb_uid?{user_id:ME.sb_uid}:{})}});
       (TFS.queue=TFS.queue||[]).push((r&&r[0])||{id:'tmp'+Date.now(),task_id:id,position:pos});
-      if(!quiet)toast('Added to the focus queue.');
+      if(!quiet)toast('Added to your focus.');
     }catch(e){toast('Couldn’t queue it: '+e.message);}
     tfRepaint();
   }

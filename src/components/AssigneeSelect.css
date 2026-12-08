@@ -16,3 +16,20 @@
 }
 .as-chev { color: var(--text-3); transition: transform var(--dur-3) var(--ease-spring); }
 .as-chev.is-open { transform: rotate(180deg); }
+
+/* Avatar variant (subtask rows): their face, or a dashed circle for nobody. */
+.as-avatar {
+  flex-shrink: 0;
+  display: grid; place-items: center;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: opacity var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
+}
+.as-avatar:hover { transform: scale(1.08); }
+.as-avatar:hover .as-empty-ico { border-color: var(--text-3); color: var(--text); }
+
+.as-wrap { display: contents; }
+.as-avatar.is-many { width: auto; padding: 0 2px; border-radius: var(--r-pill); }
+.as-inline { gap: 8px; }
+.as-inline .avatar-stack .avatar { box-shadow: 0 0 0 2px var(--surface-solid); }

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { format, differenceInDays, differenceInMonths } from 'date-fns';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -9,14 +9,19 @@ import { useThemeCustomization } from '../context/ThemeCustomizationContext';
 import { useHeaderActions } from '../context/HeaderActionsContext';
 import { useNotifications } from '../context/NotificationContext';
 import { userXpToNext } from '../lib/xp';
-import { openSearch, openNotifications } from '../lib/events';
+import { openSearch, OPEN_NOTIFICATIONS } from '../lib/events';
+import NotificationPopout from './NotificationCenter';
 import { hotkeyLabel } from '../lib/hotkeys';
-import { Icon, Avatar, Menu, MenuItem, MenuSep, MenuLabel, useMenu, LogoMark, fullName } from '../ui';
+import { useProjects, PROJECT_VIEWS, projectPath } from '../lib/projects';
+import { SETTINGS_SECTIONS } from '../lib/settingsSections';
+import { ProjectSwatch } from './ProjectSelect';
+import { useOrgTeams } from '../lib/orgTeams';
+import { Icon, Avatar, Menu, MenuItem, MenuSep, MenuLabel, useMenu, fullName } from '../ui';
 
 // First path segment → the page name in the breadcrumb.
 const TITLES = {
-  dashboard: 'Dashboard', tasks: 'Tasks', completed: 'Completed', review: 'Ready for review',
-  context: 'Context', 'team-activity': 'Team activity', submissions: 'Submissions',
+  dashboard: 'Dashboard', inbox: 'Inbox', messages: 'Messages', tasks: 'Tasks', review: 'Ready for review',
+  context: 'Context', organization: 'Organization', 'team-activity': 'Team activity', submissions: 'Submissions',
   settings: 'Settings',
 };
 export const routeTitle = (pathname) => {
@@ -117,7 +122,7 @@ export function AccountMenu() {
           </div>
         </div>
         <MenuSep />
-        {teams.length > 0 && <MenuLabel>Team</MenuLabel>}
+        {teams.length > 0 && <MenuLabel>Organization</MenuLabel>}
         {teams.map(t => (
           <MenuItem key={t.id} icon="users" checked={t.id === activeTeam?.id} onClick={() => switchTeam(t.id)}>{t.name}</MenuItem>
         ))}
@@ -139,30 +144,117 @@ export function AccountMenu() {
   );
 }
 
+// The bell. It owns the popout, which anything can open with openNotifications().
 function NotifButton() {
   const { unreadCount } = useNotifications();
+  const ref = useRef(null);
+  // false | 'open' | 'closing' (plays the exit, then unmounts)
+  const [state, setState] = useState(false);
+  const open = state === 'open';
+  const close = useCallback(() => setState(s => (s === 'open' ? 'closing' : s)), []);
+  const closed = useCallback(() => setState(s => (s === 'closing' ? false : s)), []);
+  useEffect(() => {
+    const onOpen = () => setState('open');
+    window.addEventListener(OPEN_NOTIFICATIONS, onOpen);
+    return () => window.removeEventListener(OPEN_NOTIFICATIONS, onOpen);
+  }, []);
   return (
-    <button type="button" className="topbar-icon" onClick={openNotifications} aria-label="Notifications" title="Notifications">
-      <Icon name="bell" size={17} />
-      {unreadCount > 0 && <span key={unreadCount} className="rail-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
-    </button>
+    <>
+      <button
+        ref={ref} type="button" className={`topbar-icon ${open ? 'is-open' : ''}`} onClick={() => (open ? close() : setState('open'))}
+        aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-expanded={open}
+      >
+        <Icon name="bell" size={17} />
+        {unreadCount > 0 && <span key={unreadCount} className="rail-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+      </button>
+      {state && <NotificationPopout anchorRef={ref} onClose={close} closing={state === 'closing'} onClosed={closed} />}
+    </>
+  );
+}
+
+/**
+ * Where you are: organization › project › view, or organization › page
+ * (› settings section). Earlier steps are links; the last one is the page.
+ */
+function Breadcrumbs() {
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { activeTeam, activeTeamId, isAdmin } = useTeam();
+  const { projects } = useProjects();
+  // First step: the team(s) you're on inside the organization; the
+  // organization itself when you aren't on one.
+  const { teams } = useOrgTeams(activeTeamId);
+  const mine = teams.filter(t => t.members.includes(user?.id));
+  const [, seg1, seg2, seg3] = pathname.split('/');
+
+  const steps = [];
+  if (seg1 === 'projects') {
+    const project = projects.find(p => p.id === seg2);
+    const view = PROJECT_VIEWS.find(v => v.value === seg3) || PROJECT_VIEWS[0];
+    steps.push({
+      key: `p-${seg2}`,
+      label: seg2 === 'all' ? 'All projects' : (project?.name || 'Project'),
+      mark: project ? <ProjectSwatch project={project} size={10} markSize={18} /> : null,
+      to: projectPath(seg2, 'home'),
+    });
+    steps.push({ key: `v-${view.value}`, label: view.label });
+  } else {
+    steps.push({ key: seg1 || 'home', label: routeTitle(pathname), to: seg1 === 'settings' && params.get('section') ? '/settings' : null });
+    if (seg1 === 'settings') {
+      const section = SETTINGS_SECTIONS.find(s => s.id === params.get('section'));
+      if (section) steps.push({ key: `s-${section.id}`, label: section.label });
+    }
+  }
+
+  return (
+    <nav className="crumb" aria-label="Breadcrumb">
+      <button
+        type="button" className="crumb-org" onClick={() => isAdmin && navigate('/organization')}
+        disabled={!isAdmin} title={isAdmin ? 'Teams and organization settings' : mine.map(t => t.name).join(', ') || activeTeam?.name}
+      >
+        {mine.length ? mine.map((t, i) => (
+          <span key={t.id} className="crumb-team" style={{ '--c': t.color }}>
+            {i > 0 && <span className="crumb-team-and" aria-hidden="true">,</span>}
+            <span className="crumb-team-dot" aria-hidden="true" />
+            <span className="truncate">{t.name}</span>
+          </span>
+        )) : <span className="truncate">{activeTeam?.name || 'TaskFlow'}</span>}
+      </button>
+      {steps.map((s, i) => {
+        const last = i === steps.length - 1;
+        return (
+          <React.Fragment key={s.key}>
+            <Icon name="chevronRight" size={14} className="crumb-sep" />
+            {last || !s.to ? (
+              <span key={s.key} className={`crumb-step ${last ? 'is-current' : ''}`} aria-current={last ? 'page' : undefined}>
+                {s.mark}<span className="truncate">{s.label}</span>
+              </span>
+            ) : (
+              <button type="button" className="crumb-step crumb-link" onClick={() => navigate(s.to)}>
+                {s.mark}<span className="truncate">{s.label}</span>
+              </button>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </nav>
   );
 }
 
 // The bar across the top of every page: where you are, the page's own
 // actions, then your level, tenure, notifications and account.
 export default function TopBar() {
-  const { pathname } = useLocation();
   const actions = useHeaderActions();
-  const title = routeTitle(pathname);
+  const { activeTeam } = useTeam();
+  const orgName = activeTeam?.name || '';
   return (
     <header className="topbar">
-      <span className="mobile-logo" aria-hidden="true"><LogoMark size={14} /></span>
-      <div className="crumb">
-        <span className="crumb-root">TaskFlow</span>
-        <span className="crumb-sep">/</span>
-        <span key={title} className="crumb-page">{title}</span>
-      </div>
+      {activeTeam?.logo_url
+        ? <img className="mobile-logo mobile-logo-img" src={activeTeam.logo_url} alt={orgName} />
+        : <span className="mobile-logo" aria-hidden="true">{orgName.trim().charAt(0).toUpperCase() || '·'}</span>}
+      <Breadcrumbs />
       <div className="topbar-right">
         <span className="topbar-date">{format(new Date(), 'EEE d MMM')}</span>
         {actions && <div className="topbar-actions">{actions}</div>}

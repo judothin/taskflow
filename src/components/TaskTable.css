@@ -66,7 +66,8 @@
 .tt-card:active { transform: translateY(0) scale(0.99); }
 .tt-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tt-card-img { height: 120px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-.tt-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tt-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 0.25s var(--ease-out); }
+.tt-card-img.is-ready img { opacity: 1; }
 .tt-card-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 14px; flex: 1; }
 .tt-card-top { display: flex; align-items: flex-start; gap: 10px; }
 .tt-card-top .check { margin-top: 2px; }
@@ -84,13 +85,14 @@
 .tt-card-meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 12px;
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   font-size: 12.5px;
 }
+.tt-card-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; flex: 1; min-width: 0; }
+.tt-card-who { flex-shrink: 0; margin-left: auto; display: flex; }
 .tt-card-due { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
 
 .view-toggle .seg-btn { padding: 0 10px; }

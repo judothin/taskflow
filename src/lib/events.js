@@ -25,6 +25,10 @@ export const openNotifications = () => fire(OPEN_NOTIFICATIONS);
 export const openNoteScan = () => fire(OPEN_NOTE_SCAN);
 export const tasksChanged = () => fire(TASKS_CHANGED);
 export const queueChanged = () => fire(QUEUE_CHANGED);
+// A quick edit to one task (e.g. its due date from a list): lists showing it
+// apply the patch at once instead of waiting for a reload.
+export const TASK_PATCHED = 'task-patched';
+export const taskPatched = (id, patch) => fire(TASK_PATCHED, { id, patch });
 
 // Right-click menu for a task, from anywhere. Use as an onContextMenu handler:
 //   onContextMenu={(e) => openTaskMenu(e, task)}
@@ -54,3 +58,13 @@ export const openContextMenu = (e, menu) => {
 export const copyText = async (text, done = 'Copied') => {
   try { await navigator.clipboard.writeText(text); toast(done); } catch { toast('Couldn’t copy', { icon: 'alert' }); }
 };
+
+// Create a project, or edit one: openProjectDialog() / openProjectDialog(project).
+// ProjectDialogHost (components/ProjectDialog.js, in the shell) owns the dialog.
+export const OPEN_PROJECT_DIALOG = 'open-project-dialog';
+export const openProjectDialog = (project) => fire(OPEN_PROJECT_DIALOG, project || null);
+
+// Mark a task ready for review: SendForReviewHost (components/SendForReview.js,
+// in the shell) asks who should review it and makes the review post.
+export const OPEN_SEND_FOR_REVIEW = 'open-send-for-review';
+export const sendForReview = (task) => fire(OPEN_SEND_FOR_REVIEW, task);

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -8,6 +8,10 @@ import { subtaskProgress } from '../lib/subtasks';
 import { openTask, openTaskMenu, tasksChanged } from '../lib/events';
 import { Avatar, Empty, Icon, StatusLabel, SkeletonRows, shortDate, cap, fullName, toast, STATUS_LABEL } from '../ui';
 import './TaskTable.css';
+import AssigneeSelect from './AssigneeSelect';
+import DatePicker from './DatePicker';
+import { setTaskDue } from '../lib/dueDates';
+import { assigneesOf, setTaskAssignees } from '../lib/assignees';
 
 const STATUS_ORDER = ['critical', 'in_progress', 'open', 'on_hold', 'completed'];
 const ROI_ORDER = ['critical', 'high', 'medium', 'low'];
@@ -27,9 +31,11 @@ const COLUMNS = {
   status: { label: 'Status', width: '130px' },
   priority: { label: 'Priority', width: '100px' },
   assignee: { label: 'Assignee', width: 'minmax(120px, 1fr)' },
-  noticed: { label: 'Noticed by', width: 'minmax(120px, 1fr)' },
-  due: { label: 'Due', width: '92px' },
+  noticed: { label: 'Owned by', width: 'minmax(120px, 1fr)' },
+  due: { label: 'Due', width: '128px' },
   posted: { label: 'Posted', width: '86px' },
+  doneby: { label: 'Completed by', width: 'minmax(130px, 1fr)' },
+  done: { label: 'Completed', width: '96px' },
 };
 
 const isLate = (t) => t.due_date && t.status !== 'completed' && new Date(`${t.due_date}T23:59:59`) < new Date();
@@ -76,24 +82,50 @@ function Cell({ col, t, users, lead }) {
     case 'page': return <div className="table-cell"><span className="truncate t-2">{pageLabel(t.page) || <span className="t-4">—</span>}</span></div>;
     case 'status': return <div className="table-cell"><StatusLabel status={t.status} /></div>;
     case 'priority': return <div className="table-cell"><span className={`prio prio-${t.roi}`}>{cap(t.roi || 'medium')}</span></div>;
-    case 'assignee': {
-      const u = users.find(x => x.id === t.assignee_id);
-      return <div className="table-cell">{u ? <span className="person"><Avatar person={u} size={22} /><span className="truncate">{fullName(u)}</span></span> : <span className="t-4">—</span>}</div>;
-    }
+    case 'assignee':
+      return (
+        <div className="table-cell tt-assign">
+          <AssigneeSelect multi variant="inline" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids)} placeholder="Assign" />
+        </div>
+      );
     case 'noticed': return <div className="table-cell"><span className="truncate t-2">{t.noticed_by || '—'}</span></div>;
-    case 'due': {
-      if (!t.due_date) return <div className="table-cell"><span className="t-4">—</span></div>;
-      return <div className="table-cell mono"><span className={isLate(t) ? 't-bad' : ''}>{shortDate(`${t.due_date}T12:00:00`)}</span></div>;
-    }
+    case 'due':
+      return (
+        <div className="table-cell tt-due">
+          <DatePicker variant="cell" range value={t.due_date} start={t.due_start} completed={t.status === 'completed'} onChange={(d, s) => setTaskDue(t, d, s)} />
+        </div>
+      );
     case 'posted': return <div className="table-cell mono">{shortDate(t.date_received || t.created_at)}</div>;
+    case 'doneby': return <div className="table-cell"><span className="truncate t-2">{t.completed_by || <span className="t-4">—</span>}</span></div>;
+    case 'done': return <div className="table-cell mono">{t.date_completed ? shortDate(t.date_completed) : <span className="t-4">—</span>}</div>;
     default: return null;
   }
 }
 
+// A card's picture: the first rows load straight away, the rest just before
+// they scroll in; each fades in once it's ready (cached ones show at once).
+export function CardImage({ src, eager }) {
+  const ref = useRef(null);
+  const [state, setState] = useState('loading'); // 'loading' | 'ready' | 'failed'
+  useLayoutEffect(() => {
+    const im = ref.current;
+    if (im?.complete) setState(im.naturalWidth ? 'ready' : 'failed');
+  }, [src]);
+  if (state === 'failed') return null;
+  return (
+    <div className={`tt-card-img ${state === 'ready' ? 'is-ready' : ''}`}>
+      <img
+        ref={ref} src={src} alt=""
+        loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} decoding="async"
+        onLoad={() => setState('ready')} onError={() => setState('failed')}
+      />
+    </div>
+  );
+}
+
 /** One task as a card (the Cards view). */
-function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu }) {
+function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager }) {
   const { done: subDone, total } = subtaskProgress(t.subtasks);
-  const u = users.find(x => x.id === t.assignee_id);
   const page = pageLabel(t.page);
   return (
     <div
@@ -104,9 +136,7 @@ function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu }) {
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
       onContextMenu={onContextMenu}
     >
-      {t.png_url && (
-        <div className="tt-card-img"><img src={t.png_url} alt="" loading="lazy" /></div>
-      )}
+      {t.png_url && <CardImage key={t.png_url} src={t.png_url} eager={eager} />}
       <div className="tt-card-body">
         <div className="tt-card-top">
           {lead}
@@ -114,16 +144,14 @@ function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu }) {
         </div>
         {page && <div className="tt-card-page truncate"><Icon name="link" size={12} />{page}</div>}
         <div className="tt-card-meta">
-          <StatusLabel status={t.status} />
-          <span className={`prio prio-${t.roi}`}>{cap(t.roi || 'medium')}</span>
-          {total > 0 && <span className={`tt-sub-count mono ${subDone === total ? 'is-done' : ''}`}>{subDone}/{total}</span>}
-          {t.due_date && (
-            <span className={`tt-card-due mono ${isLate(t) ? 't-bad' : ''}`}>
-              <Icon name="calendar" size={12} />{shortDate(`${t.due_date}T12:00:00`)}
-            </span>
-          )}
-          <span className="spacer" />
-          {u && <span title={fullName(u)}><Avatar person={u} size={22} /></span>}
+          {/* Details wrap among themselves; the people stay pinned right. */}
+          <div className="tt-card-tags">
+            <StatusLabel status={t.status} />
+            <span className={`prio prio-${t.roi}`}>{cap(t.roi || 'medium')}</span>
+            {total > 0 && <span className={`tt-sub-count mono ${subDone === total ? 'is-done' : ''}`}>{subDone}/{total}</span>}
+            <DatePicker variant="badge" range value={t.due_date} start={t.due_start} completed={t.status === 'completed'} onChange={(d, s) => setTaskDue(t, d, s)} />
+          </div>
+          <span className="tt-card-who"><AssigneeSelect multi variant="avatar" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids)} /></span>
         </div>
       </div>
     </div>
@@ -135,7 +163,7 @@ function groupKey(t, by, users) {
   if (by === 'roi') return t.roi || 'medium';
   if (by === 'page') return pageLabel(t.page) || 'No page';
   if (by === 'assignee') {
-    const u = users.find(x => x.id === t.assignee_id);
+    const u = users.find(x => x.id === assigneesOf(t)[0]);
     return u ? fullName(u) : 'Unassigned';
   }
   return 'all';
@@ -244,10 +272,11 @@ export default function TaskTable({
           )}
           {cards ? (
             <div className="tt-cards stagger">
-              {g.tasks.map(t => (
+              {g.tasks.map((t, i) => (
                 <TaskCard
                   key={t.id}
                   t={t}
+                  eager={i < 12}
                   users={users}
                   lead={lead(t)}
                   selected={select?.ids.has(t.id)}

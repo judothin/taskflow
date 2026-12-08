@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { clearInstant } from '../lib/instant';
 
 const AuthContext = createContext({});
 
@@ -72,6 +73,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signOut = async () => {
+    clearInstant();
     await supabase.auth.signOut();
   };
 

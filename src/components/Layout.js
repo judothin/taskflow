@@ -5,32 +5,85 @@ import { useTeam } from '../context/TeamContext';
 import { useTheme } from '../context/ThemeContext';
 import { useThemeCustomization } from '../context/ThemeCustomizationContext';
 import { useNotifications } from '../context/NotificationContext';
+import { ChatProvider, useChats } from '../context/ChatContext';
 import { HeaderActionsProvider } from '../context/HeaderActionsContext';
 import { useWaitingOnMeCount } from '../lib/reviews';
 import useIsPhone from '../lib/useIsPhone';
+import useReorder, { useSavedOrder } from '../lib/useReorder';
+import { takePendingTheme } from '../lib/themeShare';
+import { prefetchAll, prefetchRoute } from '../lib/pagePrefetch';
 import {
-  openNewTask, openQuickLog, openQuickContext, openSearch, openNotifications, openNoteScan, openContextMenu, copyText,
+  openNewTask, openQuickLog, openQuickContext, openSearch, openNoteScan, openContextMenu, copyText, openProjectDialog,
 } from '../lib/events';
-import { Icon, Avatar, ToastHost, LogoMark, fullName } from '../ui';
+import { Icon, Avatar, ToastHost, fullName, Menu, MenuItem, MenuSep, MenuLabel, useMenu } from '../ui';
 import ModalPortal from './ModalPortal';
 import ScrollMemory from './ScrollMemory';
 import GlobalSearch from './GlobalSearch';
 import GlobalShortcuts from './GlobalShortcuts';
 import ScanNotifier from './ScanNotifier';
 import QuickContext from './QuickContext';
-import NotificationCenter from './NotificationCenter';
 import NoteScan from './NoteScan';
 import TaskContextMenu from './TaskContextMenu';
 import ContextMenuHost from './ContextMenuHost';
+import SendForReviewHost from './SendForReview';
+import ProjectDialogHost, { projectMenu } from './ProjectDialog';
+import TeamPickGate from './TeamPickGate';
+import { ProjectSwatch } from './ProjectSelect';
+import { useProjects, projectPath } from '../lib/projects';
 import TopBar, { TenurePill } from './TopBar';
 import ErrorBoundary from './ErrorBoundary';
 import { useEscapeStack } from '../ui/Sheet';
 
+// A wordmark (wide) logo stands alone; an icon (squarish) logo sits beside
+// the organization's name. The shape is remembered per logo so a reload
+// doesn't flash the name in and out.
+const WIDE_RATIO = 1.8;
+
+// A one-colour logo (all white, all black) vanishes on a background of the
+// same tone, so it's recoloured to suit light or dark mode. Colourful logos
+// are left alone. Returns 'light', 'dark' or 'color'.
+function logoTone(img) {
+  try {
+    const w = 64, h = Math.max(1, Math.round(64 * img.naturalHeight / img.naturalWidth));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    let n = 0, lum = 0, sat = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 64) continue;
+      const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      lum += (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      sat += mx ? (mx - mn) / mx : 0;
+      n++;
+    }
+    if (!n) return 'color';
+    if (sat / n > 0.25) return 'color';
+    return lum / n > 150 ? 'light' : lum / n < 90 ? 'dark' : 'color';
+  } catch { return 'color'; } // couldn't read the pixels (no CORS)
+}
+const shapeKey = (url) => `tf-logo-ratio:${url}`;
+function useLogoShape(url) {
+  const read = () => {
+    if (!url) return null;
+    const r = parseFloat(localStorage.getItem(shapeKey(url)));
+    return Number.isFinite(r) ? r > WIDE_RATIO : null;
+  };
+  const [wide, setWide] = useState(read);
+  useEffect(() => { setWide(read()); }, [url]);
+  const setRatio = (ratio) => {
+    if (!url || !Number.isFinite(ratio)) return;
+    try { localStorage.setItem(shapeKey(url), String(ratio)); } catch { /* storage full or blocked */ }
+    setWide(ratio > WIDE_RATIO);
+  };
+  return [wide, setRatio];
+}
+
 // The rail, top to bottom. `phone` = also a tab in the phone tab bar.
 const NAV = [
-  { to: '/dashboard', label: 'Dashboard', icon: 'home' },
-  { to: '/completed', label: 'Completed', icon: 'done' },
-  { to: '/review', label: 'Ready for review', icon: 'eye', badge: 'review' },
+  { to: '/inbox', label: 'Inbox', icon: 'bell', badge: 'inbox' },
+  { to: '/messages', label: 'Messages', icon: 'message', badge: 'messages' },
   { to: '/context', label: 'Context', icon: 'book' },
   { to: '/submissions', label: 'Submissions', icon: 'inbox' },
   { to: '/team-activity', label: 'Team activity', icon: 'activity', adminOnly: true },
@@ -42,47 +95,233 @@ const BadgeContext = React.createContext({});
 const useBadge = (kind) => React.useContext(BadgeContext)[kind] || 0;
 
 // Right-click on a page in the rail or tab bar.
-const navMenu = (e, navigate, to, label) => openContextMenu(e, {
+const navMenu = (e, navigate, to, label, extra = []) => openContextMenu(e, {
   title: label,
   items: [
     { icon: 'arrowRight', label: `Go to ${label}`, onClick: () => navigate(to) },
     { icon: 'external', label: 'Open in new tab', onClick: () => window.open(to, '_blank', 'noopener') },
     { icon: 'link', label: 'Copy link', onClick: () => copyText(`${window.location.origin}${to}`, 'Link copied') },
+    ...extra,
   ],
 });
+
+// Lets anything in the rail offer "Reset sidebar order" in its right-click menu.
+const RailOrderContext = React.createContext({ resetItems: [] });
 
 function RailItem({ item }) {
   const count = useBadge(item.badge);
   const navigate = useNavigate();
+  const { resetItems } = React.useContext(RailOrderContext);
   return (
     <NavLink
       to={item.to}
       className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`}
       aria-label={item.label}
-      onContextMenu={(e) => navMenu(e, navigate, item.to, item.label)}
+      onContextMenu={(e) => navMenu(e, navigate, item.to, item.label, resetItems)}
     >
       <Icon name={item.icon} size={18} />
-      {count > 0 && <span key={count} className="rail-badge">{count > 9 ? '9+' : count}</span>}
+      <span className="rail-label">{item.label}</span>
+      {count > 0 && <span key={count} className="rail-badge">{count > 99 ? '99+' : count}</span>}
       <span className="rail-tip">{item.label}</span>
     </NavLink>
   );
 }
 
-function Rail({ nav }) {
+// The team's projects, under the pages (like Asana's sidebar).
+function RailProjects({ headDrag }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { activeTeamId } = useTeam();
+  const { user } = useAuth();
+  const { projects: all } = useProjects();
+  const { resetItems } = React.useContext(RailOrderContext);
+  const openId = pathname.startsWith('/projects/') ? pathname.split('/')[2] : null;
+  // Your own order of the projects, kept per organization in this browser.
+  const ids = all.map(p => p.id);
+  const [order, saveOrder, resetOrder, custom] = useSavedOrder(`tf-rail-projects:${user?.id}:${activeTeamId}`, ids);
+  const byId = new Map(all.map(p => [p.id, p]));
+  const projects = order.map(id => byId.get(id)).filter(Boolean);
+  const { target, handle } = useReorder(order, saveOrder);
+  const resetMore = [...(custom ? [{ icon: 'undo', label: 'Reset project order', onClick: resetOrder }] : []), ...resetItems];
+  return (
+    <>
+      <div className="rail-section" {...headDrag} title="Drag to move this section">
+        <span>Projects</span>
+        <button type="button" className="rail-section-add" onClick={() => openProjectDialog()} title="New project" aria-label="New project">
+          <Icon name="plus" size={14} stroke={2.2} />
+        </button>
+      </div>
+      <div className="rail-projects">
+        {projects.map(p => (
+          <button
+            key={p.id}
+            type="button"
+            {...target(p.id)}
+            {...handle(p.id)}
+            className={`rail-item ${openId === p.id ? 'is-on' : ''} ${target(p.id).className}`}
+            data-prefetch={projectPath(p.id)}
+            onClick={() => navigate(projectPath(p.id))}
+            onContextMenu={(e) => projectMenu(e, p, { navigate, teamId: activeTeamId, extra: resetMore })}
+            aria-label={p.name}
+          >
+            <ProjectSwatch project={p} size={12} markSize={20} />
+            <span className="rail-label">{p.name}</span>
+            <span className="rail-tip">{p.name}</span>
+          </button>
+        ))}
+        {!projects.length && <span className="rail-empty">No projects yet</span>}
+      </div>
+    </>
+  );
+}
+
+/** The rail's Create button: a menu of everything you can make. */
+function CreateMenu() {
+  const menu = useMenu();
   const navigate = useNavigate();
   return (
-    <aside className="rail" aria-label="Primary">
-      <button type="button" className="rail-logo" onClick={() => navigate('/dashboard')} aria-label="TaskFlow home"><LogoMark size={16} /></button>
-      <nav className="rail-nav">
-        {nav.map(item => <RailItem key={item.to} item={item} />)}
-      </nav>
-      <div className="rail-foot">
-        <NavLink to="/settings" className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`} aria-label="Settings" onContextMenu={(e) => navMenu(e, navigate, '/settings', 'Settings')}>
-          <Icon name="settings" size={18} />
-          <span className="rail-tip">Settings</span>
-        </NavLink>
+    <>
+      <button
+        ref={menu.anchorRef} type="button" className={`rail-create ${menu.open ? 'is-open' : ''}`}
+        onClick={menu.toggle} aria-label="Create" aria-haspopup="menu" aria-expanded={menu.open}
+      >
+        <Icon name="plus" size={16} stroke={2.2} />
+        <span className="rail-label">Create</span>
+        <span className="rail-tip">Create</span>
+      </button>
+      <Menu {...menu.props} side="right" width={232} className="create-menu">
+        <MenuItem icon="check" onClick={() => openNewTask()}>Task</MenuItem>
+        <MenuItem icon="list" onClick={() => openProjectDialog()}>Project</MenuItem>
+        <MenuItem icon="done" onClick={openQuickLog}>Quick log</MenuItem>
+        <MenuItem icon="camera" onClick={openNoteScan}>Scan notebook notes</MenuItem>
+        <MenuItem icon="book" onClick={openQuickContext}>Context</MenuItem>
+        <MenuSep />
+        <MenuItem icon="users" onClick={() => navigate('/organization?tab=settings')}>Invite</MenuItem>
+      </Menu>
+    </>
+  );
+}
+
+function Rail({ nav }) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { isAdmin, activeTeam, teams, switchTeam } = useTeam();
+  const orgMenu = useMenu();
+  const orgName = activeTeam?.name || 'TaskFlow';
+  const logo = activeTeam?.logo_url;
+  const [logoWide, setLogoWide] = useLogoShape(logo);
+  const [tone, setTone] = useState('color');
+
+  // Everything in the rail is a block you can drag anywhere in it. The
+  // spacer is the stretch that pins whatever is under it to the bottom.
+  const foot = [
+    ...(isAdmin ? [{ to: '/organization', label: 'Organization', tip: 'Organization & teams', icon: 'users' }] : []),
+    { to: '/settings', label: 'Settings', icon: 'settings' },
+  ];
+  const defaults = ['brand', 'create', ...nav.map(n => n.to), 'projects', 'spacer', ...foot.map(n => n.to)];
+  const [order, saveOrder, resetOrder, custom] = useSavedOrder(`tf-rail-order:${user?.id}`, defaults);
+  const { target, handle, dragging } = useReorder(order, saveOrder);
+  const resetItems = custom ? [{ icon: 'undo', label: 'Reset sidebar order', onClick: resetOrder }] : [];
+  const railOrder = { resetItems };
+
+  const wrap = (id, children, grab = true) => {
+    const t = target(id);
+    return (
+      <div
+        key={id}
+        data-rail-block=""
+        {...t}
+        {...(grab ? handle(id, '[data-rail-block]') : {})}
+        className={`rail-block rail-block-${id.replace(/\W/g, '')} ${t.className}`}
+      >
+        {children}
       </div>
-    </aside>
+    );
+  };
+
+  const render = (id) => {
+    if (id === 'brand') {
+      return wrap('brand', (
+        <>
+          <button
+            ref={orgMenu.anchorRef} type="button" className={`rail-brand ${orgMenu.open ? 'is-open' : ''}`}
+            onClick={orgMenu.toggle} aria-label={`${orgName}: switch organization`} title={orgName}
+            aria-haspopup="menu" aria-expanded={orgMenu.open}
+          >
+            {logo ? (
+              <>
+                <img
+                  key={logo}
+                  className={`rail-org-logo ${logoWide ? 'is-wide' : 'is-icon'} tone-${tone}`}
+                  src={logo}
+                  crossOrigin="anonymous"
+                  alt={logoWide ? orgName : ''}
+                  onLoad={(e) => { const im = e.currentTarget; setLogoWide(im.naturalWidth / im.naturalHeight); setTone(logoTone(im)); }}
+                />
+                {logoWide === false && <span className="rail-word">{orgName}</span>}
+              </>
+            ) : (
+              <>
+                <span className="rail-word">{orgName}</span>
+                <span className="rail-initial" aria-hidden="true">{(orgName || '?').trim().charAt(0).toUpperCase()}</span>
+              </>
+            )}
+            <Icon name="chevronDown" size={13} className="rail-brand-caret" />
+          </button>
+          <Menu {...orgMenu.props} width={248} className="org-menu">
+            <MenuLabel>Organizations</MenuLabel>
+            {teams.map(t => (
+              <MenuItem key={t.id} checked={t.id === activeTeam?.id} onClick={() => { if (t.id !== activeTeam?.id) { switchTeam(t.id); navigate('/dashboard'); } }}>
+                <span className="org-menu-row">
+                  <span className="org-menu-mark" aria-hidden="true">{(t.name || '?').trim().charAt(0).toUpperCase()}</span>
+                  <span className="truncate">{t.name}</span>
+                </span>
+              </MenuItem>
+            ))}
+            <MenuSep />
+            {isAdmin && <MenuItem icon="settings" onClick={() => navigate('/organization')}>Organization settings</MenuItem>}
+            <MenuItem icon="plus" onClick={() => navigate('/settings?section=teams')}>Add or join an organization</MenuItem>
+          </Menu>
+        </>
+      ));
+    }
+    if (id === 'create') return wrap('create', <CreateMenu />);
+    // The Projects heading is what you grab to move the whole section.
+    if (id === 'projects') return wrap('projects', <RailProjects headDrag={handle('projects', '[data-rail-block]')} />, false);
+    if (id === 'spacer') {
+      const t = target('spacer');
+      return <div key="spacer" {...t} className={`rail-spacer ${t.className}`} aria-hidden="true" />;
+    }
+    const item = nav.find(n => n.to === id);
+    if (item) return wrap(id, <RailItem item={item} />);
+    const f = foot.find(n => n.to === id);
+    if (f) {
+      return wrap(id, (
+        <NavLink to={f.to} className={({ isActive }) => `rail-item ${isActive ? 'is-on' : ''}`} aria-label={f.label} onContextMenu={(e) => navMenu(e, navigate, f.to, f.label, resetItems)}>
+          <Icon name={f.icon} size={18} />
+          <span className="rail-label">{f.label}</span>
+          <span className="rail-tip">{f.tip || f.label}</span>
+        </NavLink>
+      ));
+    }
+    return null;
+  };
+
+  return (
+    <RailOrderContext.Provider value={railOrder}>
+      <aside
+        className={`rail ${dragging ? 'is-reordering' : ''}`}
+        aria-label="Primary"
+        onPointerOver={(e) => {
+          // About to open a page: make sure its data is fresh and ready.
+          const el = e.target.closest?.('a[href], [data-prefetch]');
+          if (el) prefetchRoute(el.getAttribute('data-prefetch') || el.getAttribute('href'), { teamId: activeTeam?.id, userId: user?.id, isAdmin });
+        }}
+        onContextMenu={(e) => { if (custom) openContextMenu(e, { title: 'Sidebar', items: resetItems }); }}
+      >
+        {order.map(render)}
+      </aside>
+    </RailOrderContext.Provider>
   );
 }
 
@@ -93,11 +332,11 @@ function CreateSheet({ onClose }) {
   const navigate = useNavigate();
   const go = (fn) => { onClose(); setTimeout(fn, 140); };
   const items = [
-    { icon: 'plus', label: 'New task', run: () => openNewTask() },
+    { icon: 'check', label: 'Task', run: () => openNewTask() },
+    { icon: 'list', label: 'Project', run: () => openProjectDialog() },
     { icon: 'done', label: 'Quick log', run: openQuickLog },
     { icon: 'camera', label: 'Scan notebook notes', run: openNoteScan },
     { icon: 'book', label: 'Save context', run: openQuickContext },
-    { icon: 'eye', label: 'Post for review', run: () => navigate('/review?new=1') },
   ];
   return (
     <ModalPortal onDismiss={onClose}>
@@ -119,10 +358,11 @@ function MoreSheet({ nav, onClose }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
-  const { teams, activeTeam, switchTeam } = useTeam();
+  const { teams, activeTeam, switchTeam, isAdmin } = useTeam();
   const { mode } = useTheme();
   const { setThemeMode } = useThemeCustomization();
   const { unreadCount } = useNotifications();
+  const { unread: chatUnread } = useChats();
   const go = (to) => { onClose(); navigate(to); };
   const later = (fn) => { onClose(); setTimeout(fn, 140); };
   const nextMode = { light: 'dark', dark: 'system', system: 'light' }[mode];
@@ -146,13 +386,22 @@ function MoreSheet({ nav, onClose }) {
               <Icon name={item.icon} size={19} />{item.label}
             </button>
           ))}
+          {isAdmin && (
+            <button type="button" className={`more-item ${pathname.startsWith('/organization') ? 'is-on' : ''}`} onClick={() => go('/organization')}>
+              <Icon name="users" size={19} />Organization
+            </button>
+          )}
           <button type="button" className={`more-item ${pathname.startsWith('/settings') ? 'is-on' : ''}`} onClick={() => go('/settings')}>
             <Icon name="settings" size={19} />Settings
           </button>
         </div>
         <div className="more-sep" />
-        <button type="button" className="more-item" onClick={() => later(openNotifications)}>
-          <Icon name="bell" size={19} />Notifications
+        <button type="button" className={`more-item ${pathname.startsWith('/messages') ? 'is-on' : ''}`} onClick={() => go('/messages')}>
+          <Icon name="message" size={19} />Messages
+          {chatUnread > 0 && <span className="rail-badge">{chatUnread}</span>}
+        </button>
+        <button type="button" className={`more-item ${pathname.startsWith('/inbox') ? 'is-on' : ''}`} onClick={() => go('/inbox')}>
+          <Icon name="bell" size={19} />Inbox
           {unreadCount > 0 && <span className="rail-badge">{unreadCount}</span>}
         </button>
         <button type="button" className="more-item" onClick={() => later(openSearch)}>
@@ -185,6 +434,7 @@ function MoreSheet({ nav, onClose }) {
 function TabBar({ nav }) {
   const [sheet, setSheet] = useState(null); // 'create' | 'more'
   const reviewCount = useBadge('review');
+  const inboxCount = useBadge('inbox');
   const tab = (to, label, icon, count) => (
     <NavLink to={to} className={({ isActive }) => `tabbar-item ${isActive ? 'is-on' : ''}`}>
       <Icon name={icon} size={21} />
@@ -196,7 +446,7 @@ function TabBar({ nav }) {
     <>
       <nav className="tabbar" aria-label="Primary">
         {tab('/dashboard', 'Home', 'home')}
-        {tab('/completed', 'Completed', 'done')}
+        {tab('/inbox', 'Inbox', 'bell', inboxCount)}
         <button type="button" className="tabbar-item" onClick={() => setSheet('create')} aria-label="Create">
           <span className={`tabbar-add ${sheet === 'create' ? 'is-open' : ''}`}><Icon name="plus" size={20} stroke={2.2} /></span>
         </button>
@@ -206,7 +456,7 @@ function TabBar({ nav }) {
         </button>
       </nav>
       {sheet === 'create' && <CreateSheet onClose={() => setSheet(null)} />}
-      {sheet === 'more' && <MoreSheet nav={nav.filter(n => !['/dashboard', '/completed', '/review'].includes(n.to))} onClose={() => setSheet(null)} />}
+      {sheet === 'more' && <MoreSheet nav={nav.filter(n => !['/dashboard', '/review', '/inbox', '/messages'].includes(n.to))} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -215,7 +465,9 @@ function TabBar({ nav }) {
 
 function PageOutlet() {
   const { pathname } = useLocation();
-  const section = pathname.split('/')[1] || 'dashboard';
+  // Inside a project the tabs animate themselves; only a different project remounts the page.
+  const [, seg1 = 'dashboard', seg2] = pathname.split('/');
+  const section = seg1 === 'projects' ? `projects/${seg2}` : seg1;
   return (
     <div key={section} className="app-page page-enter">
       <ErrorBoundary><Outlet /></ErrorBoundary>
@@ -224,24 +476,34 @@ function PageOutlet() {
 }
 
 export default function Layout() {
+  return <ChatProvider><Shell /></ChatProvider>;
+}
+
+function Shell() {
   const { user } = useAuth();
   const { isAdmin, activeTeam } = useTeam();
   const reviewCount = useWaitingOnMeCount(activeTeam?.id, user?.id);
-  const badges = React.useMemo(() => ({ review: reviewCount }), [reviewCount]);
+  const { unreadCount } = useNotifications();
+  const { unread: chatUnread, setNavigate } = useChats();
+  const badges = React.useMemo(() => ({ review: reviewCount, inbox: unreadCount, messages: chatUnread }), [reviewCount, unreadCount, chatUnread]);
   const isPhone = useIsPhone();
   const nav = NAV.filter(n => !n.adminOnly || isAdmin);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
 
+  const navigateTo = useNavigate();
   useEffect(() => {
-    const onNotif = () => setNotifOpen(true);
+    const d = takePendingTheme();
+    if (d) navigateTo(`/theme?d=${d}`);
+  }, [navigateTo]);
+  // Chat toasts ("Open") navigate from outside the router tree.
+  useEffect(() => { setNavigate(navigateTo); }, [navigateTo, setNavigate]);
+  // Once things are idle, load every page's data so each opens complete.
+  useEffect(() => prefetchAll({ teamId: activeTeam?.id, userId: user?.id, isAdmin }), [activeTeam?.id, user?.id, isAdmin]);
+
+  useEffect(() => {
     const onScan = () => setScanOpen(true);
-    window.addEventListener('open-notifications', onNotif);
     window.addEventListener('open-note-scan', onScan);
-    return () => {
-      window.removeEventListener('open-notifications', onNotif);
-      window.removeEventListener('open-note-scan', onScan);
-    };
+    return () => window.removeEventListener('open-note-scan', onScan);
   }, []);
 
   return (
@@ -263,7 +525,9 @@ export default function Layout() {
       <QuickContext hideTrigger />
       <TaskContextMenu />
       <ContextMenuHost />
-      {notifOpen && <NotificationCenter onClose={() => setNotifOpen(false)} />}
+      <ProjectDialogHost />
+      <SendForReviewHost />
+      <TeamPickGate />
       {scanOpen && <NoteScan onClose={() => setScanOpen(false)} />}
       <ToastHost />
     </div>

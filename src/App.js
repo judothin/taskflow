@@ -12,14 +12,18 @@ import './styles';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Onboarding from './pages/Onboarding';
+import ThemeShared from './pages/ThemeShared';
 import Dashboard from './pages/Dashboard';
-import Completed from './pages/Completed';
+import { useProjects, getCurrentProject } from './lib/projects';
+import Inbox from './pages/Inbox';
+import Messages from './pages/Messages';
 import Settings from './pages/Settings';
 import Context from './pages/Context';
 import GuestPortal from './pages/GuestPortal';
 import Submissions from './pages/Submissions';
 import Review from './pages/Review';
 import TeamActivity from './pages/TeamActivity';
+import Organization from './pages/Organization';
 import Layout from './components/Layout';
 
 const RouteLoader = () => (
@@ -61,19 +65,41 @@ function TabFirstLoadRedirect() {
     const KEY = 'tf-tab-initialized';
     if (sessionStorage.getItem(KEY)) return;
     sessionStorage.setItem(KEY, '1');
-    const exempt = ['/login', '/register', '/submit', '/onboarding'];
+    const exempt = ['/login', '/register', '/submit', '/onboarding', '/theme'];
     if (exempt.includes(location.pathname) || location.pathname.startsWith('/submit/')) return;
     if (/^\/tasks\/[^/]+$/.test(location.pathname)) return; // a shared task link
+    if (location.pathname.startsWith('/projects/')) return; // a project link
     if (location.pathname !== HOME) navigate(HOME, { replace: true });
   }, []);
   return null;
 }
 
-/** /tasks/:id — the Dashboard with that task's sheet open on top (shared task links). */
+/** /dashboard — there's no separate home: open the project you were in, on its Home tab. */
+function ProjectRedirect() {
+  const { activeTeamId } = useTeam();
+  const { projects, loading } = useProjects();
+  if (loading && !projects.length) return <RouteLoader />;
+  const cur = getCurrentProject(activeTeamId);
+  const id = projects.some(p => p.id === cur) ? cur : (projects[0]?.id || 'all');
+  return <Navigate to={`/projects/${id}/home`} replace />;
+}
+
+/** /completed — finished work lives in each project's Completed tab now. */
+function CompletedRedirect() {
+  const { activeTeamId } = useTeam();
+  const { projects, loading } = useProjects();
+  const { state } = useLocation();
+  if (loading && !projects.length) return <RouteLoader />;
+  const cur = getCurrentProject(activeTeamId);
+  const id = projects.some(p => p.id === cur) ? cur : (projects[0]?.id || 'all');
+  return <Navigate to={`/projects/${id}/completed${state?.date ? `?day=${state.date}` : ''}`} replace />;
+}
+
+/** /tasks/:id — the task's sheet, open over your current project (shared task links). */
 function TaskLink() {
   const { id } = useParams();
   useEffect(() => { const t = setTimeout(() => openTask(id), 60); return () => clearTimeout(t); }, [id]);
-  return <Dashboard />;
+  return <ProjectRedirect />;
 }
 
 function AppRoutes() {
@@ -84,17 +110,24 @@ function AppRoutes() {
       <Route path="/submit" element={<GuestPortal />} />
       <Route path="/submit/:slug" element={<GuestPortal />} />
       <Route path="/onboarding" element={<PrivateRoute><OnboardingRoute /></PrivateRoute>} />
+      <Route path="/theme" element={<ThemeShared />} />
       <Route path="/" element={<PrivateRoute><RequireTeam><Layout /></RequireTeam></PrivateRoute>}>
         <Route index element={<Navigate to={HOME} replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="dashboard" element={<ProjectRedirect />} />
+        <Route path="projects/:projectId" element={<Dashboard />} />
+        <Route path="projects/:projectId/:view" element={<Dashboard />} />
         <Route path="tasks" element={<Navigate to={HOME} replace />} />
         <Route path="tasks/:id" element={<TaskLink />} />
-        <Route path="completed" element={<Completed />} />
+        <Route path="inbox" element={<Inbox />} />
+        <Route path="messages" element={<Messages />} />
+        <Route path="messages/:chatId" element={<Messages />} />
+        <Route path="completed" element={<CompletedRedirect />} />
         <Route path="review" element={<Review />} />
         <Route path="context" element={<Context />} />
         <Route path="files" element={<Navigate to={HOME} replace />} />
         <Route path="submissions" element={<Submissions />} />
         <Route path="team-activity" element={<TeamActivity />} />
+        <Route path="organization" element={<Organization />} />
         <Route path="settings" element={<Settings />} />
         {/* Old addresses: pages that were folded in or removed. */}
         <Route path="active" element={<Navigate to={HOME} replace />} />

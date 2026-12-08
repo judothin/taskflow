@@ -102,6 +102,86 @@ body.has-bg-image .tabbar {
 }
 .rail-item:hover .rail-tip { opacity: 1; transform: translate(0, -50%) scale(1); transition-delay: 0.25s; }
 
+/* ── Rail, wide: icon + name per page (like Asana's sidebar). Under
+   1100px it folds back to icons only, with the names as tooltips. ── */
+.rail { align-items: stretch; padding: 12px 10px 14px; }
+.rail-brand {
+  display: flex; align-items: center; gap: 10px;
+  height: 36px; padding: 0 6px; margin-bottom: 20px;
+  border-radius: var(--r);
+  text-align: left;
+}
+.rail-brand .rail-logo { margin-bottom: 0; width: 28px; height: 28px; flex-shrink: 0; }
+.rail-brand:hover .rail-logo { transform: rotate(-8deg) scale(1.06); }
+.rail-brand:active .rail-logo { transform: scale(0.92); }
+.rail-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; letter-spacing: -0.02em; color: var(--text); }
+/* The top-left is the organization's: its uploaded logo, or else its name. */
+.rail-brand { transition: background 0.15s; }
+.rail-brand:hover, .rail-brand.is-open { background: var(--hover, rgba(127,127,127,0.1)); }
+.rail-brand-caret { flex-shrink: 0; margin-left: auto; color: var(--text-3); opacity: 0.7; transition: transform 0.2s var(--ease-spring), opacity 0.15s; }
+.rail-brand:hover .rail-brand-caret { opacity: 1; }
+.rail-brand.is-open .rail-brand-caret { transform: rotate(180deg); }
+.org-menu-row { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.org-menu-mark { display: grid; place-items: center; width: 20px; height: 20px; flex-shrink: 0; border-radius: 5px; background: var(--logo-bg); color: var(--logo-text); font-size: 11px; font-weight: 700; }
+.rail-brand:has(.rail-org-logo) { height: auto; min-height: 36px; }
+.rail-org-logo { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 30px; width: auto; object-fit: contain; object-position: left center; animation: tf-pop 0.4s var(--ease-spring) both; }
+.rail-org-logo.is-icon { height: 28px; max-width: 28px; flex-shrink: 0; border-radius: 7px; object-position: center; }
+.rail-initial {
+  display: none; place-items: center; width: 31px; height: 31px; border-radius: 8px;
+  background: var(--logo-bg); color: var(--logo-text); font-size: 14px; font-weight: 700;
+}
+.rail-create {
+  position: relative;
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 14px 0 11px; margin: 0 0 14px;
+  align-self: flex-start;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 13.5px; font-weight: 500; color: var(--text);
+  box-shadow: var(--shadow-xs);
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
+}
+.rail-create svg { color: var(--accent); }
+.rail-create:hover { background: var(--hover); border-color: var(--text-4); }
+.rail-create:active { transform: scale(0.96); }
+.rail-nav, .rail-foot { align-items: stretch; gap: 2px; }
+.rail-item {
+  display: flex; align-items: center; gap: 11px;
+  width: auto; height: 36px; padding: 0 10px;
+  border-radius: var(--r);
+  font-size: 14px; font-weight: 500;
+}
+.rail-item svg { flex-shrink: 0; }
+.rail-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-item .rail-badge {
+  position: static;
+  min-width: 20px; height: 18px; line-height: 18px;
+  font-size: 10.5px;
+  box-shadow: none;
+}
+.rail-item:active { transform: scale(0.97); }
+.rail-tip { display: none; }
+
+@media (max-width: 1100px) {
+  :root { --rail-w: 58px; }
+  .rail { align-items: center; padding: 12px 0 14px; }
+  .rail-brand { padding: 0; margin-bottom: 14px; }
+  .rail-brand .rail-logo { width: 31px; height: 31px; }
+  .rail-word, .rail-label { display: none; }
+  .rail-initial { display: grid; }
+  .rail-brand { justify-content: center; }
+  .rail-brand-caret { display: none; }
+  .rail-org-logo { max-width: 44px; height: 31px; object-position: center; }
+  .rail-org-logo.is-icon { max-width: 31px; }
+  .rail-create { align-self: center; width: 38px; height: 38px; padding: 0; justify-content: center; margin-bottom: 10px; }
+  .rail-nav, .rail-foot { align-items: center; gap: 4px; }
+  .rail-block { align-items: center; margin-bottom: 4px; }
+  .rail-item { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 9px; }
+  .rail-item .rail-badge { position: absolute; top: 3px; right: 3px; min-width: 15px; height: 15px; line-height: 15px; font-size: 9.5px; box-shadow: 0 0 0 2px var(--bg); }
+  .rail-tip { display: block; }
+}
+
 /* ── Top bar ── */
 .topbar {
   position: sticky;
@@ -117,10 +197,23 @@ body.has-bg-image .tabbar {
   -webkit-backdrop-filter: saturate(1.4) blur(14px);
   backdrop-filter: saturate(1.4) blur(14px);
 }
-.crumb { display: flex; align-items: center; gap: 14px; min-width: 0; font-size: 15.5px; }
-.crumb-root { font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
-.crumb-sep { color: var(--text-4); font-weight: 300; }
-.crumb-page { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: tf-rise-sm 0.32s var(--ease-out); }
+.crumb { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 14px; }
+.crumb-org, .crumb-step {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-width: 0; max-width: 260px; height: 30px; padding: 0 8px;
+  border-radius: var(--r);
+  color: var(--text-3); font-weight: 500; white-space: nowrap;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.crumb-org { margin-left: -8px; flex-shrink: 1; }
+.crumb-org:not(:disabled):hover, .crumb-link:hover { background: var(--hover); color: var(--text); }
+.crumb-org:disabled { cursor: default; }
+.crumb-team { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.crumb-team-and { margin: 0 2px 0 -5px; color: var(--text-4); }
+.crumb-team-dot { width: 9px; height: 9px; flex-shrink: 0; border-radius: 3px; background: var(--c); }
+.crumb-step .proj-swatch { flex-shrink: 0; }
+.crumb-step.is-current { color: var(--text); font-weight: 600; animation: tf-rise-sm 0.32s var(--ease-out); }
+.crumb-sep { flex-shrink: 0; color: var(--text-4); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .topbar-date { font-family: var(--mono); font-size: 13px; color: var(--text-3); white-space: nowrap; margin-right: 8px; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -174,6 +267,7 @@ button.pill:active { transform: scale(0.95); }
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
 }
 .topbar-icon:hover { background: var(--hover); color: var(--text); }
+.topbar-icon.is-open { background: var(--hover); color: var(--text); }
 .topbar-icon:active { transform: scale(0.9); }
 .topbar-icon svg { width: 17px; height: 17px; }
 .topbar-icon .rail-badge { top: 2px; right: 2px; box-shadow: 0 0 0 2px var(--bg); }
@@ -192,9 +286,10 @@ button.pill:active { transform: scale(0.95); }
   .rail { display: none; }
   .app-main { margin-left: 0; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
   .topbar { padding: 0 14px 0 16px; padding-top: env(safe-area-inset-top); height: calc(var(--topbar-h) + env(safe-area-inset-top)); gap: 10px; }
-  .crumb { gap: 10px; font-size: 16px; }
-  .crumb-root, .crumb-sep { display: none; }
-  .crumb-page { font-weight: 600; }
+  .crumb { font-size: 15.5px; }
+  .crumb-org, .crumb-org + .crumb-sep { display: none; }
+  .crumb-step { padding: 0 4px; }
+  .mobile-logo-img { display: block !important; width: auto !important; max-width: 64px; height: 28px; object-fit: contain; background: transparent !important; border-radius: 0 !important; }
   .mobile-logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--logo-bg); color: var(--logo-text); font-size: 13px; font-weight: 700; flex-shrink: 0; }
   .topbar-date, .topbar-sep, .hide-phone { display: none !important; }
   .topbar-right { gap: 6px; }
@@ -289,3 +384,56 @@ button.pill:active { transform: scale(0.95); }
 .more-item .rail-badge { position: static; margin-left: auto; box-shadow: none; }
 .more-sep { height: 1px; background: var(--border); margin: 6px 10px; }
 .more-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px 14px; }
+
+/* Create menu (Layout.js CreateMenu): roomier than a context menu. */
+.rail-create.is-open { background: var(--hover); border-color: var(--text-4); }
+.create-menu { padding: 6px; }
+/* Opens beside the button: slides out of it, then the rows follow. */
+.menu.is-side { animation: tf-menu-side 0.34s var(--ease-spring) both; }
+@keyframes tf-menu-side {
+  0% { opacity: 0; transform: translateX(-8px) scale(0.96); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+.create-menu .menu-item, .create-menu .menu-sep { animation: tf-create-row 0.3s var(--ease-out) both; }
+.create-menu > :nth-child(2) { animation-delay: 25ms; }
+.create-menu > :nth-child(3) { animation-delay: 50ms; }
+.create-menu > :nth-child(4) { animation-delay: 75ms; }
+.create-menu > :nth-child(5) { animation-delay: 100ms; }
+.create-menu > :nth-child(6) { animation-delay: 125ms; }
+.create-menu > :nth-child(7) { animation-delay: 150ms; }
+@keyframes tf-create-row { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+.rail-create svg { transition: transform var(--dur-3) var(--ease-spring); }
+.rail-create.is-open svg { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) {
+  .menu.is-side, .create-menu .menu-item, .create-menu .menu-sep { animation: tf-fade-in 0.12s ease both; }
+  .rail-create.is-open svg { transform: none; }
+}
+.create-menu .menu-item { height: 40px; gap: 12px; padding: 0 12px; font-size: 14.5px; }
+.create-menu .menu-item svg { width: 18px; height: 18px; color: var(--text-2); }
+.create-menu .menu-sep { margin: 6px -6px; }
+
+/* ── Reordering the rail: every block drags; drop lines show where. ── */
+.rail-block { position: relative; display: flex; flex-direction: column; align-items: stretch; margin-bottom: 2px; flex-shrink: 0; }
+.rail-spacer { position: relative; flex: 1 1 auto; min-height: 16px; }
+.rail-block[draggable="true"], .rail-section[draggable="true"] { cursor: default; }
+.rail-section[draggable="true"]:active { cursor: grabbing; }
+.rail .is-dragging { opacity: 0.35; }
+.rail .drop-before, .rail .drop-after { box-shadow: none; }
+.rail-block.drop-before::before, .rail-block.drop-after::after,
+.rail-spacer.drop-before::before, .rail-spacer.drop-after::after,
+.rail-item.drop-before::before, .rail-item.drop-after::after {
+  content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none; animation: tf-fade-in 0.12s ease both;
+}
+.rail-block.drop-before::before, .rail-spacer.drop-before::before, .rail-item.drop-before::before { top: -2px; }
+.rail-block.drop-after::after, .rail-spacer.drop-after::after, .rail-item.drop-after::after { bottom: -2px; }
+.rail-item { position: relative; }
+/* While dragging, the stretchy gap shows itself so you can drop above or below it. */
+.rail.is-reordering .rail-spacer { margin: 4px 6px; border-radius: var(--r); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--text) 5%, transparent) 6px 7px); }
+.rail.is-reordering * { transition: none; }
+
+/* One-colour logos follow the mode so they never disappear. */
+[data-theme="light"] .rail-org-logo.tone-light { filter: brightness(0); opacity: 0.88; }
+[data-theme="dark"] .rail-org-logo.tone-dark { filter: brightness(0) invert(1); opacity: 0.92; }

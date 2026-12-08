@@ -147,3 +147,18 @@
 
 /* Page entrance — the outlet replays this on each navigation (Layout). */
 .page-enter { animation: tf-page-in 0.38s var(--ease-out) both; }
+
+/* ── Theme switching (lib/themeTransition) ── */
+/* The new look is revealed in a growing circle over a still of the old one. */
+.theme-revealing::view-transition-old(root),
+.theme-revealing::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.theme-revealing::view-transition-old(root) { z-index: 1; }
+.theme-revealing::view-transition-new(root) { z-index: 2; }
+/* Nothing on the live page animates on its own while the reveal runs, so
+   there's nothing left to catch up (and jump) when it ends. */
+.theme-revealing *, .theme-revealing *::before, .theme-revealing *::after { transition: none !important; }
+/* Fallback: a quick cross-fade of colours. */
+.theme-fading, .theme-fading *, .theme-fading *::before, .theme-fading *::after {
+  transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, fill 0.5s ease, stroke 0.5s ease, box-shadow 0.5s ease !important;
+}
+.theme-fading #tf-bg-layer { transition: background-image 0.5s ease !important; }

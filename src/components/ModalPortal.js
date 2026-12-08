@@ -4,46 +4,84 @@ import useSheetGestures from './SheetGestures';
 import useIsPhone from '../lib/useIsPhone';
 
 // ── Page scroll lock ──────────────────────────────────────────
-// Locking `body` alone does nothing here. The browser only propagates the
-// body's overflow to the viewport when <html>'s own overflow is `visible`,
-// and index.css sets `html { overflow-x: clip }` — so <html> is the real
-// scroller and `body { overflow: hidden }` just clips the body box.
+// While something takes over the page (a dialog, a sheet, search), the page
+// behind it mustn't scroll, but its scrollbar stays put: hiding it made the
+// page jump and looked like the page had changed. So on desktop nothing is
+// hidden. Instead, scrolling the page is refused, by wheel, keys or dragging
+// the scrollbar, while anything scrollable inside the open thing still
+// scrolls as normal.
 //
-// Ref-counted rather than saved per instance: modals nest (an image zoom over
-// a task form, a confirm over a sheet), and whichever one unmounts first would
-// otherwise restore scrolling while the other is still open.
+// Phones (touch, overlay scrollbars that only show while scrolling) keep the
+// simpler overflow lock, which is the only thing iOS reliably respects.
+// <html> is the real scroller (index.css sets `html { overflow-x: clip }`).
+//
+// Ref-counted: modals nest (an image zoom over a task form, a confirm over a
+// sheet), and whichever one closes first mustn't unlock the page early.
 let lockCount = 0;
 let saved = null;
 
+const touchOnly = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+
+// Can `el`, or something between it and the page, scroll this way?
+function canScroll(target, dx, dy) {
+  for (let el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (!(el instanceof Element)) continue;
+    const cs = getComputedStyle(el);
+    if (dy && /(auto|scroll|overlay)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+      if (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+    }
+    if (dx && /(auto|scroll|overlay)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) {
+      if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+    }
+  }
+  return false;
+}
+
+const SCROLL_KEYS = { ' ': 1, PageUp: -1, PageDown: 1, ArrowUp: -1, ArrowDown: 1, Home: -1, End: 1 };
+const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+
+const onWheel = (e) => {
+  if (e.ctrlKey) return; // pinch-zoom
+  if (!canScroll(e.target, e.deltaX, e.deltaY)) e.preventDefault();
+};
+const onKey = (e) => {
+  const dir = SCROLL_KEYS[e.key];
+  if (!dir || typing(e.target)) return;
+  const d = e.key === ' ' && e.shiftKey ? -1 : dir;
+  if (!canScroll(e.target, 0, d)) e.preventDefault();
+};
+// Dragging the scrollbar can't be refused up front, so the page is put back.
+const onScroll = () => {
+  if (saved && (window.scrollY !== saved.y || window.scrollX !== saved.x)) window.scrollTo(saved.x, saved.y);
+};
+
 function lockScroll() {
   if (lockCount++ > 0) return;
-  const doc = document.documentElement;
-  // Measured before hiding, while the scrollbar is still laid out.
-  const scrollbar = window.innerWidth - doc.clientWidth;
-
-  saved = {
-    htmlOverflow: doc.style.overflow,
-    bodyOverflow: document.body.style.overflow,
-    bodyPadding: document.body.style.paddingRight,
-  };
-
-  doc.style.overflow = 'hidden';
-  document.body.style.overflow = 'hidden';
-
-  // Removing the scrollbar widens the page by its width, which shifts the
-  // whole layout sideways behind the overlay. Hold the space it vacated.
-  if (scrollbar > 0) {
-    const current = parseFloat(getComputedStyle(document.body).paddingRight) || 0;
-    document.body.style.paddingRight = `${current + scrollbar}px`;
+  saved = { x: window.scrollX, y: window.scrollY, touch: touchOnly() };
+  if (saved.touch) {
+    const doc = document.documentElement;
+    saved.htmlOverflow = doc.style.overflow;
+    saved.bodyOverflow = document.body.style.overflow;
+    doc.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return;
   }
+  window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+  window.addEventListener('keydown', onKey, { capture: true });
+  window.addEventListener('scroll', onScroll, { passive: true });
 }
 
 function unlockScroll() {
   lockCount = Math.max(0, lockCount - 1);
   if (lockCount > 0 || !saved) return;
-  document.documentElement.style.overflow = saved.htmlOverflow;
-  document.body.style.overflow = saved.bodyOverflow;
-  document.body.style.paddingRight = saved.bodyPadding;
+  if (saved.touch) {
+    document.documentElement.style.overflow = saved.htmlOverflow;
+    document.body.style.overflow = saved.bodyOverflow;
+  } else {
+    window.removeEventListener('wheel', onWheel, { capture: true });
+    window.removeEventListener('keydown', onKey, { capture: true });
+    window.removeEventListener('scroll', onScroll);
+  }
   saved = null;
 }
 

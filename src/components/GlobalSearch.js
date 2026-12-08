@@ -37,8 +37,8 @@ const TYPE_ICON = {
 const PER_GROUP = 6;
 
 const PAGES = [
-  { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: 'home' },
-  { id: 'completed', title: 'Completed', to: '/completed', icon: 'done' },
+  { id: 'dashboard', title: 'My project', to: '/dashboard', icon: 'home' },
+  { id: 'completed', title: 'Completed tasks', to: '/completed', icon: 'done' },
   { id: 'review', title: 'Ready for review', to: '/review', icon: 'eye' },
   { id: 'context', title: 'Context', to: '/context', icon: 'book' },
   { id: 'submissions', title: 'Submissions', to: '/submissions', icon: 'inbox' },

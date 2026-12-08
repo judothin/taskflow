@@ -1,0 +1,87 @@
+/* ══════════════════════════════════════════════════════════════
+   Project dashboard (.ps-) — counts and charts, like Asana's Dashboard view.
+   ══════════════════════════════════════════════════════════════ */
+
+.ps {
+  --ps-done: var(--chart, var(--accent));
+  --ps-open: color-mix(in srgb, var(--text) 16%, transparent);
+  padding: 20px var(--page-pad) 80px;
+}
+.ps-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.ps-tile, .ps-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  animation: tf-rise 0.42s var(--ease-out) both;
+}
+.ps-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 16px 16px; }
+.ps-tile-k { align-self: flex-start; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.ps-tile-v { font-size: 40px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.15; color: var(--text); animation: tf-pop 0.4s var(--ease-spring) both; }
+.ps-tile-sub { font-size: 12px; }
+
+.ps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.ps-card { padding: 16px 18px 18px; min-width: 0; }
+.ps-wide { grid-column: 1 / -1; }
+.ps-card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+.ps-card-head h3 { font-size: 14px; font-weight: 600; color: var(--text); }
+.ps-card-head .t-3 { font-size: 12.5px; }
+.ps-empty { padding: 40px 0; text-align: center; font-size: 13.5px; }
+
+/* Bars */
+.ps-bars { display: flex; align-items: flex-end; gap: 10px; height: 220px; padding: 0 4px; }
+.ps-bar-slot { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ps-bar-n { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.ps-bar-track {
+  flex: 1; width: 100%; max-width: 46px;
+  display: flex; align-items: flex-end;
+  border-bottom: 1px solid var(--border-strong);
+}
+.ps-bar {
+  width: 100%; min-height: 3px;
+  border-radius: 5px 5px 0 0;
+  transform-origin: bottom;
+  animation: ps-grow 0.6s var(--ease-out) both;
+}
+@keyframes ps-grow { from { transform: scaleY(0); } }
+.ps-bar-label {
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: 100%; height: 20px;
+  font-size: 12px; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Donut */
+.ps-donut { display: flex; align-items: center; justify-content: center; gap: 36px; height: 220px; }
+.ps-donut-arc { transition: stroke-dasharray 0.8s var(--ease-out); }
+.ps-donut-total { font-size: 24px; font-weight: 600; fill: var(--text); font-family: inherit; }
+.ps-donut-sub { font-size: 11px; fill: var(--text-3); font-family: inherit; }
+.ps-legend { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-2); }
+.ps-legend li { display: flex; align-items: center; gap: 8px; }
+.ps-legend span { width: 10px; height: 10px; border-radius: 3px; }
+.ps-legend b { margin-left: 6px; color: var(--text); font-weight: 600; }
+
+/* Over time */
+.ps-time { display: flex; flex-direction: column; gap: 8px; height: 220px; }
+.ps-time-read { display: flex; align-items: center; gap: 16px; font-size: 12.5px; color: var(--text-2); }
+.ps-time-read i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+.ps-time-read b { margin-left: 4px; color: var(--text); }
+.ps-time-svg { flex: 1; width: 100%; min-height: 0; overflow: visible; cursor: crosshair; }
+.ps-area-total { fill: var(--ps-open); }
+.ps-area-done { fill: color-mix(in srgb, var(--ps-done) 55%, transparent); }
+.ps-line-total { fill: none; stroke: color-mix(in srgb, var(--text) 40%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ps-line-done { fill: none; stroke: var(--ps-done); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ps-time-hair { stroke: var(--text-3); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.ps-time-axis { display: flex; justify-content: space-between; font-size: 11px; }
+
+.ps-month { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+
+@media (max-width: 1100px) {
+  .ps-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ps-grid { grid-template-columns: minmax(0, 1fr); }
+  .ps-month { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .ps { padding: 16px 14px 60px; }
+  .ps-tile-v { font-size: 32px; }
+}

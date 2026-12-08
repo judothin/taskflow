@@ -4,9 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { awardTaskCreatedXp, awardTaskCompletedXp } from '../lib/xp';
 import { asSubtasks, cleanSubtasks, makeSubtask } from '../lib/subtasks';
+import { assigneesOf, fillSubtaskAssignees } from '../lib/assignees';
 import { taskTitle, taskBodyHtml, isUrl } from '../lib/taskText';
 import { tasksChanged, queueChanged } from '../lib/events';
 import useDraft from '../lib/useDraft';
+import { myFocusRow, addToFocus, removeFromFocus, dropFromAllFocus, promoteNext } from '../lib/focus';
+import { defaultProjectId } from '../lib/projects';
 import {
   Sheet, Segmented, StatusPicker, SheetLabel, CheckRow, Dropzone, Lightbox, Avatar, Icon,
   ConfirmDialog, Dialog, ROIS, COMPLEXITIES, STATUSES, STATUS_LABEL, longDate, shortDate, ago, fullName, toast,
@@ -14,6 +17,7 @@ import {
 import FeedbackEditor from './FeedbackEditor';
 import SubtaskEditor from './SubtaskEditor';
 import AssigneeSelect from './AssigneeSelect';
+import ProjectSelect from './ProjectSelect';
 import DatePicker from './DatePicker';
 import './TaskSheet.css';
 
@@ -98,8 +102,10 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     status: task?.status || seed?.status || 'open',
     roi: task?.roi || 'medium',
     complexity: task?.complexity || 'medium',
-    assignee_id: task?.assignee_id || seed?.assignee_id || '',
+    assignee_ids: isEdit ? assigneesOf(task) : (seed?.assignee_ids || (seed?.assignee_id ? [seed.assignee_id] : [])),
+    project_id: task?.project_id || seed?.project_id || defaultProjectId(activeTeamId) || '',
     due_date: task?.due_date || '',
+    due_start: task?.due_start || '',
     // prefill.subtasks: plain strings (e.g. a review's needs-work checklist).
     subtasks: isEdit ? asSubtasks(task?.subtasks)
       : (Array.isArray(seed?.subtasks) ? seed.subtasks.filter(x => typeof x === 'string' && x.trim()).map(x => makeSubtask(x.trim())) : []),
@@ -146,10 +152,9 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
   useEffect(() => {
     if (!isEdit || isGuest) return;
     let live = true;
-    supabase.from('queue').select('id').eq('task_id', task.id).maybeSingle()
-      .then(({ data }) => { if (live) setQueueRow(data || null); });
+    myFocusRow(task.id, user?.id).then(row => { if (live) setQueueRow(row || null); });
     return () => { live = false; };
-  }, [isEdit, isGuest, task?.id]);
+  }, [isEdit, isGuest, task?.id, user?.id]);
 
   // ── Attachments ──
   const addFiles = (list) => {
@@ -267,9 +272,15 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         status: form.status,
         roi: form.roi,
         complexity: form.complexity,
-        assignee_id: form.assignee_id || null,
+        assignee_ids: form.assignee_ids || [],
+        assignee_id: form.assignee_ids?.[0] || null,
+        ...(form.project_id ? { project_id: form.project_id } : {}),
         due_date: form.due_date || null,
-        subtasks: cleanSubtasks(form.subtasks),
+        // Only sent when there is (or was) a range, so saving works before
+        // the due-range migration has been run.
+        ...(form.due_start || task?.due_start ? { due_start: (form.due_date && form.due_start) || null } : {}),
+        // Subtasks nobody's on take the task's people.
+        subtasks: fillSubtaskAssignees(cleanSubtasks(form.subtasks), form.assignee_ids),
         attachments,
         png_url: firstImage?.url || null,
         updated_at: now,
@@ -291,22 +302,15 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
       if (done && !isGuest) awardTaskCompletedXp(user?.id, payload.complexity, { roi: payload.roi, status: task?.status });
 
       if (!isEdit && !isGuest && addToQueue && payload.status !== 'completed') {
-        const { data: pos } = await supabase.from('queue').select('position').eq('team_id', activeTeamId)
-          .order('position', { ascending: false }).limit(1);
-        await supabase.from('queue').insert({ task_id: saved.id, team_id: activeTeamId, position: (pos?.[0]?.position || 0) + 1 });
-        queueChanged();
+        await addToFocus({ taskIds: [saved.id], teamId: activeTeamId, userId: user?.id });
       }
       if (done || leavingProgress) {
-        if (done) await supabase.from('queue').delete().eq('task_id', saved.id);
-        if (task?.status === 'in_progress') {
-          const { data: next } = await supabase.from('queue').select('id, task_id').eq('team_id', activeTeamId).order('position').limit(1);
-          if (next?.length) {
-            await Promise.all([
-              supabase.from('tasks').update({ status: 'in_progress', updated_at: now }).eq('id', next[0].task_id),
-              supabase.from('queue').delete().eq('id', next[0].id),
-            ]);
-          }
-        }
+        // Done: out of everyone's focus. Paused: out of yours. Either way,
+        // if it was your Now, your next Up next takes over.
+        const mine = isGuest ? null : await myFocusRow(saved.id, user?.id);
+        if (done) await dropFromAllFocus([saved.id]);
+        else if (mine) await removeFromFocus({ taskIds: [saved.id], userId: user?.id });
+        if (mine?.now) await promoteNext({ teamId: activeTeamId, userId: user?.id, projectId: saved.project_id ?? null });
         queueChanged();
       }
       tasksChanged();
@@ -336,7 +340,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     const { error: err } = await supabase.from('tasks').delete().eq('id', task.id);
     setSaving(false);
     if (err) { setConfirmDelete(false); fail(err.message); return; }
-    await supabase.from('queue').delete().eq('task_id', task.id);
+    await dropFromAllFocus([task.id]);
     tasksChanged(); queueChanged();
     draft.clear();
     toast('Task deleted');
@@ -346,16 +350,13 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
 
   const toggleQueue = async (on) => {
     if (on) {
-      const { data: pos } = await supabase.from('queue').select('position').eq('team_id', activeTeamId)
-        .order('position', { ascending: false }).limit(1);
-      const { data } = await supabase.from('queue')
-        .insert({ task_id: task.id, team_id: activeTeamId, position: (pos?.[0]?.position || 0) + 1 }).select('id').single();
-      setQueueRow(data || { id: 'x' });
-      toast('Added to your queue');
+      await addToFocus({ taskIds: [task.id], teamId: activeTeamId, userId: user?.id });
+      setQueueRow(await myFocusRow(task.id, user?.id) || { id: 'x' });
+      toast('Added to your Up next');
     } else {
-      await supabase.from('queue').delete().eq('task_id', task.id);
+      await removeFromFocus({ taskIds: [task.id], userId: user?.id });
       setQueueRow(null);
-      toast('Removed from your queue');
+      toast('Removed from your focus');
     }
     queueChanged();
   };
@@ -449,36 +450,38 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
             {!isEdit && !isGuest && (
               <div className="ts-checks">
                 {form.status !== 'completed' && (
-                  <CheckRow checked={addToQueue} onChange={setAddToQueue} title="Add to queue" desc="Shows up in your focus suggestions" />
+                  <CheckRow checked={addToQueue} onChange={setAddToQueue} title="Add to my focus" desc="Joins your Up next (only yours)" />
                 )}
                 <CheckRow checked={batch} onChange={setBatch} title="Batch add" desc="Keep this open and reuse page + settings" />
               </div>
             )}
             {isEdit && !isGuest && queueRow !== undefined && task.status !== 'completed' && (
               <div className="ts-checks">
-                <CheckRow checked={!!queueRow} onChange={toggleQueue} title="In your queue" desc="Up next in Current focus" />
+                <CheckRow checked={!!queueRow} onChange={toggleQueue} title="In my focus" desc="On your Up next list (only yours)" />
               </div>
             )}
             <div className="sheet-aside-sep" />
             <div className="meta ts-meta">
-              <span className="meta-k">Noticed by</span>
+              <span className="meta-k">Owned by</span>
               <span className="meta-v">
                 {form.noticed_by && <Avatar person={noticedPerson} name={form.noticed_by} size={22} />}
                 <input
                   className="ts-meta-input"
                   value={form.noticed_by}
                   onChange={e => set('noticed_by', e.target.value)}
-                  placeholder="Who noticed it?"
+                  placeholder="Who owns it?"
                   list="ts-people"
                 />
                 <datalist id="ts-people">{users.map(u => <option key={u.id} value={fullName(u)} />)}</datalist>
               </span>
               {!isGuest && (
                 <>
-                  <span className="meta-k">Assignee</span>
-                  <span className="meta-v"><AssigneeSelect variant="inline" users={users} value={form.assignee_id} onChange={id => set('assignee_id', id)} /></span>
+                  <span className="meta-k">Project</span>
+                  <span className="meta-v"><ProjectSelect value={form.project_id} onChange={id => set('project_id', id)} /></span>
+                  <span className="meta-k">Assignees</span>
+                  <span className="meta-v"><AssigneeSelect multi variant="inline" users={users} value={form.assignee_ids} onChange={ids => set('assignee_ids', ids)} /></span>
                   <span className="meta-k">Due date</span>
-                  <span className="meta-v"><DatePicker variant="inline" value={form.due_date} onChange={d => set('due_date', d || '')} completed={form.status === 'completed'} /></span>
+                  <span className="meta-v"><DatePicker variant="inline" range value={form.due_date} start={form.due_start} onChange={(d, s) => setForm(f => ({ ...f, due_date: d || '', due_start: s || '' }))} completed={form.status === 'completed'} /></span>
                 </>
               )}
               {isEdit && (
@@ -568,7 +571,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
           <FeedbackEditor value={form.feedback} onChange={v => set('feedback', v)} />
         </div>
         <div className="ts-bottom">
-          <SubtaskEditor value={form.subtasks} onChange={v => set('subtasks', v)} />
+          <SubtaskEditor value={form.subtasks} onChange={v => set('subtasks', v)} users={users} defaultAssignees={form.assignee_ids} />
           {isEdit && attachmentsBlock}
         </div>
         {dragOver && <div className="ts-drop"><Icon name="upload" size={22} /><span>Drop to attach</span></div>}

@@ -67,8 +67,9 @@ export function Avatar({ person, name, src, size = 28, className = '', title }) 
   const style = { width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)) };
   if (url) {
     return (
-      <span className={`avatar ${className}`} style={style} title={title || label}>
-        <img src={url} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+      <span className={`avatar avatar-photo ${className}`} style={style} title={title || label}>
+        <span className="avatar-initials" aria-hidden="true">{initialsOf(label)}</span>
+        <img src={url} alt="" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
       </span>
     );
   }

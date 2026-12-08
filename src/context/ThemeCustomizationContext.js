@@ -7,6 +7,15 @@ import {
   cacheBackgroundImage, clearBgCache,
 } from '../lib/themeColors';
 import { fetchUserPrefs, saveUserPrefs, saveUserPrefsDebounced } from '../lib/userPrefs';
+import { THEME_KEYS, pickLook } from '../lib/themePresets';
+import themeTransition from '../lib/themeTransition';
+
+// Sets light/dark on <html> straight away, so a transition's snapshot of
+// the new look is already right (ThemeContext also does this, a beat later).
+const paintMode = (m) => {
+  const dark = m === 'dark' || (m === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+};
 
 const MAX_BACKGROUNDS = 10;
 
@@ -28,6 +37,7 @@ export function ThemeCustomizationProvider({ children }) {
   const uid = user?.id;
   const [colors, setColors] = useState(() => clean(loadThemeCache(uid)));
   const [backgrounds, setBackgrounds] = useState([]);
+  const [savedThemes, setSavedThemes] = useState([]); // [{ id, name, colors }]
   const colorsRef = useRef(colors);
   useEffect(() => { colorsRef.current = colors; }, [colors]);
 
@@ -59,7 +69,13 @@ export function ThemeCustomizationProvider({ children }) {
       .select('id, url').eq('user_id', uid).order('created_at', { ascending: false });
     setBackgrounds(data || []);
   }, [uid]);
-  useEffect(() => { refreshBackgrounds(); }, [refreshBackgrounds]);
+  const refreshThemes = useCallback(async () => {
+    if (!uid) { setSavedThemes([]); return; }
+    const { data } = await supabase.from('user_themes')
+      .select('id, name, colors').eq('user_id', uid).order('created_at', { ascending: false });
+    setSavedThemes(data || []);
+  }, [uid]);
+  useEffect(() => { refreshBackgrounds(); refreshThemes(); }, [refreshBackgrounds, refreshThemes]);
 
   const commit = useCallback((next, immediate = false) => {
     colorsRef.current = next;
@@ -85,8 +101,11 @@ export function ThemeCustomizationProvider({ children }) {
   }, [commit]);
 
   const setThemeMode = useCallback((m) => {
-    setMode(m);
-    commit({ ...colorsRef.current, mode: normalizeMode(m) }, true);
+    themeTransition(() => {
+      setMode(m);
+      paintMode(normalizeMode(m));
+      commit({ ...colorsRef.current, mode: normalizeMode(m) }, true);
+    });
   }, [commit, setMode]);
 
   // ── Background images ──
@@ -137,12 +156,52 @@ export function ThemeCustomizationProvider({ children }) {
     await refreshBackgrounds();
   }, [uid, commit, refreshBackgrounds]);
 
+  // ── Themes: presets and your saved ones ──
+  // Applying a look replaces only the look keys (mode, accent, background,
+  // glass, tint); text size and other accessibility settings stay put.
+  const applyLook = useCallback((look) => {
+    const next = { ...colorsRef.current };
+    THEME_KEYS.forEach(k => { delete next[k]; });
+    Object.assign(next, pickLook(look));
+    const m = normalizeMode(next.mode || 'system');
+    next.mode = m;
+    themeTransition(() => {
+      setMode(m);
+      paintMode(m);
+      commit(next, true);
+    }, { background: next.background });
+    if (next.background) cacheBackgroundImage(next.background);
+  }, [commit, setMode]);
+
+  const saveTheme = useCallback(async (name) => {
+    if (!uid || !name.trim()) return;
+    const look = pickLook({ ...colorsRef.current, mode: colorsRef.current.mode || mode });
+    const { error } = await supabase.from('user_themes').insert({ user_id: uid, name: name.trim(), colors: look });
+    if (error) throw error;
+    await refreshThemes();
+  }, [uid, mode, refreshThemes]);
+
+  const saveLook = useCallback(async (name, look) => {
+    if (!uid || !name.trim()) return;
+    const { error } = await supabase.from('user_themes').insert({ user_id: uid, name: name.trim(), colors: pickLook(look) });
+    if (error) throw error;
+    await refreshThemes();
+  }, [uid, refreshThemes]);
+
+  const deleteTheme = useCallback(async (id) => {
+    if (!uid) return;
+    const { error } = await supabase.from('user_themes').delete().eq('id', id);
+    if (error) throw error;
+    await refreshThemes();
+  }, [uid, refreshThemes]);
+
   return (
     <Ctx.Provider value={{
       colors, activeColors: colors, setColor, setColorValues, resetColor,
       accent: colors.accent || '', setAccent,
       mode, setThemeMode,
       backgrounds, maxBackgrounds: MAX_BACKGROUNDS, setBackground, uploadBackground, deleteBackground,
+      savedThemes, saveTheme, saveLook, deleteTheme, applyLook,
     }}>
       {children}
     </Ctx.Provider>

@@ -11,6 +11,7 @@ import TeamSettings from '../components/TeamSettings';
 import SubtaskPresetsCard from '../components/SubtaskPresetsCard';
 import HotkeySettings from '../components/HotkeySettings';
 import ColorSwatches, { PERSON_COLORS } from '../components/ColorSwatches';
+import { ThemePresets, SavedThemes } from '../components/ThemePicker';
 import { SettingRow, Toggle, Range } from '../components/SettingsControls';
 import {
   ACCENTS, FONT_SCALES, DEFAULT_BG_TINT, MAX_BG_TINT_OPACITY, contrastText,
@@ -209,23 +210,15 @@ function ProfileSection() {
           </span>
         </SettingRow>
 
-        <SettingRow label="Chart color" desc="Shown when no photo is set, and used on the activity chart." top>
+        <SettingRow label="Your colour" desc="Your avatar when no photo is set. Graph colours are in Appearance." top>
           <div style={{ minWidth: 0 }}>
             <ColorSwatches
               value={form.color}
               onChange={(c) => setForm(f => ({ ...f, color: c }))}
               options={PERSON_COLORS}
               custom
-              label="Chart color"
+              label="Your colour"
             />
-            <div className="st-chart-wrap">
-              <div className="st-chart" style={{ '--c': form.color }} aria-hidden="true">
-                {PREVIEW_BARS.map((v, i) => (
-                  <span key={i} className={v ? '' : 'is-zero'} style={{ height: `${v * 6.5}px`, '--i': i }} />
-                ))}
-              </div>
-              <span className="st-chart-label">Preview</span>
-            </div>
           </div>
         </SettingRow>
       </div>
@@ -381,6 +374,15 @@ function AppearanceSection() {
     mode, setThemeMode, accent, setAccent, colors, setColorValues,
     backgrounds, uploadBackground, setBackground, deleteBackground, maxBackgrounds,
   } = useThemeCustomization();
+  const { profile } = useAuth();
+  const chart = colors.chart || '';
+  const chartMode = !chart ? 'mine' : chart === 'accent' ? 'accent' : 'custom';
+  const chartColor = chartMode === 'mine' ? (profile?.color || 'var(--chart)') : chartMode === 'accent' ? 'var(--accent)' : chart;
+  const pickChartMode = (m) => {
+    if (m === 'mine') setColorValues({ chart: '' }, true);
+    else if (m === 'accent') setColorValues({ chart: 'accent' }, true);
+    else if (chartMode !== 'custom') setColorValues({ chart: accent || profile?.color || '#22a447' }, true);
+  };
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [bgError, setBgError] = useState('');
@@ -435,7 +437,15 @@ function AppearanceSection() {
   return (
     <>
       <div className="st-rows stagger">
-        <SettingRow label="Theme" desc="System follows your device’s light or dark setting.">
+        <SettingRow label="Themes" desc="Ready-made looks: light or dark, accent, graph colour and background in one click. Tweak anything below after." top col>
+          <ThemePresets share />
+        </SettingRow>
+
+        <SettingRow label="Saved themes" desc="Save your current look under a name and switch back to it any time. Synced to your account." top col>
+          <SavedThemes />
+        </SettingRow>
+
+        <SettingRow label="Mode" desc="System follows your device’s light or dark setting.">
           <Segmented
             className="st-seg"
             value={mode}
@@ -469,6 +479,40 @@ function AppearanceSection() {
               </button>
             </div>
           )}
+        </SettingRow>
+
+        <SettingRow label="Graph colour" desc="The bars and lines on Home, project dashboards and stats." top col>
+          <Segmented
+            className="st-seg"
+            value={chartMode}
+            onChange={pickChartMode}
+            options={[
+              { value: 'mine', label: 'Each chart’s own' },
+              { value: 'accent', label: 'Accent' },
+              { value: 'custom', label: 'Pick a colour' },
+            ]}
+            ariaLabel="Graph colour"
+          />
+          {chartMode === 'custom' && (
+            <ColorSwatches
+              value={chart}
+              onChange={(c) => setColorValues({ chart: c || '' }, true)}
+              onCustom={(hex) => setColorValues({ chart: hex })}
+              options={PERSON_COLORS}
+              custom
+              label="Graph colour"
+            />
+          )}
+          <div className="st-chart-wrap">
+            <div className="st-chart" style={{ '--c': chartColor }} aria-hidden="true">
+              {PREVIEW_BARS.map((v, i) => (
+                <span key={i} className={v ? '' : 'is-zero'} style={{ height: `${v * 6.5}px`, '--i': i }} />
+              ))}
+            </div>
+            <span className="st-chart-label">
+              {chartMode === 'mine' ? 'Your colour on Home, each project’s colour on its dashboard' : 'Preview'}
+            </span>
+          </div>
         </SettingRow>
 
         <SettingRow label="Background" desc="An image or looping video behind frosted-glass surfaces. Synced to your account." top col>
@@ -723,7 +767,7 @@ export default function Settings() {
       </nav>
 
       <div className="st-main">
-        <div key={section} className="st-panel">
+        <div key={section} className={`st-panel ${section === 'appearance' ? 'st-panel-wide' : ''}`}>
           <header className="st-head">
             <div className="eyebrow">Settings</div>
             <h1 className="page-title">{current.label}</h1>

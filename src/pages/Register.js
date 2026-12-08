@@ -46,7 +46,7 @@ export default function Register() {
       <div className="au-card au-card-wide">
         <div className="au-logo" aria-hidden="true"><LogoMark size={19} /></div>
         <h1 className="au-title">Create your account</h1>
-        <p className="au-sub">{invite ? 'You’ve been invited to a team. Make an account to join it.' : 'Join your team on TaskFlow.'}</p>
+        <p className="au-sub">{invite ? 'You’ve been invited to an organization. Make an account to join it.' : 'Join your team on TaskFlow.'}</p>
 
         <form onSubmit={handleSubmit} className="au-form stagger">
           <div className="au-pair">

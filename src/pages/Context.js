@@ -14,6 +14,8 @@ import {
 import ContextSheet, { CONTEXT_CHANGED, Tag, tagsOf, tagKey, teamTagsFrom } from '../components/ContextSheet';
 import ContextComposer from '../components/ContextComposer';
 import './Context.css';
+import { peek, fetchInto } from '../lib/instant';
+import { cachedTeamMembers } from '../lib/teams';
 
 // Context — the team's board. Each entry is a post: who wrote it, when, a
 // title, the notes themselves and team-wide tags. Newest activity first.
@@ -146,14 +148,22 @@ function Board({ children }) {
   );
 }
 
+export const contextKey = (teamId) => teamId && `context:${teamId}`;
+export async function fetchContextEntries(teamId) {
+  const { data, error } = await supabase.from('context_entries').select('*')
+    .eq('team_id', teamId).order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
 export default function Context() {
   const { activeTeamId } = useTeam();
   const isPhone = useIsPhone();
   const [params, setParams] = useSearchParams();
 
-  const [entries, setEntries] = useState([]);
-  const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [entries, setEntries] = useState(() => peek(contextKey(activeTeamId)) || []);
+  const [members, setMembers] = useState(() => cachedTeamMembers(activeTeamId));
+  const [loading, setLoading] = useState(() => !peek(contextKey(activeTeamId)));
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState([]);
@@ -166,9 +176,9 @@ export default function Context() {
 
   const load = useCallback(async () => {
     if (!activeTeamId) { setEntries([]); setLoading(false); return; }
-    const [{ data, error }, people] = await Promise.all([
-      supabase.from('context_entries').select('*')
-        .eq('team_id', activeTeamId).order('updated_at', { ascending: false }),
+    let error = null;
+    const [data, people] = await Promise.all([
+      fetchInto(contextKey(activeTeamId), () => fetchContextEntries(activeTeamId)).catch((e) => { error = e; return null; }),
       fetchTeamMembers(activeTeamId),
     ]);
     setLoadError(error ? error.message : '');
@@ -177,7 +187,11 @@ export default function Context() {
     setLoading(false);
   }, [activeTeamId]);
 
-  useEffect(() => { setLoading(true); load(); }, [load]);
+  useEffect(() => {
+    const had = peek(contextKey(activeTeamId));
+    if (had) { setEntries(had); setLoading(false); } else setLoading(true);
+    load();
+  }, [load, activeTeamId]);
 
   // Saves from the sheet here or from the app-wide quick add.
   useEffect(() => {

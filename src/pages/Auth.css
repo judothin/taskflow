@@ -154,3 +154,13 @@
 /* .notice carries its own entrance (components.css loads after motion.css),
    so give the error wiggle enough specificity to play. */
 .notice.wiggle, .field-error.wiggle { animation: tf-wiggle 0.42s var(--ease-out); }
+
+/* Onboarding: theme step */
+.au-card-themes { max-width: 720px; width: 100%; }
+.au-steps-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; }
+.au-steps-foot .btn { gap: 6px; }
+.au-step-dots { display: inline-flex; gap: 6px; }
+.au-step-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.au-step-dots i.is-on { width: 20px; border-radius: 4px; background: var(--accent); }
+.au-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: 13px; color: var(--text-3); }
+.au-back:hover { color: var(--text); }

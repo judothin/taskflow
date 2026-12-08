@@ -10,6 +10,8 @@ import { taskTitle, pageLabel } from '../lib/taskText';
 import Collapse from '../components/Collapse';
 import { Icon, Segmented, Avatar, Empty, fullName } from '../ui';
 import './TeamActivity.css';
+import { peek, fetchInto } from '../lib/instant';
+import { cachedTeamMembers } from '../lib/teams';
 
 // ══════════════════════════════════════════════════════════════
 // Team activity — owners and admins only. What each person did in a day or
@@ -78,7 +80,8 @@ function nameMatcher(members) {
   };
 }
 
-async function fetchActivity(teamId, from, to) {
+export const activityKey = (teamId, mode, fromKey) => teamId && `activity:${teamId}:${mode}:${fromKey}`;
+export async function fetchActivity(teamId, from, to) {
   const a = from.toISOString();
   const b = to.toISOString();
   const [done, added, events, comments, live, context] = await Promise.all([
@@ -181,10 +184,10 @@ export default function TeamActivity() {
   const fromKey = dayKey(from);
   const isCurrent = from <= new Date() && new Date() < to;
 
-  const [members, setMembers] = useState([]);
-  const [raw, setRaw] = useState(null);
+  const [members, setMembers] = useState(() => cachedTeamMembers(activeTeamId));
+  const [raw, setRaw] = useState(() => peek(activityKey(activeTeamId, mode, fromKey)) || null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !peek(activityKey(activeTeamId, mode, fromKey)));
   const [open, setOpen] = useState(() => new Set());
   const [dir, setDir] = useState(0);
   const dateInput = useRef(null);
@@ -206,11 +209,13 @@ export default function TeamActivity() {
 
   const load = useCallback(async (quiet) => {
     if (!activeTeamId || !isAdmin) { setLoading(false); return; }
-    if (!quiet) setLoading(true);
+    const key = activityKey(activeTeamId, mode, fromKey);
+    const had = peek(key);
+    if (had) { setRaw(had); setLoading(false); } else if (!quiet) setLoading(true);
     try {
       const start = parseDay(fromKey);
       const end = mode === 'week' ? addWeeks(start, 1) : addDays(start, 1);
-      setRaw(await fetchActivity(activeTeamId, start, end));
+      setRaw(await fetchInto(key, () => fetchActivity(activeTeamId, start, end)));
       setError('');
     } catch (e) {
       setError(e.message || 'Could not load activity.');

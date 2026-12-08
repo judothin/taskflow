@@ -1,12 +1,14 @@
 // Subtasks / checklist helpers. A task's `subtasks` column is a JSONB array of
-// { id, text, done } items (mirrors the `attachments` column pattern).
+// { id, text, done, done_at, assignee_ids } items (mirrors the `attachments` column pattern).
+// done_at is when it was ticked (ISO), so completion stats can count it.
 
 export function newSubtaskId() {
   return `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function makeSubtask(text = '') {
-  return { id: newSubtaskId(), text, done: false };
+// New subtasks start with the task's people (pass them as `assignees`).
+export function makeSubtask(text = '', assignees = []) {
+  return { id: newSubtaskId(), text, done: false, assignee_ids: [...(assignees || [])] };
 }
 
 // Tolerant accessor — a task may predate the column (undefined) or hold junk.
@@ -14,7 +16,58 @@ export function asSubtasks(value) {
   if (!Array.isArray(value)) return [];
   return value
     .filter(s => s && typeof s === 'object')
-    .map(s => ({ id: s.id || newSubtaskId(), text: String(s.text ?? ''), done: !!s.done }));
+    .map(s => {
+      const item = { id: s.id || newSubtaskId(), text: String(s.text ?? ''), done: !!s.done };
+      if (item.done && s.done_at) item.done_at = s.done_at;
+      // assignee_ids (anyone on it); older items had one assignee_id.
+      item.assignee_ids = Array.isArray(s.assignee_ids) ? s.assignee_ids.filter(Boolean) : (s.assignee_id ? [s.assignee_id] : []);
+      return item;
+    });
+}
+
+// Put people on a subtask (an empty list for nobody).
+export function setSubtaskAssignees(s, ids) {
+  const { assignee_id, ...rest } = s;
+  return { ...rest, assignee_ids: [...(ids || [])] };
+}
+
+// Move one subtask before/after another. Ticked ones still sink to the end.
+export function moveSubtask(list, fromId, toId, after) {
+  const next = [...list];
+  const from = next.findIndex(s => s.id === fromId);
+  if (from < 0 || fromId === toId) return list;
+  const [item] = next.splice(from, 1);
+  let to = next.findIndex(s => s.id === toId);
+  if (to < 0) return list;
+  if (after) to += 1;
+  next.splice(to, 0, item);
+  return sortSubtasks(next);
+}
+
+// Tick or untick one subtask, stamping when it was ticked.
+export function setSubtaskDone(s, done) {
+  const { done_at, ...rest } = s;
+  return done ? { ...rest, done: true, done_at: done_at || new Date().toISOString() } : { ...rest, done: false };
+}
+
+/**
+ * Everything finished, for completion stats: each completed task plus each
+ * ticked subtask, as { date_completed, task, subtask? }. A subtask ticked
+ * before done_at existed borrows its task's completion date, or is left out
+ * if the task is still open (there's no way to know when it was ticked).
+ */
+export function completions(tasks) {
+  const out = [];
+  (tasks || []).forEach(t => {
+    const taskDone = t.status === 'completed';
+    if (taskDone) out.push({ date_completed: t.date_completed, task: t });
+    asSubtasks(t.subtasks).forEach(s => {
+      if (!s.done) return;
+      const at = s.done_at || (taskDone ? t.date_completed : null);
+      if (at) out.push({ date_completed: at, task: t, subtask: s });
+    });
+  });
+  return out;
 }
 
 // { done, total, pct, allDone }
