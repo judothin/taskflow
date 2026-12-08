@@ -10,6 +10,7 @@ import { taskTitle } from '../lib/taskText';
 // `group` sorts them in settings and the inbox filters; `hint` explains each.
 export const NOTIF_TYPES = {
   task_assigned:   { label: 'Assigned to you',  icon: 'user',     tone: 'in_progress', group: 'you',    hint: 'Tasks and subtasks someone puts you on' },
+  task_comment:    { label: 'Comments',         icon: 'message',  tone: 'in_progress', group: 'you',    hint: 'Comments on tasks you made, are on, or commented on — and @mentions' },
   task_due:        { label: 'Due dates',        icon: 'calendar', tone: 'on_hold',     group: 'you',    hint: 'The day before your open tasks are due, and when they slip' },
   review_request:  { label: 'Review request',   icon: 'eye',      tone: 'open',        group: 'review', hint: 'Posts sent for review or resubmitted' },
   review_decision: { label: 'Review decision',  icon: 'check',    tone: 'completed',   group: 'review', hint: 'Approved, needs work, or marked live' },
@@ -46,7 +47,7 @@ const REVIEW_EVENT_SUBTITLE = {
 
 const DEFAULT_SETTINGS = {
   types: {
-    task_assigned: true, task_due: true,
+    task_assigned: true, task_due: true, task_comment: true,
     task_completed: true, task_created: true, submission: true,
     review_request: true, review_decision: true, review_comment: true,
   },
@@ -241,6 +242,26 @@ export function NotificationProvider({ children }) {
     };
   }, []);
 
+  // Task comments reach the people on the task: whoever made it, its
+  // assignees, anyone who has commented on it, and anyone @mentioned.
+  const commentersRef = useRef({}); // task id → Set of user ids who commented
+  const buildTaskCommentNotif = useCallback((c, task) => {
+    if (!c || !task) return null;
+    const seen = commentersRef.current[c.task_id] || new Set();
+    const mentioned = (c.mentions || []).includes(uid);
+    const involved = mentioned || task.created_by === uid || (task.assignee_ids || []).includes(uid) || seen.has(uid);
+    commentersRef.current[c.task_id] = new Set([...seen, c.user_id]);
+    if (!involved) return null;
+    const text = String(c.body || '').replace(/<@([0-9a-f-]{36})>/g, (_, id) => `@${profilesRef.current[id] || 'someone'}`);
+    return {
+      id: `cm-${c.id}`, type: 'task_comment', createdAt: c.created_at || new Date().toISOString(),
+      title: taskTitle(task),
+      subtitle: mentioned ? 'Mentioned you' : 'New comment',
+      from: profilesRef.current[c.user_id] || 'Someone',
+      data: { kind: 'task', task, comment: c, commentText: text || ((c.attachments || []).length ? '📎 Attachment' : ''), mentioned, actorId: c.user_id },
+    };
+  }, [uid]);
+
   const buildReviewCommentNotif = useCallback((c) => {
     const post = reviewPostsRef.current[c.post_id];
     return {
@@ -274,6 +295,10 @@ export function NotificationProvider({ children }) {
       // Everything I'm on, however old, for assignments and due dates.
       uid ? supabase.from('tasks').select('*').eq('team_id', activeTeamId).contains('assignee_ids', [uid])
         .order('updated_at', { ascending: false }).limit(60) : Promise.resolve({ data: [] }),
+      // Task comments (supabase-task-comments-migration.sql), oldest first so
+      // "has commented before" builds up in order.
+      supabase.from('task_comments').select('*, task:tasks(*)').eq('team_id', activeTeamId)
+        .gte('created_at', since).order('created_at', { ascending: true }).limit(200),
     ]);
     const val = (i) => (results[i].status === 'fulfilled' ? results[i].value.data : null) || [];
 
@@ -303,10 +328,12 @@ export function NotificationProvider({ children }) {
     myReviewsRef.current = new Set(val(5).map(r => r.post_id));
     val(6).forEach(e => { const n = buildReviewEventNotif(e); if (n) out.push(n); });
     val(7).forEach(c => out.push(buildReviewCommentNotif(c)));
+    commentersRef.current = {};
+    val(9).forEach(({ task, ...c }) => { const n = buildTaskCommentNotif(c, task); if (n) out.push(n); });
 
     out.forEach(n => seenRef.current.add(n.id));
     addItems(out);
-  }, [activeTeamId, uid, addItems, buildTaskNotifs, buildReviewEventNotif, buildReviewCommentNotif]);
+  }, [activeTeamId, uid, addItems, buildTaskNotifs, buildReviewEventNotif, buildReviewCommentNotif, buildTaskCommentNotif]);
 
   // A realtime review event can be about a post this feed hasn't seen yet
   // (created moments ago). Look it up, and whether I review it, before
@@ -355,6 +382,12 @@ export function NotificationProvider({ children }) {
           await ensureReviewPost(p.new.post_id);
           addItems([buildReviewCommentNotif(p.new)]);
         })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_comments', filter: teamFilter },
+        async (p) => {
+          const { data: task } = await supabase.from('tasks').select('*').eq('id', p.new.task_id).maybeSingle();
+          const n = buildTaskCommentNotif(p.new, task);
+          if (n) addItems([n]);
+        })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'review_reviewers', filter: teamFilter },
         (p) => { if (p.new.user_id === uid) myReviewsRef.current = new Set([...myReviewsRef.current, p.new.post_id]); })
       .subscribe();
@@ -379,7 +412,7 @@ export function NotificationProvider({ children }) {
       window.removeEventListener('queue-changed', backfill);
       window.removeEventListener('reviews-changed', backfill);
     };
-  }, [uid, activeTeamId, backfill, addItems, buildTaskNotifs, buildReviewEventNotif, buildReviewCommentNotif, ensureReviewPost]);
+  }, [uid, activeTeamId, backfill, addItems, buildTaskNotifs, buildReviewEventNotif, buildReviewCommentNotif, buildTaskCommentNotif, ensureReviewPost]);
 
   useEffect(() => {
     if (!uid || !activeTeamId || !items.length) return undefined;
@@ -433,7 +466,7 @@ export function NotificationProvider({ children }) {
     if (n.type === 'task_created') return !!uid && d.task?.created_by === uid;
     // Assignments name whoever made the task; if that's you, you did it.
     if (n.type === 'task_assigned') return (!!uid && d.task?.created_by === uid) || (!!myName && (n.from || '').trim().toLowerCase() === myName);
-    if (REVIEW_TYPES.has(n.type)) return !!uid && d.actorId === uid;
+    if (REVIEW_TYPES.has(n.type) || n.type === 'task_comment') return !!uid && d.actorId === uid;
     if (n.type === 'task_completed') {
       if (!myName) return false;
       return (d.task?.completed_by || '')

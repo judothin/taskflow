@@ -42,7 +42,7 @@ const PAGES = [
   { id: 'review', title: 'Ready for review', to: '/review', icon: 'eye' },
   { id: 'context', title: 'Context', to: '/context', icon: 'book' },
   { id: 'submissions', title: 'Submissions', to: '/submissions', icon: 'inbox' },
-  { id: 'team-activity', title: 'Team activity', to: '/team-activity', icon: 'activity', adminOnly: true },
+  { id: 'team-activity', title: 'Activity (organization)', to: '/organization?tab=activity', icon: 'activity', adminOnly: true },
   { id: 'settings', title: 'Settings', to: '/settings', icon: 'settings' },
 ];
 

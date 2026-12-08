@@ -64,6 +64,7 @@ export function Sentence({ n }) {
     case 'task_completed': return <>{who} completed {obj}</>;
     case 'submission': return <>{who} submitted {obj}</>;
     case 'review_comment': return <>{who} commented on {obj}</>;
+    case 'task_comment': return d.mentioned ? <>{who} mentioned you on {obj}</> : <>{who} commented on {obj}</>;
     case 'review_request':
     case 'review_decision': return <>{who} {REVIEW_VERB[d.event?.kind] || 'updated'} {obj}</>;
     default: return obj;
@@ -148,6 +149,7 @@ export function detailRows(notif) {
   if (d.kind === 'task') {
     const t = d.task || {};
     return [
+      d.comment && ['Comment', d.commentText || '—', 'nc-prose'],
       d.subtask && ['Subtask', d.subtask.text || '—'],
       d.subtask && ['On task', notif.subtitle.replace(/^Subtask on /, '')],
       ['Page', pageLabel(t.page) || '—', 'mono'],

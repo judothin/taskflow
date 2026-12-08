@@ -8,6 +8,7 @@ import {
 } from '../lib/orgTeams';
 import { ProjectSwatch } from '../components/ProjectSelect';
 import TeamSettings from '../components/TeamSettings';
+import TeamActivity from './TeamActivity';
 import {
   Avatar, Icon, Tabs, PageHeader, Empty, ConfirmDialog, Menu, MenuItem, MenuLabel, useMenu, toast, fullName,
 } from '../ui';
@@ -16,6 +17,7 @@ import './Organization.css';
 
 const TABS = [
   { value: 'teams', label: 'Teams' },
+  { value: 'activity', label: 'Activity' },
   { value: 'access', label: 'Project access' },
   { value: 'settings', label: 'Members & invites' },
 ];
@@ -247,13 +249,14 @@ export default function Organization() {
 
   return (
     <div className="page org">
-      <PageHeader eyebrow="Organization" title={activeTeam?.name || 'Organization'} sub="Its teams, who’s on them, and which projects each team can see." />
+      <PageHeader eyebrow="Organization" title={activeTeam?.name || 'Organization'} sub="Its teams, who’s on them, what everyone’s been doing, and which projects each team can see." />
       <Tabs className="org-tabs" value={tab} onChange={(v) => setParams(v === 'teams' ? {} : { tab: v }, { replace: true })} items={items} />
-      {missing && tab !== 'settings' && (
+      {missing && tab !== 'settings' && tab !== 'activity' && (
         <p className="notice notice-error"><Icon name="alert" size={15} />Teams aren’t set up in the database yet (run supabase-org-teams-migration.sql).</p>
       )}
       <div key={tab} className="org-body">
         {tab === 'teams' && <TeamsPanel orgId={activeTeamId} teams={teams} people={people} />}
+        {tab === 'activity' && <TeamActivity />}
         {tab === 'access' && <AccessPanel teams={teams} projectTeams={projectTeams} />}
         {tab === 'settings' && <TeamSettings />}
       </div>

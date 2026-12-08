@@ -81,12 +81,20 @@
   .ts-err { flex-basis: 100%; order: -1; max-width: none; }
 }
 
-/* Footer "Mark complete" — the obvious way to finish a task. */
+/* "Mark complete" — top left of the task, outlined until you hover. */
 .ts-complete {
-  background: var(--success);
-  border-color: var(--success);
-  color: #fff;
-  font-weight: 600;
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  height: 32px; padding: 0 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--r);
+  background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
 }
-.ts-complete:hover { background: color-mix(in srgb, var(--success) 88%, #000); border-color: transparent; color: #fff; }
-.ts-complete:disabled { opacity: 0.6; }
+.ts-complete svg { color: var(--text-3); transition: color var(--dur-1); }
+.ts-complete:hover { border-color: var(--success); background: var(--success-soft); color: var(--success); }
+.ts-complete:hover svg { color: var(--success); }
+.ts-complete:disabled { opacity: 0.6; cursor: default; }
+.ts-complete.is-done { border-color: var(--success); background: var(--success); color: #fff; cursor: default; }
+.ts-complete.is-done svg { color: #fff; }
+
+/* Edit mode: the upload strip stays slim so comments get the room. */
+.ts-bottom .dropzone-row { min-height: 44px; padding: 8px 14px; }

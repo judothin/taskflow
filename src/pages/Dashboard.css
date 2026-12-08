@@ -343,3 +343,6 @@ button.db-file { padding: 0; cursor: zoom-in; }
 /* Renaming a subtask: same footprint as its label, clear of the avatar. */
 .db-subrow .sub-rename-row { min-height: 38px; gap: 12px; padding-right: 66px; }
 .db-subrow .sub-rename { font-size: 15px; }
+
+/* Blank space on a focus card opens the task. */
+.db-now-item, .db-frow { cursor: pointer; }

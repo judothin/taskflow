@@ -22,7 +22,6 @@ import Context from './pages/Context';
 import GuestPortal from './pages/GuestPortal';
 import Submissions from './pages/Submissions';
 import Review from './pages/Review';
-import TeamActivity from './pages/TeamActivity';
 import Organization from './pages/Organization';
 import Layout from './components/Layout';
 
@@ -126,7 +125,7 @@ function AppRoutes() {
         <Route path="context" element={<Context />} />
         <Route path="files" element={<Navigate to={HOME} replace />} />
         <Route path="submissions" element={<Submissions />} />
-        <Route path="team-activity" element={<TeamActivity />} />
+        <Route path="team-activity" element={<Navigate to="/organization?tab=activity" replace />} />
         <Route path="organization" element={<Organization />} />
         <Route path="settings" element={<Settings />} />
         {/* Old addresses: pages that were folded in or removed. */}

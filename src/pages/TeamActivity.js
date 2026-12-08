@@ -8,7 +8,7 @@ import { REVIEWS_CHANGED } from '../lib/reviews';
 import { openTask, openTaskMenu, openContextMenu, copyText, TASKS_CHANGED } from '../lib/events';
 import { taskTitle, pageLabel } from '../lib/taskText';
 import Collapse from '../components/Collapse';
-import { Icon, Segmented, Avatar, Empty, fullName } from '../ui';
+import { Icon, Segmented, Avatar, Empty, Menu, MenuLabel, useMenu, fullName } from '../ui';
 import './TeamActivity.css';
 import { peek, fetchInto } from '../lib/instant';
 import { cachedTeamMembers } from '../lib/teams';
@@ -172,12 +172,50 @@ function toEntries(raw, members) {
 const countCols = (entries) => Object.fromEntries(COLUMNS.map(c => [c.id, entries.filter(e => c.kinds.includes(e.kind)).length]));
 const roleLabel = (r) => (r === 'owner' ? 'Owner' : r === 'admin' ? 'Admin' : r === 'outside' ? 'Not on the team' : 'Member');
 
+/** Pick everyone, or one person in the organization. */
+function PersonPicker({ members, value, onChange }) {
+  const menu = useMenu();
+  const cur = members.find(m => m.id === value);
+  return (
+    <>
+      <button ref={menu.anchorRef} type="button" className="btn ta-person-pick" onClick={menu.toggle} aria-haspopup="menu">
+        {cur ? <Avatar person={cur} size={20} /> : <Icon name="users" size={15} />}
+        <span className="truncate">{cur ? fullName(cur) : 'Everyone'}</span>
+        <Icon name="chevronDown" size={13} />
+      </button>
+      <Menu {...menu.props} width={250}>
+        <button type="button" className="menu-item" data-menu-close onClick={() => onChange(null)}>
+          <Icon name="users" size={15} /><span className="truncate" style={{ flex: 1 }}>Everyone</span>
+          {!cur && <Icon name="check" size={14} className="menu-check" />}
+        </button>
+        <MenuLabel>People</MenuLabel>
+        <div className="ta-person-list">
+          {members.map(m => (
+            <button key={m.id} type="button" className="menu-item" data-menu-close onClick={() => onChange(m.id)}>
+              <Avatar person={m} size={22} /><span className="truncate" style={{ flex: 1 }}>{fullName(m) || 'Unnamed'}</span>
+              {m.id === value && <Icon name="check" size={14} className="menu-check" />}
+            </button>
+          ))}
+        </div>
+      </Menu>
+    </>
+  );
+}
+
+// Lives in Organization → Activity. Everyone in the organization, one row
+// each (not split by team); pick a person to see just theirs.
 export default function TeamActivity() {
   const { activeTeamId, activeTeam, isAdmin } = useTeam();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const mode = params.get('view') === 'week' ? 'week' : 'day';
   const anchor = parseDay(params.get('date')) || startOfDay(new Date());
+  const personId = params.get('person');
+  const setPerson = (id) => {
+    const p = new URLSearchParams(params);
+    if (id) p.set('person', id); else p.delete('person');
+    setParams(p, { replace: true });
+  };
 
   const from = mode === 'week' ? startOfWeek(anchor, { weekStartsOn: 1 }) : startOfDay(anchor);
   const to = mode === 'week' ? addWeeks(from, 1) : addDays(from, 1);
@@ -258,7 +296,10 @@ export default function TeamActivity() {
       .sort((x, y) => (y.entries.length - x.entries.length) || x.name.localeCompare(y.name));
   }, [entries, members]);
 
-  const totals = useMemo(() => countCols(entries), [entries]);
+  // One person picked: just their row, opened.
+  const shownPeople = useMemo(() => (personId ? people.filter(p => p.id === personId) : people), [people, personId]);
+  const shownEntries = useMemo(() => (personId ? entries.filter(e => e.who === personId) : entries), [entries, personId]);
+  const totals = useMemo(() => countCols(shownEntries), [shownEntries]);
   const days = useMemo(() => {
     const start = parseDay(fromKey);
     return mode === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(start, i)) : [start];
@@ -281,7 +322,7 @@ export default function TeamActivity() {
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  const activeRows = people.filter(p => p.entries.length);
+  const activeRows = shownPeople.filter(p => p.entries.length);
   const allOpen = activeRows.length > 0 && activeRows.every(p => open.has(p.id));
 
   const openEntry = (e) => {
@@ -293,7 +334,7 @@ export default function TeamActivity() {
     return (
       <div className="page ta-page">
         <Empty icon="lock" title="Owners and admins only">
-          Team activity shows what everyone on {activeTeam?.name || 'the team'} has been doing.
+          Activity shows what everyone in {activeTeam?.name || 'the organization'} has been doing.
           Ask an owner to make you an admin to see it.
         </Empty>
       </div>
@@ -307,21 +348,24 @@ export default function TeamActivity() {
   const periodLabel = mode === 'week'
     ? `${format(from, 'MMM d')} – ${format(last, from.getMonth() === last.getMonth() ? 'd, yyyy' : 'MMM d, yyyy')}`
     : format(from, 'EEE, MMM d, yyyy');
+  const picked = personId ? shownPeople[0] : null;
   const sub = loading && !raw
     ? 'Loading…'
-    : `${entries.length} action${entries.length === 1 ? '' : 's'} · ${activeRows.length} of ${members.length} ${members.length === 1 ? 'person' : 'people'} active`;
+    : picked
+      ? `${shownEntries.length} action${shownEntries.length === 1 ? '' : 's'} by ${picked.name}`
+      : `${entries.length} action${entries.length === 1 ? '' : 's'} · ${activeRows.length} of ${members.length} ${members.length === 1 ? 'person' : 'people'} in ${activeTeam?.name || 'the organization'} active`;
   const slideKey = `${mode}-${fromKey}`;
   const slideClass = dir < 0 ? 'ta-slide-prev' : dir > 0 ? 'ta-slide-next' : 'ta-slide-none';
 
   return (
-    <div className="page ta-page">
-      <header className="page-head ta-head anim-rise">
+    <div className="ta-page ta-embedded">
+      <header className="ta-head anim-rise">
         <div style={{ minWidth: 0 }}>
           <div className="eyebrow"><span key={eyebrow} className="ta-eyebrow">{eyebrow}</span></div>
-          <h1 className="page-title">Team activity</h1>
-          <p className="page-sub">{sub}</p>
+          <p className="page-sub ta-sub">{sub}</p>
         </div>
         <div className="toolbar ta-tools">
+          <PersonPicker members={[...members].sort((a, b) => fullName(a).localeCompare(fullName(b)))} value={personId} onChange={setPerson} />
           <Segmented
             ariaLabel="Period"
             value={mode}
@@ -409,19 +453,20 @@ export default function TeamActivity() {
                 </div>
               ))}
             </div>
-          ) : !people.length ? (
-            <Empty icon="users" title="No one on this team yet" />
+          ) : !shownPeople.length ? (
+            <Empty icon="users" title={personId ? 'Not in this organization' : 'No one in the organization yet'} />
           ) : (
             <div className="ta-rows stagger">
-              {people.map(p => (
+              {shownPeople.map(p => (
                 <PersonRow
                   key={p.id}
                   row={p}
                   mode={mode}
                   days={days}
                   range={range}
-                  open={open.has(p.id)}
+                  open={open.has(p.id) || !!personId}
                   onToggle={() => toggle(p.id)}
+                  onOnly={personId ? null : () => setPerson(p.id)}
                   onOpenEntry={openEntry}
                 />
               ))}
@@ -433,7 +478,7 @@ export default function TeamActivity() {
   );
 }
 
-function PersonRow({ row, mode, days, range, open, onToggle, onOpenEntry }) {
+function PersonRow({ row, mode, days, range, open, onToggle, onOnly, onOpenEntry }) {
   const { person, name, role, entries, counts } = row;
   const n = entries.length;
   const first = n ? new Date(entries[n - 1].at) : null;
@@ -458,6 +503,7 @@ function PersonRow({ row, mode, days, range, open, onToggle, onOpenEntry }) {
           sub: meta,
           items: [
             n > 0 && { icon: open ? 'chevronUp' : 'chevronDown', label: open ? 'Collapse' : 'Show activity', onClick: onToggle },
+            onOnly && row.person && { icon: 'user', label: 'Show only them', onClick: onOnly },
             { icon: 'copy', label: 'Copy name', onClick: () => copyText(name) },
           ],
         })}

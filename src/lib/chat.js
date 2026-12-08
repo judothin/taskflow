@@ -94,11 +94,14 @@ function imageSize(file) {
 
 export const MAX_FILE = 50 * 1024 * 1024;
 
-export async function uploadChatFile(chatId, file) {
+export const uploadChatFile = (chatId, file) => uploadFileTo(`chat/${chatId}`, file);
+
+/** Upload one file into the shared bucket under `folder`; returns an attachment. */
+export async function uploadFileTo(folder, file) {
   if (file.size > MAX_FILE) throw new Error(`${file.name} is over 50 MB`);
   const isImage = /^image\//.test(file.type);
   const ext = (file.name?.split('.').pop() || file.type.split('/')[1] || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const path = `chat/${chatId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || 'bin'}`;
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || 'bin'}`;
   const [{ error }, size] = await Promise.all([
     supabase.storage.from('task-images').upload(path, file, { contentType: file.type || 'application/octet-stream' }),
     isImage ? imageSize(file) : Promise.resolve({}),
@@ -109,7 +112,7 @@ export async function uploadChatFile(chatId, file) {
     name: file.name || `file.${ext}`,
     size: file.size,
     type: file.type,
-    kind: isImage ? 'image' : 'file',
+    kind: isImage ? 'image' : /^video\//.test(file.type) ? 'video' : 'file',
     ...size,
   };
 }

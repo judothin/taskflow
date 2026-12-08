@@ -1,0 +1,153 @@
+/* ══════════════════════════════════════════════════════════════
+   Task comments — Comments / All activity at the foot of a task.
+   ══════════════════════════════════════════════════════════════ */
+
+.tc { margin-top: 18px; }
+.tc-missing { margin-top: 24px; font-size: var(--fs-sm); }
+.tc-missing code { font-family: var(--mono); font-size: 11px; }
+
+.tc-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.tc-tabs { display: flex; gap: 4px; }
+.tc-tab {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.tc-tab:hover { color: var(--text); background: var(--hover); }
+.tc-tab.is-on { background: var(--accent-soft); color: var(--accent-text); }
+.tc-count { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-2); }
+.tc-tab.is-on .tc-count { background: var(--accent); color: #fff; }
+.tc-sort {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+}
+.tc-sort:hover { background: var(--hover); color: var(--text); }
+
+.tc-list { list-style: none; margin: 0; padding: 12px 0 8px; min-height: 120px; display: flex; flex-direction: column; }
+.tc-loading { display: flex; justify-content: center; padding: 10px; }
+
+.tc-event { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: var(--fs-sm); color: var(--text-3); animation: tc-in var(--dur-3) var(--ease-out); }
+.tc-event b { color: var(--text-2); font-weight: 600; }
+.tc-event-ico { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--surface-3); color: var(--text-3); }
+.tc-event-ico.is-ok { background: var(--success-soft); color: var(--success); }
+.tc-event-text { min-width: 0; }
+.tc-when { color: var(--text-4); font-size: var(--fs-xs); white-space: nowrap; }
+.tc-edited { color: var(--text-4); font-size: 11px; margin-left: 4px; }
+
+.tc-comment {
+  position: relative; display: flex; gap: 12px; padding: 14px 12px; margin: 2px -12px;
+  border-radius: var(--r); animation: tc-in var(--dur-3) var(--ease-out);
+  transition: background var(--dur-1);
+}
+.tc-comment:hover { background: var(--hover); }
+.tc-comment.is-pending { opacity: 0.6; }
+.tc-comment.is-failed .tc-body { color: var(--danger); }
+.tc-comment-main { min-width: 0; flex: 1; }
+.tc-comment-head { display: flex; align-items: baseline; gap: 2px; min-height: 22px; font-size: var(--fs-sm); }
+.tc-comment-head b { font-weight: 650; }
+.tc-acts { margin-left: auto; display: inline-flex; gap: 1px; opacity: 0; transition: opacity var(--dur-1); align-self: center; }
+.tc-comment:hover .tc-acts, .tc-acts:focus-within { opacity: 1; }
+.tc-act { width: 26px; height: 26px; border: 0; border-radius: var(--r-sm); display: grid; place-items: center; background: none; color: var(--text-3); cursor: pointer; }
+.tc-act:hover { background: var(--surface-3); color: var(--text); }
+.tc-act.is-on { color: var(--accent-text); }
+
+.tc-body { margin-top: 4px; font-size: 15px; line-height: 1.6; max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.tc-body a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.tc-mention {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 1px 2px; margin: 0 1px;
+  border-radius: var(--r-pill); background: var(--surface-3); font-weight: 550; vertical-align: 1px; line-height: 1.4;
+}
+.tc-mention .avatar { flex: none; }
+
+.tc-imgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tc-img { padding: 0; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; background: var(--surface-3); cursor: zoom-in; width: 160px; height: 110px; }
+.tc-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--dur-2) var(--ease-out); }
+.tc-img:hover img { transform: scale(1.04); }
+.tc-file {
+  display: flex; align-items: center; gap: 10px; width: 260px; max-width: 100%; margin-top: 8px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r);
+  background: var(--surface); color: var(--text); text-decoration: none;
+}
+.tc-file:hover { border-color: var(--border-strong); }
+.tc-file-ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent-text); }
+.tc-file-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-sm); }
+.tc-file-text .t-3 { font-size: var(--fs-xs); }
+
+.tc-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.tc-likes {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface);
+  color: var(--text-2); font-size: 11.5px; font-weight: 650; cursor: pointer; animation: tc-pop var(--dur-3) var(--ease-spring);
+}
+.tc-likes.is-on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.tc-failed { border: 0; background: none; padding: 0; color: var(--danger); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+/* ── Composer ── */
+.tc-composer {
+  position: relative; margin-top: 12px; padding: 14px 16px 10px;
+  border: 1px solid var(--border-input); border-radius: var(--r-lg); background: var(--surface);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.tc-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.tc-composer.is-edit { margin-top: 6px; }
+.tc-input {
+  display: block; width: 100%; min-height: 24px; resize: none; border: 0; outline: none; background: none;
+  color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; padding: 2px 2px;
+}
+.tc-input { min-height: 44px; }
+.tc-input::placeholder { color: var(--text-4); }
+.tc-tools { display: flex; align-items: center; gap: 2px; margin-top: 6px; }
+.tc-tool { width: 30px; height: 30px; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--text-3); cursor: pointer; transition: background var(--dur-1), color var(--dur-1); }
+.tc-tool:hover { background: var(--hover); color: var(--text); }
+.tc-send {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  transition: transform var(--dur-2) var(--ease-spring), background var(--dur-1), border-color var(--dur-1);
+}
+.tc-send:disabled { background: none; border-color: var(--border); color: var(--text-4); cursor: default; }
+.tc-send:not(:disabled):hover { transform: translateY(-1px) scale(1.05); }
+.tc-send:not(:disabled):active { transform: scale(0.92); }
+
+.tc-suggest {
+  position: absolute; left: 10px; bottom: calc(100% + 6px); z-index: 20; width: 260px; max-width: calc(100% - 20px);
+  list-style: none; margin: 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--r);
+  background: var(--surface-solid); box-shadow: var(--shadow-lg); animation: tc-in var(--dur-2) var(--ease-out);
+}
+.tc-suggest-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.tc-suggest-row .truncate { flex: 1; }
+.tc-suggest-row.is-on { background: var(--accent-soft); color: var(--accent-text); }
+
+.tc-tray { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tc-tray-item { position: relative; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); animation: tc-pop var(--dur-3) var(--ease-spring); }
+.tc-tray-item:has(.tc-tray-file) { width: 120px; }
+.tc-tray-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tc-tray-file { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 100%; padding: 4px; font-size: 10px; color: var(--text-2); }
+.tc-tray-file .truncate { max-width: 100%; }
+.tc-tray-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.35); color: #fff; }
+.tc-tray-x { position: absolute; top: 3px; right: 3px; width: 17px; height: 17px; border-radius: 50%; border: 0; background: rgba(0,0,0,0.6); color: #fff; display: grid; place-items: center; cursor: pointer; }
+
+.tc-emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 4px; }
+.tc-emoji { height: 30px; border: 0; border-radius: 7px; background: none; font-size: 18px; cursor: pointer; transition: transform var(--dur-2) var(--ease-spring), background var(--dur-1); }
+.tc-emoji:hover { background: var(--hover); transform: scale(1.18); }
+
+@keyframes tc-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes tc-pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tc-event, .tc-comment, .tc-likes, .tc-tray-item { animation: none; } }
+
+/* The comment box stays pinned to the bottom of the task while you scroll,
+   like a chat — the thread above it gets the rest of the height. */
+.tc-dock {
+  position: sticky; bottom: 0; z-index: 3;
+  margin: 0 -40px -28px; padding: 4px 40px 20px;
+  background: linear-gradient(to bottom, transparent, var(--surface-solid) 22px);
+}
+.tc-dock .tc-composer { box-shadow: var(--shadow-sm); }
+.tc-dock .tc-composer:focus-within { box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow); }
+@media (max-width: 960px) { .tc-dock { margin: 0 -28px -24px; padding: 4px 28px 16px; } }
+
+.tc-video { margin-top: 8px; width: 480px; }

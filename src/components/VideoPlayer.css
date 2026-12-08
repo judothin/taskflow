@@ -1,0 +1,18 @@
+/* Inline video with a playback-speed pill in the top-right corner. */
+.vp {
+  position: relative; display: block; width: 360px; max-width: 100%;
+  border-radius: 14px; overflow: hidden; background: #000;
+}
+.vp video { display: block; width: 100%; max-height: 420px; background: #000; }
+.vp-speed {
+  position: absolute; top: 8px; right: 8px; z-index: 1;
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border: 0; border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.6); color: #fff; backdrop-filter: blur(6px);
+  font: inherit; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-1), background var(--dur-1), transform var(--dur-2) var(--ease-spring);
+}
+.vp:hover .vp-speed, .vp:focus-within .vp-speed, .vp-speed.is-on { opacity: 1; }
+.vp-speed:hover { background: rgba(0, 0, 0, 0.8); transform: scale(1.05); }
+.vp-speed.is-on { background: var(--accent); }
+@media (hover: none) { .vp-speed { opacity: 1; } }

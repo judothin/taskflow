@@ -15,6 +15,7 @@ import {
   ConfirmDialog, Dialog, ROIS, COMPLEXITIES, STATUSES, STATUS_LABEL, longDate, shortDate, ago, fullName, toast,
 } from '../ui';
 import FeedbackEditor from './FeedbackEditor';
+import TaskComments from './TaskComments';
 import SubtaskEditor from './SubtaskEditor';
 import AssigneeSelect from './AssigneeSelect';
 import ProjectSelect from './ProjectSelect';
@@ -366,7 +367,6 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
   const statusOptions = useMemo(() => (form.status === 'critical'
     ? [{ value: 'critical', label: 'Critical' }, ...STATUSES] : STATUSES), [form.status]);
 
-  const creator = isEdit && users.find(u => u.id === task.created_by);
   const noticedPerson = users.find(u => fullName(u) === form.noticed_by);
 
   const footNote = !isEdit
@@ -403,6 +403,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
       <Dropzone
         onFiles={addFiles}
         accept={ACCEPT}
+        row={isEdit}
         title={isEdit ? 'Upload or paste a screenshot' : 'Attach files or paste'}
         sub={isEdit ? 'PNG, JPG, WebP, PDF · 6 MB total' : 'Optional'}
       />
@@ -428,6 +429,15 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     <>
       <Sheet
         eyebrow={eyebrow}
+        headStart={isEdit && !isGuest ? (
+          task.status === 'completed' ? (
+            <span className="ts-complete is-done"><Icon name="check" size={14} stroke={2.6} />Completed</span>
+          ) : (
+            <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}>
+              <Icon name="check" size={14} stroke={2.6} />Mark complete
+            </button>
+          )
+        ) : null}
         onClose={close}
         onSubmit={submit}
         onPaste={onPaste}
@@ -498,32 +508,6 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
               )}
             </div>
             {!isEdit && attachmentsBlock}
-            {isEdit && (
-              <>
-                <div className="sheet-aside-sep" />
-                <div>
-                  <SheetLabel>Activity</SheetLabel>
-                  <div className="ts-activity stagger">
-                    <div className="ts-act">
-                      <Avatar person={creator || null} name={creator ? fullName(creator) : (task.noticed_by || 'Someone')} size={24} />
-                      <div>
-                        <div><b>{creator ? fullName(creator) : (task.noticed_by || 'Someone')}</b> created this task</div>
-                        <div className="ts-act-when">{shortDate(task.date_received || task.created_at)}</div>
-                      </div>
-                    </div>
-                    {task.status === 'completed' && task.completed_by && (
-                      <div className="ts-act">
-                        <span className="ts-act-ico is-ok"><Icon name="check" size={12} stroke={2.6} /></span>
-                        <div>
-                          <div><b>{task.completed_by}</b> completed it</div>
-                          <div className="ts-act-when">{shortDate(task.date_completed)}</div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
           </>
         )}
         footer={(
@@ -535,11 +519,6 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
             <span className="spacer" />
             {error && <span key={errKey} className="field-error wiggle ts-err">{error}</span>}
             <button type="button" className="btn btn-ghost" onClick={close}>{batchCount ? 'Done' : 'Cancel'}</button>
-            {isEdit && !isGuest && task.status !== 'completed' && (
-              <button type="button" className="btn ts-complete" onClick={markComplete} disabled={saving}>
-                <Icon name="check" size={14} stroke={2.6} />Mark complete
-              </button>
-            )}
             <button type="button" className="btn btn-primary" onClick={submit} disabled={saving}>
               {saving ? <span className="spinner" /> : null}
               {isEdit ? 'Save changes' : batch ? 'Create & add another' : 'Create task'}
@@ -573,6 +552,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         <div className="ts-bottom">
           <SubtaskEditor value={form.subtasks} onChange={v => set('subtasks', v)} users={users} defaultAssignees={form.assignee_ids} />
           {isEdit && attachmentsBlock}
+          {isEdit && !isGuest && <TaskComments task={task} users={users} />}
         </div>
         {dragOver && <div className="ts-drop"><Icon name="upload" size={22} /><span>Drop to attach</span></div>}
       </Sheet>

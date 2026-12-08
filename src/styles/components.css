@@ -826,7 +826,7 @@
   top: var(--topbar-h);
   right: 0;
   bottom: 0;
-  width: min(1104px, calc(100vw - var(--sheet-gap, 480px)));
+  width: min(1240px, calc(100vw - var(--sheet-gap, 320px)));
   min-width: min(720px, 100vw);
   display: flex;
   flex-direction: column;
@@ -883,7 +883,7 @@
   flex-direction: column;
 }
 .sheet-aside {
-  width: 426px;
+  width: 372px;
   flex-shrink: 0;
   overflow-y: auto;
   padding: 32px 28px 28px;

@@ -14,7 +14,7 @@ import './Inbox.css';
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'unread', label: 'Unread' },
-  { id: 'you', label: 'Assigned & due', match: (n) => NOTIF_TYPES[n.type]?.group === 'you' },
+  { id: 'you', label: 'Your work', match: (n) => NOTIF_TYPES[n.type]?.group === 'you' },
   { id: 'review', label: 'Reviews', match: (n) => NOTIF_TYPES[n.type]?.group === 'review' },
   { id: 'team', label: 'Team', match: (n) => NOTIF_TYPES[n.type]?.group === 'team' },
 ];

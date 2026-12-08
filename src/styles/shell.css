@@ -25,12 +25,17 @@
 /* Over a background the rail, top bar and phone tab bar are glass like the
    cards, with the person's tint mixed in. The page area shows the tinted
    backdrop directly, so without this the bars read as plain dark/light. */
+/* Over a background image the frame is lighter glass than the cards: about
+   half their opacity, with a little more blur so text stays readable. It
+   still follows the opacity setting in Appearance. */
 body.has-bg-image .rail,
 body.has-bg-image .topbar,
 body.has-bg-image .tabbar {
-  background:
-    linear-gradient(var(--bg-tint, transparent), var(--bg-tint, transparent)),
-    var(--surface);
+  /* The page behind is already dimmed by the background tint (base.css), so
+     the tint isn't layered on again here — that doubled it. */
+  background: color-mix(in srgb, var(--bg) calc(var(--glass-alpha) * 50%), transparent);
+  -webkit-backdrop-filter: saturate(1.3) blur(20px);
+  backdrop-filter: saturate(1.3) blur(20px);
 }
 .rail-logo {
   display: grid;

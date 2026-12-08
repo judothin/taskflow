@@ -86,7 +86,6 @@ const NAV = [
   { to: '/messages', label: 'Messages', icon: 'message', badge: 'messages' },
   { to: '/context', label: 'Context', icon: 'book' },
   { to: '/submissions', label: 'Submissions', icon: 'inbox' },
-  { to: '/team-activity', label: 'Team activity', icon: 'activity', adminOnly: true },
 ];
 
 // Badge counts are computed once, in the shell, and handed down — each count

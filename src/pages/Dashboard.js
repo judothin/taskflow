@@ -101,6 +101,18 @@ function Thumbs({ t, max = 3 }) {
   );
 }
 
+// A click on blank space in a focus card opens the task; clicks on things
+// that already do something (buttons, links, fields, pickers, menus, drag
+// handles) or that end a text selection are left alone.
+const INTERACTIVE = 'button, a, input, textarea, select, label, summary, [role="button"], [role="menuitem"], [role="option"], [contenteditable="true"], .grip, .menu, .dp-menu';
+function openOnBlank(e, t) {
+  if (e.defaultPrevented || e.button !== 0) return;
+  if (!e.currentTarget.contains(e.target)) return; // came through a portal (menus, pickers)
+  if (e.target.closest(INTERACTIVE)) return;
+  if (String(window.getSelection?.() || '').trim()) return;
+  openTask(t);
+}
+
 function FocusRow({ t, index, actions, drag }) {
   return (
     <div
@@ -111,6 +123,7 @@ function FocusRow({ t, index, actions, drag }) {
       onDrop={drag?.onDrop}
       onDragEnd={drag?.onDragEnd}
       onContextMenu={(e) => openTaskMenu(e, t)}
+      onClick={(e) => openOnBlank(e, t)}
     >
       {drag && <span className="grip db-grip" aria-hidden="true"><Icon name="grip" size={14} stroke={2.4} /></span>}
       {index != null && <span className="db-fnum mono">{index}</span>}
@@ -574,7 +587,7 @@ export default function Dashboard() {
               {inProgress.length > 0 ? (
                 <div className="db-now stagger">
                   {inProgress.map(t => (
-                    <div key={t.id} className="db-now-item" onContextMenu={(e) => openTaskMenu(e, t)}>
+                    <div key={t.id} className="db-now-item" onContextMenu={(e) => openTaskMenu(e, t)} onClick={(e) => openOnBlank(e, t)}>
                       <button type="button" className="db-headline db-headline-btn" onClick={() => openTask(t)}>{taskTitle(t)}</button>
                       <div className="db-now-foot">
                         <span className="db-now-hint t-3">Right-click for more</span>

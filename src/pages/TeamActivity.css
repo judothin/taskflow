@@ -14,7 +14,11 @@
 .ta-tone-context { --tone: var(--st-onhold); }
 
 /* ── Header ── */
-.ta-head { align-items: flex-end; }
+.ta-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+.ta-sub { margin: 4px 0 0; }
+.ta-person-pick { max-width: 220px; gap: 8px; }
+.ta-person-pick .truncate { min-width: 0; }
+.ta-person-list { max-height: 320px; overflow-y: auto; }
 .ta-eyebrow { display: inline-block; animation: tf-rise-sm 0.3s var(--ease-out) both; }
 .ta-tools { gap: 10px; }
 .ta-seg { min-width: 126px; }

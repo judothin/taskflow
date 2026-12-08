@@ -13,6 +13,7 @@ import { peek, keep } from '../lib/instant';
 import { supabase } from '../lib/supabase';
 import { openContextMenu, copyText } from '../lib/events';
 import { Icon, Avatar, Dialog, Empty, SearchInput, Lightbox, Menu, useMenu, toast } from '../ui';
+import VideoPlayer, { isVideoAttachment } from '../components/VideoPlayer';
 import './Messages.css';
 
 // ══════════════════════════════════════════════════════════════
@@ -643,7 +644,8 @@ function Message({ m, first, last, mine, group, author, replyTo, people, uid, ed
   const reactMenu = useMenu();
   useEffect(() => { if (editing) setDraft(m.body); }, [editing, m.body]);
   const images = (m.attachments || []).filter(a => a.kind === 'image');
-  const files = (m.attachments || []).filter(a => a.kind !== 'image');
+  const videos = (m.attachments || []).filter(a => a.kind !== 'image' && isVideoAttachment(a));
+  const files = (m.attachments || []).filter(a => a.kind !== 'image' && !isVideoAttachment(a));
   const big = !m.attachments?.length && !m.gif && onlyEmoji(m.body);
   const reactions = Object.entries(m.reactions || {}).filter(([, ids]) => ids?.length);
   const time = format(new Date(m.created_at), 'h:mm a');
@@ -699,6 +701,7 @@ function Message({ m, first, last, mine, group, author, replyTo, people, uid, ed
                   ))}
                 </span>
               )}
+              {videos.map(v => <VideoPlayer key={v.url} src={v.url} name={v.name} />)}
               {files.map(f => (
                 <a key={f.url} className="ms-file" href={f.url} target="_blank" rel="noopener noreferrer" download={f.name}>
                   <span className="ms-file-icon"><Icon name="file" size={16} /></span>
