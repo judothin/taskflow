@@ -6,7 +6,7 @@ import { awardTaskCreatedXp, awardTaskCompletedXp } from '../lib/xp';
 import { asSubtasks, cleanSubtasks, makeSubtask } from '../lib/subtasks';
 import { assigneesOf, fillSubtaskAssignees } from '../lib/assignees';
 import { taskTitle, taskBodyHtml, isUrl } from '../lib/taskText';
-import { tasksChanged, queueChanged } from '../lib/events';
+import { tasksChanged, queueChanged, taskPatched } from '../lib/events';
 import useDraft from '../lib/useDraft';
 import { myFocusRow, addToFocus, removeFromFocus, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { defaultProjectId } from '../lib/projects';
@@ -297,6 +297,8 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
 
       const { data: saved, error: err } = await writeTask(isEdit, task?.id, payload);
       if (err) throw err;
+      // Lists move it now, not after the whole team's tasks reload.
+      if (isEdit && saved) taskPatched(saved.id, saved);
 
       const leavingProgress = task?.status === 'in_progress' && ['open', 'on_hold'].includes(payload.status);
       if (!isEdit && !isGuest) awardTaskCreatedXp(user?.id);

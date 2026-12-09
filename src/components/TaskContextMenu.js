@@ -6,7 +6,7 @@ import { completeTask } from '../lib/completeTask';
 import { myFocusRow, addToFocus, removeFromFocus, startTask, dropFromAllFocus } from '../lib/focus';
 import { fetchTeamMembers } from '../lib/teams';
 import { taskTitle, pageLabel } from '../lib/taskText';
-import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview } from '../lib/events';
+import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview, taskPatched } from '../lib/events';
 import { Avatar, Icon, Menu, MenuSep, ConfirmDialog, toast, fullName, cap, STATUS_LABEL } from '../ui';
 
 const now = () => new Date().toISOString();
@@ -98,8 +98,10 @@ export default function TaskContextMenu() {
   const canStart = t && !done && queued !== 'now';
 
   const update = async (patch, message) => {
+    const before = Object.fromEntries(Object.keys(patch).map(k => [k, t[k] ?? null]));
+    taskPatched(t.id, patch);
     const { error } = await supabase.from('tasks').update({ ...patch, updated_at: now() }).eq('id', t.id);
-    if (error) { toast(error.message, { icon: 'alert' }); return; }
+    if (error) { taskPatched(t.id, before); toast(error.message, { icon: 'alert' }); return; }
     tasksChanged();
     if (message) toast(message);
   };

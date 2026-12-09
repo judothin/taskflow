@@ -33,6 +33,7 @@ import SubtaskRename from '../components/SubtaskRename';
 import { Icon, Menu, MenuItem, MenuSep, MenuLabel, useMenu, SearchInput, Tabs, Lightbox, shortDate, cap, toast, fullName } from '../ui';
 import './Dashboard.css';
 import { peek, keep } from '../lib/instant';
+import { useReviewPosts } from '../lib/reviews';
 
 const CACHE = 'tf-dash-cache-v3';
 
@@ -388,17 +389,25 @@ export default function Dashboard() {
   }, [routeProject, activeTeamId]);
   useEffect(() => { if (isProject) rememberProjectView(pview); }, [isProject, pview]);
 
+  // A task sent for review lives on Ready for review until it's sent back
+  // (Needs work brings it back here) or goes live.
+  const { posts: reviewPosts } = useReviewPosts(activeTeamId);
+  const inReview = useMemo(() => new Set(reviewPosts
+    .filter(p => p.task_id && (p.status === 'pending' || p.status === 'approved'))
+    .map(p => p.task_id)), [reviewPosts]);
+  const shownTasks = useMemo(() => (inReview.size ? tasks.filter(t => !inReview.has(t.id)) : tasks), [tasks, inReview]);
+
   // A project shows its tasks. Home shows yours: assigned to you, or
   // completed with your name on it.
   const projTasks = useMemo(() => {
-    if (isProject) return routeProject === 'all' ? tasks : tasks.filter(t => t.project_id === routeProject);
+    if (isProject) return routeProject === 'all' ? shownTasks : shownTasks.filter(t => t.project_id === routeProject);
     const me = (myName || '').toLowerCase();
-    return tasks.filter(t => isAssignedTo(t, user?.id)
+    return shownTasks.filter(t => isAssignedTo(t, user?.id)
       || (t.status === 'completed' && me && (t.completed_by || '').toLowerCase().split(',').map(x => x.trim()).includes(me)));
-  }, [tasks, isProject, routeProject, user?.id, myName]);
+  }, [shownTasks, isProject, routeProject, user?.id, myName]);
   const active = useMemo(() => projTasks.filter(t => t.status !== 'completed'), [projTasks]);
   const completed = useMemo(() => projTasks.filter(t => t.status === 'completed'), [projTasks]);
-  const byId = useMemo(() => new Map(tasks.map(t => [t.id, t])), [tasks]);
+  const byId = useMemo(() => new Map(shownTasks.map(t => [t.id, t])), [shownTasks]);
   // Your focus is yours, and per project: this project's Now and Up next.
   const inThisProject = React.useCallback((t) => !isProject || routeProject === 'all' || t.project_id === routeProject, [isProject, routeProject]);
   const inProgress = useMemo(() => queue.filter(q => q.now).map(q => byId.get(q.task_id))
