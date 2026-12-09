@@ -13,6 +13,7 @@ import {
 } from '../ui';
 import ContextSheet, { CONTEXT_CHANGED, Tag, tagsOf, tagKey, teamTagsFrom } from '../components/ContextSheet';
 import ContextComposer from '../components/ContextComposer';
+import { GalleryDialog, GalleryCard, InspoBoard, isGallery } from '../components/InspoGallery';
 import './Context.css';
 import { peek, fetchInto } from '../lib/instant';
 import { cachedTeamMembers } from '../lib/teams';
@@ -32,10 +33,11 @@ function when(iso) {
   return differenceInDays(new Date(), d) >= 7 ? shortDate(iso) : formatDistanceToNowStrict(d, { addSuffix: true });
 }
 
-function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags }) {
+function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags, onOpenGallery }) {
   const menu = useMenu();
   const [open, setOpen] = useState(false);
   const tags = tagsOf(entry);
+  const gallery = isGallery(entry);
   const text = entry.description || '';
   const long = text.length > LONG || text.split(/\n+/).filter(s => s.trim()).length > 5;
   const paragraphs = text.split(/\n+/).filter(s => s.trim());
@@ -49,6 +51,7 @@ function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags }) {
     title: entry.subject,
     sub: `${name} · ${when(entry.created_at || entry.updated_at)}`,
     items: [
+      gallery && { icon: 'image', label: 'Open gallery', onClick: onOpenGallery },
       { icon: 'edit', label: 'Edit', onClick: onEdit },
       long && { icon: open ? 'chevronUp' : 'chevronDown', label: open ? 'Show less' : 'Show more', onClick: () => setOpen(o => !o) },
       '-',
@@ -95,6 +98,7 @@ function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags }) {
       </header>
 
       <h2 className="ctxb-title">{entry.subject}</h2>
+      {gallery && <GalleryCard entry={entry} onOpen={onOpenGallery} />}
 
       {paragraphs.length > 0 && (
         <div className={`ctxb-body ${long && !open ? 'is-folded' : ''}`}>
@@ -168,6 +172,8 @@ export default function Context() {
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState([]);
   const [sheet, setSheet] = useState(null); // null | { entry }
+  const [gallerySheet, setGallerySheet] = useState(null); // null | { entry: entry|null }
+  const [boardId, setBoardId] = useState(null); // gallery open as a board
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [flashId, setFlashId] = useState(null);
@@ -217,6 +223,7 @@ export default function Context() {
   }, [flashId, loading, entries]);
 
   const byId = useMemo(() => new Map(members.map(m => [m.id, m])), [members]);
+  const boardEntry = boardId ? entries.find(e => e.id === boardId) : null;
   const teamTags = useMemo(() => teamTagsFrom(entries), [entries]);
   const tagCounts = useMemo(() => {
     const m = new Map();
@@ -273,6 +280,9 @@ export default function Context() {
       {!isPhone && (
         <SearchInput inputRef={searchRef} value={search} onChange={setSearch} placeholder="Search the board" className="ctx-topsearch" />
       )}
+      <button type="button" className="btn" onClick={() => setGallerySheet({ entry: null })} disabled={!activeTeamId}>
+        <Icon name="image" size={15} />{isPhone ? 'Gallery' : 'New gallery'}
+      </button>
       <button type="button" className="btn btn-primary" onClick={() => composerRef.current?.open()} disabled={!activeTeamId}>
         <Icon name="plus" size={15} />{isPhone ? 'Post' : 'New post'}
       </button>
@@ -381,7 +391,8 @@ export default function Context() {
                 flash={flashId === e.id}
                 activeTags={activeTags}
                 onTag={toggleTagFilter}
-                onEdit={() => setSheet({ entry: e })}
+                onEdit={() => (isGallery(e) ? setGallerySheet({ entry: e }) : setSheet({ entry: e }))}
+                onOpenGallery={() => setBoardId(e.id)}
                 onDelete={() => setConfirmDelete(e)}
               />
             ))}
@@ -398,6 +409,17 @@ export default function Context() {
           onSaved={(row) => { if (row?.id) setFlashId(row.id); }}
         />
       )}
+
+      {gallerySheet && (
+        <GalleryDialog
+          key={gallerySheet.entry?.id || 'new'}
+          entry={gallerySheet.entry}
+          onClose={() => setGallerySheet(null)}
+          onSaved={(row) => { if (row?.id) setFlashId(row.id); }}
+        />
+      )}
+
+      {boardEntry && <InspoBoard key={boardEntry.id} entry={boardEntry} onClose={() => setBoardId(null)} />}
 
       {confirmDelete && (
         <ConfirmDialog

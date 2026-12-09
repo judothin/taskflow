@@ -1,0 +1,149 @@
+/* ══════════════════════════════════════════════════════════════
+   Inspo galleries (components/InspoGallery.js). Prefixes:
+   .ig- the card and the create dialog, .ib- the zoomable board.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Create / edit dialog ── */
+.ig-form { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+.ig-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+.ig-proj { flex-shrink: 0; max-width: 200px; }
+.ig-error { margin-right: auto; color: var(--danger); font-size: var(--fs-sm); }
+
+.ig-drop {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  padding: 12px;
+  background: var(--surface-2);
+  transition: border-color var(--dur-2) ease, background var(--dur-2) ease;
+}
+.ig-drop.is-over { border-color: var(--accent); background: var(--accent-soft); }
+.ig-drop-cta {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; padding: 22px 12px;
+  color: var(--text-3); font-size: var(--fs-md);
+  border-radius: var(--r);
+}
+.ig-drop-cta:hover { color: var(--text); background: var(--hover); }
+.ig-drop-cta strong { color: var(--text); font-weight: 600; }
+
+.ig-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+.ig-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.ig-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-thumb.is-loading .skel { position: absolute; inset: 0; border-radius: 0; }
+.ig-thumb-x {
+  position: absolute; top: 5px; right: 5px;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.6); color: #fff;
+  opacity: 0; transition: opacity var(--dur-1) ease;
+}
+.ig-thumb:hover .ig-thumb-x, .ig-thumb-x:focus-visible { opacity: 1; }
+
+/* ── Card on the Context board ── */
+.ig-collage {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-top: 12px;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  cursor: zoom-in;
+  aspect-ratio: 4 / 3;
+}
+.ig-collage.n-1 { grid-template-columns: 1fr; }
+.ig-collage.n-2 { grid-template-columns: 1fr 1fr; }
+.ig-collage.n-3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.ig-collage.n-3 .ig-collage-cell:first-child { grid-row: span 2; }
+.ig-collage.n-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.ig-collage-cell { position: relative; min-height: 0; overflow: hidden; background: var(--surface-3); }
+.ig-collage-cell img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 0.5s var(--ease-out);
+}
+.ig-collage:hover .ig-collage-cell img { transform: scale(1.04); }
+.ig-more {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.5); color: #fff;
+  font-size: 22px; font-weight: 700;
+}
+.ig-card-meta { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: var(--fs-sm); color: var(--text-3); flex-wrap: wrap; }
+.ig-count, .ig-card-proj { display: inline-flex; align-items: center; gap: 6px; }
+.ig-card-proj { color: var(--text-2); }
+
+/* ── The board ── */
+.ib {
+  position: fixed; inset: 0; z-index: 900;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  animation: ib-in 0.22s var(--ease-out);
+}
+@keyframes ib-in { from { opacity: 0; transform: scale(0.985); } }
+.ib-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: 52px; padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-solid);
+  flex-shrink: 0;
+}
+.ib-title { display: flex; align-items: center; gap: 9px; min-width: 0; font-weight: 600; font-size: 15px; }
+.ib-count {
+  padding: 1px 7px; border-radius: var(--r-pill);
+  background: var(--surface-3); color: var(--text-3);
+  font-size: var(--fs-xs); font-weight: 600;
+}
+.ib-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ib-hint { font-size: var(--fs-sm); color: var(--text-4); margin-right: 6px; }
+.ib-zoom { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r); }
+.ib-pct { min-width: 54px; justify-content: center; font-size: var(--fs-sm); }
+
+.ib-stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background-color: var(--bg-app);
+  background-image: radial-gradient(circle, var(--border-strong) 1px, transparent 1.2px);
+  background-size: var(--grid) var(--grid);
+}
+.ib-stage.is-panning { cursor: grabbing; }
+.ib-stage.is-over { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.ib-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.ib-item {
+  position: absolute;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 12px 32px rgba(0, 0, 0, 0.14);
+  background: var(--surface-3);
+  cursor: grab;
+  transition: box-shadow var(--dur-2) ease;
+}
+.ib-item img { display: block; width: 100%; height: auto; pointer-events: none; }
+.ib-item.is-moving {
+  cursor: grabbing;
+  z-index: 2;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25), 0 28px 60px rgba(0, 0, 0, 0.3);
+}
+.ib-stage.is-moving .ib-item:not(.is-moving) { pointer-events: none; }
+.ib-drop-note {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: var(--r-pill);
+  background: var(--ink); color: var(--ink-text);
+  font-size: var(--fs-sm); font-weight: 600;
+  pointer-events: none;
+}
