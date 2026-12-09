@@ -4,8 +4,12 @@
 #
 # The app shows the live site, so web changes reach it on every push without
 # a new build (it reloads itself when a new Vercel deploy is live). A new
-# release is only needed when the app itself (desktop/) changes. Run it by
-# hand from the Actions tab for the first release.
+# release is only needed when the app itself (desktop/) changes. It can also
+# be run by hand from the Actions tab.
+#
+# Order matters: the release is made first as a draft, both builds upload
+# into it, then it's published. (Letting each upload create the release
+# races, and GitHub rejects the loser.)
 name: Desktop app
 
 on:
@@ -23,8 +27,19 @@ concurrency:
   group: desktop-release
   cancel-in-progress: false
 
+env:
+  VERSION: 1.0.${{ github.run_number }}
+
 jobs:
-  release:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "TaskFlow $VERSION" --notes "TaskFlow desktop app $VERSION."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +48,7 @@ jobs:
     defaults:
       run:
         working-directory: desktop
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,10 +57,27 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
-      # Each run is a new version (1.0.<run number>), so installed apps see it as newer.
-      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version --allow-same-version
+      # Each run is a new version, so installed apps see it as newer.
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
       - run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # No signing certificate: builds are unsigned.
           CSC_IDENTITY_AUTO_DISCOVERY: false
+
+  publish:
+    needs: build
+    # Publish whatever built (Windows still ships if the Mac build fails).
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      # Only if an installer made it; otherwise the draft is left for a look.
+      - run: |
+          assets=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          echo "$assets"
+          if ! echo "$assets" | grep -Eq 'TaskFlow-Setup\.exe$|TaskFlow\.dmg$'; then
+            echo "No installer was uploaded; leaving v$VERSION as a draft."; exit 1
+          fi
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
