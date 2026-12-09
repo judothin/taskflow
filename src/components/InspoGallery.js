@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -287,7 +287,19 @@ export function InspoBoard({ entry, onClose, canEdit = true }) {
     const k = clamp(Math.min((r.width - pad * 2) / b.w, (r.height - pad * 2) / b.h), MIN_K, 2);
     setView({ k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k });
   }, []);
-  useLayoutEffect(() => { fit(); }, [fit]);
+  // Fit everything once the board has a size (it mounts before it's on screen).
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return undefined;
+    let done = false;
+    const ro = new ResizeObserver(() => {
+      if (done || el.clientWidth < 10 || el.clientHeight < 10) return;
+      done = true;
+      fit();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
 
   const zoomAt = useCallback((factor, cx, cy) => {
     setView(v => {
