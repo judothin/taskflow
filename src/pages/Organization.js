@@ -239,10 +239,13 @@ export default function Organization() {
 
   const items = useMemo(() => TABS.map(t => ({ ...t, count: t.value === 'teams' ? teams.length || null : null })), [teams.length]);
 
+  // Everyone else: the members list, invites, and switching, creating or
+  // joining organizations (what used to be Settings → Organizations).
   if (!isAdmin) {
     return (
-      <div className="page">
-        <Empty icon="lock" title="Owners and admins only">Ask an owner or admin of {activeTeam?.name || 'your organization'} to change teams or project access.</Empty>
+      <div className="page org">
+        <PageHeader eyebrow="Organization" title={activeTeam?.name || 'Organization'} sub="Who’s in it, and switching, creating or joining organizations." />
+        <TeamSettings />
       </div>
     );
   }

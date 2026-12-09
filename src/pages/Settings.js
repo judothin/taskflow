@@ -7,7 +7,6 @@ import { usePets } from '../context/PetContext';
 import { useThemeCustomization } from '../context/ThemeCustomizationContext';
 import { Icon, Segmented, ConfirmDialog, initialsOf, longDate, toast } from '../ui';
 import AvatarCrop from '../components/AvatarCrop';
-import TeamSettings from '../components/TeamSettings';
 import SubtaskPresetsCard from '../components/SubtaskPresetsCard';
 import HotkeySettings from '../components/HotkeySettings';
 import ColorSwatches, { PERSON_COLORS } from '../components/ColorSwatches';
@@ -708,6 +707,10 @@ function AccessibilitySection() {
 export default function Settings() {
   const [params, setParams] = useSearchParams();
   const section = resolveSettingsSection(params.get('section'));
+  // Organizations moved to the Organization page.
+  const navigateTo = useNavigate();
+  const movedToOrg = params.get('section') === 'teams';
+  useEffect(() => { if (movedToOrg) navigateTo('/organization?tab=settings', { replace: true }); }, [movedToOrg, navigateTo]);
   const current = SECTIONS.find(s => s.id === section);
 
   // One highlight that glides to the active item — measured, so it works for
@@ -782,7 +785,6 @@ export default function Settings() {
 
           {section === 'profile' && <ProfileSection />}
           {section === 'account' && <AccountSection />}
-          {section === 'teams' && <TeamSettings />}
           {section === 'presets' && <SubtaskPresetsCard />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'accessibility' && <AccessibilitySection />}

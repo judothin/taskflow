@@ -139,7 +139,7 @@ function AppRoutes() {
         <Route path="stats" element={<Navigate to={HOME} replace />} />
         <Route path="quicklog" element={<Navigate to={HOME} replace />} />
         <Route path="go-live" element={<Navigate to="/review?tab=approved" replace />} />
-        <Route path="teams" element={<Navigate to="/settings?section=teams" replace />} />
+        <Route path="teams" element={<Navigate to="/organization?tab=settings" replace />} />
         <Route path="appearance" element={<Navigate to="/settings?section=appearance" replace />} />
         <Route path="*" element={<Navigate to={HOME} replace />} />
       </Route>

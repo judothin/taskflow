@@ -215,7 +215,7 @@ function Rail({ nav }) {
   // Everything in the rail is a block you can drag anywhere in it. The
   // spacer is the stretch that pins whatever is under it to the bottom.
   const foot = [
-    ...(isAdmin ? [{ to: '/organization', label: 'Organization', tip: 'Organization & teams', icon: 'users' }] : []),
+    { to: '/organization', label: 'Organization', tip: 'Organization & teams', icon: 'users' },
     { to: '/settings', label: 'Settings', icon: 'settings' },
   ];
   const defaults = ['brand', 'create', ...nav.map(n => n.to), 'projects', 'spacer', ...foot.map(n => n.to)];
@@ -280,7 +280,7 @@ function Rail({ nav }) {
             ))}
             <MenuSep />
             {isAdmin && <MenuItem icon="settings" onClick={() => navigate('/organization')}>Organization settings</MenuItem>}
-            <MenuItem icon="plus" onClick={() => navigate('/settings?section=teams')}>Add or join an organization</MenuItem>
+            <MenuItem icon="plus" onClick={() => navigate('/organization?tab=settings')}>Add or join an organization</MenuItem>
           </Menu>
         </>
       ));

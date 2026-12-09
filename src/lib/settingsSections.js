@@ -23,12 +23,6 @@ export const SETTINGS_SECTIONS = [
     icon: 'lock',
   },
   {
-    id: 'teams',
-    label: 'Organizations',
-    blurb: 'Switch, create or join organizations; members, invites and the guest portal.',
-    icon: 'users',
-  },
-  {
     id: 'presets',
     label: 'Subtask presets',
     blurb: 'Reusable checklists your team can drop into any task.',
