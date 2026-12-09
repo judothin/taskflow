@@ -6,7 +6,7 @@ import { useTeam } from '../context/TeamContext';
 import { OPEN_SEND_FOR_REVIEW, queueChanged, tasksChanged } from '../lib/events';
 import { myFocusRow, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { fetchTeamMembers } from '../lib/teams';
-import { createReview, fetchDefaultReviewers, isUrl } from '../lib/reviews';
+import { createReview, fetchDefaultReviewers, isUrl, resubmitReview } from '../lib/reviews';
 import { taskTitle } from '../lib/taskText';
 import { Dialog, Icon, toast, fullName } from '../ui';
 import { ReviewerPick } from '../pages/Review';
@@ -68,13 +68,26 @@ export default function SendForReviewHost() {
     const on = async (e) => {
       const t = e.detail;
       if (!t?.id) return;
-      // Already waiting on a review? Open that instead of making another.
+      // Its review so far, if it has one that isn't live yet.
       const { data: open } = await supabase.from('review_posts')
-        .select('id, project_id, status').eq('task_id', t.id).neq('status', 'live')
+        .select('id, project_id, status, round').eq('task_id', t.id).neq('status', 'live')
         .order('created_at', { ascending: false }).limit(1);
-      if (open?.length) {
-        toast('This task is already in review', { icon: 'eye' });
-        navigate(reviewPath(open[0].project_id, open[0].id));
+      const post = open?.[0];
+      const openIt = post ? { label: 'Open', onClick: () => navigate(reviewPath(post.project_id, post.id)) } : null;
+      // Sent back with Needs work: this is the fix going back — a new round.
+      if (post?.status === 'needs_work') {
+        try {
+          await resubmitReview(post.id, '');
+          await leaveFocus(t, activeTeamId, uid);
+          toast(`Sent for review — round ${(post.round || 1) + 1}`, { icon: 'eye', action: openIt });
+        } catch (err) {
+          toast(err.message || 'Could not send it for review.', { icon: 'alert' });
+        }
+        return;
+      }
+      // Still waiting on reviewers, or ready for live: nothing to send.
+      if (post) {
+        toast(post.status === 'approved' ? 'Already reviewed — ready for live' : 'Already waiting on review', { icon: 'eye', action: openIt });
         return;
       }
       // Straight to the default reviewers, no questions.
