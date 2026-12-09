@@ -882,6 +882,9 @@
   display: flex;
   flex-direction: column;
 }
+/* It scrolls, so nothing in it should squash to fit (a long task squeezed
+   the title to nothing). Zero specificity: a part's own flex still wins. */
+:where(.sheet-main > *) { flex-shrink: 0; }
 .sheet-aside {
   width: 372px;
   flex-shrink: 0;

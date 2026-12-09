@@ -395,16 +395,19 @@ export default function Dashboard() {
   const inReview = useMemo(() => new Set(reviewPosts
     .filter(p => p.task_id && (p.status === 'pending' || p.status === 'approved'))
     .map(p => p.task_id)), [reviewPosts]);
-  const shownTasks = useMemo(() => (inReview.size ? tasks.filter(t => !inReview.has(t.id)) : tasks), [tasks, inReview]);
+  const shownTasks = useMemo(() => (inReview.size ? tasks.filter(t => t.status === 'completed' || !inReview.has(t.id)) : tasks), [tasks, inReview]);
 
   // A project shows its tasks. Home shows yours: assigned to you, or
   // completed with your name on it.
-  const projTasks = useMemo(() => {
-    if (isProject) return routeProject === 'all' ? shownTasks : shownTasks.filter(t => t.project_id === routeProject);
+  // Stats (done today, the month, the Dashboard tab) count everything, in
+  // review or not; the lists and board leave in-review tasks out.
+  const statTasks = useMemo(() => {
+    if (isProject) return routeProject === 'all' ? tasks : tasks.filter(t => t.project_id === routeProject);
     const me = (myName || '').toLowerCase();
-    return shownTasks.filter(t => isAssignedTo(t, user?.id)
+    return tasks.filter(t => isAssignedTo(t, user?.id)
       || (t.status === 'completed' && me && (t.completed_by || '').toLowerCase().split(',').map(x => x.trim()).includes(me)));
-  }, [shownTasks, isProject, routeProject, user?.id, myName]);
+  }, [tasks, isProject, routeProject, user?.id, myName]);
+  const projTasks = useMemo(() => (inReview.size ? statTasks.filter(t => t.status === 'completed' || !inReview.has(t.id)) : statTasks), [statTasks, inReview]);
   const active = useMemo(() => projTasks.filter(t => t.status !== 'completed'), [projTasks]);
   const completed = useMemo(() => projTasks.filter(t => t.status === 'completed'), [projTasks]);
   const byId = useMemo(() => new Map(shownTasks.map(t => [t.id, t])), [shownTasks]);
@@ -417,7 +420,7 @@ export default function Dashboard() {
     .filter(x => x.t && x.t.status !== 'completed' && inThisProject(x.t)), [queue, byId, inThisProject]);
   const month = new Date();
   // Completion stats count finished tasks and ticked subtasks alike.
-  const finished = useMemo(() => completions(projTasks), [projTasks]);
+  const finished = useMemo(() => completions(statTasks), [statTasks]);
   const monthDone = finished.filter(c => c.date_completed && isSameMonth(new Date(c.date_completed), month));
   const doneToday = finished.filter(c => c.date_completed && isToday(new Date(c.date_completed))).length;
 
@@ -579,7 +582,7 @@ export default function Dashboard() {
       {isProject && pview === 'review' && <Review projectId={routeProject} />}
 
       {isProject && pview === 'dashboard' && (
-        <ProjectStats tasks={projTasks} users={users} ready={fresh} color={project?.color} />
+        <ProjectStats tasks={statTasks} users={users} ready={fresh} color={project?.color} />
       )}
 
       {(!isProject || pview === 'home') && (

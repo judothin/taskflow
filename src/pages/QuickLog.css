@@ -137,3 +137,18 @@
   .qlp { top: 12px; }
   .qlp-in, .qlp-link input { font-size: 16px; }
 }
+
+/* "Log to": a new task, or a done subtask on a task. */
+.ql-pick { max-width: 260px; min-width: 0; }
+.ql-pick b { min-width: 0; }
+.ql-pick.is-on b { color: var(--accent); }
+.ql-pick-btn { max-width: 100%; justify-content: flex-start; }
+.ql-log-to { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.ql-pick-search {
+  width: calc(100% - 8px); margin: 4px 4px 6px; height: 32px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px;
+}
+.ql-pick-search:focus { outline: none; border-color: var(--accent); }
+.ql-pick-list { max-height: 300px; overflow-y: auto; }
+.ql-pick-empty { padding: 8px 10px; font-size: 12.5px; color: var(--text-3); }

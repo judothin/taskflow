@@ -9,6 +9,7 @@ import { searchRank } from '../lib/fuzzySearch';
 import useFlipRows from '../lib/useFlipRows';
 import { openNewTask, openContextMenu, tasksChanged, copyText as copyToClipboard } from '../lib/events';
 import ReviewTask from '../components/ReviewTask';
+import TaskSheet from '../components/TaskSheet';
 import useDraft from '../lib/useDraft';
 import {
   Icon, Sheet, Dialog, ConfirmDialog, Tabs, toast,
@@ -1003,6 +1004,25 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
   );
 }
 
+// A review made from a task opens as the task itself: the same popout,
+// with the review's buttons in its header (components/ReviewActions.js).
+function ReviewTaskSheet({ taskId, users, onClose }) {
+  const [task, setTask] = useState(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    let live = true;
+    supabase.from('tasks').select('*').eq('id', taskId).maybeSingle().then(({ data, error }) => {
+      if (!live) return;
+      if (error || !data) { toast('That task couldn’t be found', { icon: 'alert' }); closeRef.current(); return; }
+      setTask(data);
+    });
+    return () => { live = false; };
+  }, [taskId]);
+  if (!task) return null;
+  return <TaskSheet task={task} users={users} onClose={onClose} />;
+}
+
 // ── List row ──────────────────────────────────────────────────
 // Owners and admins get a handle: drag it (or Alt+↑/↓ on it) on desktop,
 // or tap the arrows on a phone, where drag-and-drop doesn't exist.
@@ -1537,7 +1557,10 @@ export default function Review({ projectId } = {}) {
         </p>
       )}
 
-      {openedPost && (
+      {openedPost?.task_id && (
+        <ReviewTaskSheet key={openedPost.task_id} taskId={openedPost.task_id} users={memberList} onClose={closePost} />
+      )}
+      {openedPost && !openedPost.task_id && (
         <DetailSheet
           post={openedPost}
           members={members}

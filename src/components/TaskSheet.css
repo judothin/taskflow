@@ -98,3 +98,30 @@
 
 /* Edit mode: the upload strip stays slim so comments get the room. */
 .ts-bottom .dropzone-row { min-height: 44px; padding: 8px 14px; }
+
+/* Review buttons in the header (components/ReviewActions.js). */
+.ra { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.ra-btn, .ra-tag, .ra-icon {
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  height: 32px; padding: 0 12px; border-radius: var(--r);
+  font: inherit; font-size: 14px; font-weight: 550;
+}
+.ra-btn {
+  border: 1px solid var(--border-strong); background: none; color: var(--text); cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+.ra-btn:disabled, .ra-icon:disabled { opacity: 0.6; cursor: default; }
+.ra-ok { border-color: var(--success); background: var(--success); color: #fff; }
+.ra-ok:hover:not(:disabled) { filter: brightness(1.08); }
+.ra-warn:hover:not(:disabled) { border-color: var(--warning, #e0a030); background: var(--warning-soft, rgba(224,160,48,0.14)); color: var(--warning, #e0a030); }
+.ra-live { border-color: var(--accent); background: var(--accent); color: #fff; }
+.ra-live:hover:not(:disabled) { filter: brightness(1.08); }
+.ra-btn:not(.ra-ok):not(.ra-live):not(.ra-warn):hover:not(:disabled) { background: var(--hover); }
+.ra-icon { width: 32px; padding: 0; justify-content: center; border: 1px solid transparent; background: none; color: var(--text-3); cursor: pointer; }
+.ra-icon:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.ra-tag { padding: 0 10px; font-size: 13px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); }
+.ra-tag.is-ok { color: var(--success); background: var(--success-soft); border-color: transparent; }
+.ra-tag.is-warn { color: var(--warning, #e0a030); background: var(--warning-soft, rgba(224,160,48,0.14)); border-color: transparent; }
+.ra-tag.is-live { color: var(--accent); }
+.ts-review:hover { border-color: var(--accent); background: var(--accent-soft, rgba(99,102,241,0.14)); color: var(--accent); }
+.ts-review:hover svg { color: var(--accent); }

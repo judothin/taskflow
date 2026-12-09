@@ -14,11 +14,28 @@ import { ReviewerPick } from '../pages/Review';
 const reviewPath = (projectId, postId) =>
   `/projects/${projectId || 'all'}/review?post=${postId}`;
 
+// Make a task's review post: its title, page link and screenshots (the
+// review opens as the task itself, so the post only keeps the note).
+async function postReview(task, teamId, reviewers, note = '') {
+  const page = (task.page || '').trim();
+  const shots = (task.attachments || []).filter(a => a.kind === 'image').map(a => a.url);
+  if (!shots.length && task.png_url) shots.push(task.png_url);
+  return createReview({
+    teamId,
+    projectId: task.project_id,
+    taskId: task.id,
+    title: taskTitle(task),
+    url: isUrl(page) ? page : '',
+    description: note.trim(),
+    screenshots: shots,
+    reviewers,
+  });
+}
+
 /**
- * "Ready for review" on a task (sendForReview(task) from lib/events). Reviews
- * come from tasks now: this makes the task's review post — its title, page
- * link, details and screenshots — and asks only who should review it.
- * Mounted once in the shell.
+ * "Ready for review" on a task (sendForReview(task) from lib/events). Sends
+ * it straight to the team's default reviewers; only when there are none
+ * does it ask who should review it. Mounted once in the shell.
  */
 export default function SendForReviewHost() {
   const { user } = useAuth();
@@ -45,11 +62,26 @@ export default function SendForReviewHost() {
         navigate(reviewPath(open[0].project_id, open[0].id));
         return;
       }
+      // Straight to the default reviewers, no questions.
+      const defaults = (await fetchDefaultReviewers(activeTeamId)) || [];
+      if (defaults.length) {
+        try {
+          const id = await postReview(t, activeTeamId, defaults);
+          toast('Sent for review', {
+            icon: 'eye',
+            action: { label: 'Open', onClick: () => navigate(reviewPath(t.project_id, id)) },
+          });
+        } catch (err) {
+          toast(err.message || 'Could not send it for review.', { icon: 'alert' });
+        }
+        return;
+      }
+      // No defaults yet: ask once who should review it.
       setTask(t); setNote(''); setError(''); setBusy(false); setReviewers(null);
     };
     window.addEventListener(OPEN_SEND_FOR_REVIEW, on);
     return () => window.removeEventListener(OPEN_SEND_FOR_REVIEW, on);
-  }, [navigate]);
+  }, [navigate, activeTeamId]);
 
   useEffect(() => {
     if (!task || !activeTeamId) return undefined;
@@ -70,20 +102,7 @@ export default function SendForReviewHost() {
     if (!picked.length) { setError('Pick at least one reviewer.'); return; }
     setBusy(true); setError('');
     try {
-      const page = (task.page || '').trim();
-      const shots = (task.attachments || []).filter(a => a.kind === 'image').map(a => a.url);
-      if (!shots.length && task.png_url) shots.push(task.png_url);
-      const id = await createReview({
-        teamId: activeTeamId,
-        projectId: task.project_id,
-        taskId: task.id,
-        title: taskTitle(task),
-        url: isUrl(page) ? page : '',
-        // The review sheet shows the task itself, so the post only keeps the note.
-        description: note.trim(),
-        screenshots: shots,
-        reviewers: picked,
-      });
+      const id = await postReview(task, activeTeamId, picked, note);
       setTask(null);
       toast('Sent for review', {
         icon: 'eye',

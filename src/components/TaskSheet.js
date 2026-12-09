@@ -6,7 +6,8 @@ import { awardTaskCreatedXp, awardTaskCompletedXp } from '../lib/xp';
 import { asSubtasks, cleanSubtasks, makeSubtask } from '../lib/subtasks';
 import { assigneesOf, fillSubtaskAssignees } from '../lib/assignees';
 import { taskTitle, taskBodyHtml, isUrl } from '../lib/taskText';
-import { tasksChanged, queueChanged, taskPatched } from '../lib/events';
+import { tasksChanged, queueChanged, taskPatched, sendForReview } from '../lib/events';
+import { deleteReview } from '../lib/reviews';
 import useDraft from '../lib/useDraft';
 import { myFocusRow, addToFocus, removeFromFocus, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { defaultProjectId } from '../lib/projects';
@@ -16,6 +17,7 @@ import {
 } from '../ui';
 import FeedbackEditor from './FeedbackEditor';
 import TaskComments from './TaskComments';
+import ReviewActions, { useTaskReview } from './ReviewActions';
 import SubtaskEditor from './SubtaskEditor';
 import AssigneeSelect from './AssigneeSelect';
 import ProjectSelect from './ProjectSelect';
@@ -89,6 +91,9 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
   const seed = !isEdit ? prefill : null;
   const myName = profile ? `${profile.first_name || ''} ${profile.last_name || ''}`.trim() : '';
   const titleRef = useRef(null);
+  // In review: the header has the review's buttons instead of Mark complete.
+  const review = useTaskReview(isEdit && !isGuest ? task.id : null);
+  const inReview = !!review && review.status !== 'live';
 
   // Typed text is kept as a draft until the task saves (see lib/useDraft).
   // An edit's draft is tied to the task's updated_at, so it's dropped if the
@@ -143,9 +148,16 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
   // Autosize the title.
   useEffect(() => {
     const el = titleRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    if (!el) return undefined;
+    // Measured again next frame: a sheet that mounts before it's laid out
+    // reads 0 and would hide the title.
+    const fit = () => {
+      el.style.height = 'auto';
+      if (el.scrollHeight) el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    const raf = requestAnimationFrame(fit);
+    return () => cancelAnimationFrame(raf);
   }, [form.title]);
   useEffect(() => { if (!isEdit) setTimeout(() => titleRef.current?.focus(), 80); }, [isEdit]);
 
@@ -256,7 +268,11 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     setError('');
     if (!form.title.trim() && !stripHtml(form.feedback)) { fail('Give the task a title.'); titleRef.current?.focus(); return; }
     set('status', 'completed');
+    // Completed while in review (something that isn't for the site): it
+    // leaves Ready for review too. Its comments live on the task.
+    const reviewId = inReview ? review.id : null;
     await save({ status: 'completed', completed_by: myName || 'Someone' });
+    if (reviewId) deleteReview(reviewId).catch(() => {});
   };
 
   const save = async (overrides = {}) => {
@@ -435,9 +451,18 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
           task.status === 'completed' ? (
             <span className="ts-complete is-done"><Icon name="check" size={14} stroke={2.6} />Completed</span>
           ) : (
-            <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}>
-              <Icon name="check" size={14} stroke={2.6} />Mark complete
-            </button>
+            <span className="ra">
+              {inReview && <ReviewActions post={review} />}
+              <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}
+                title={inReview ? 'Done, and not for the site: completes it and takes it out of review' : undefined}>
+                <Icon name="check" size={14} stroke={2.6} />Mark complete
+              </button>
+              {!inReview && (
+                <button type="button" className="ts-complete ts-review" onClick={() => sendForReview(task)} disabled={saving}>
+                  <Icon name="eye" size={14} />Ready for review
+                </button>
+              )}
+            </span>
           )
         ) : null}
         onClose={close}

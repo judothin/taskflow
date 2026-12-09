@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers } from '../lib/teams';
 import { awardTaskCreatedXp, awardTaskCompletedXp } from '../lib/xp';
-import { tasksChanged } from '../lib/events';
+import { tasksChanged, taskPatched, openTask } from '../lib/events';
+import { asSubtasks, makeSubtask, setSubtaskDone, sortSubtasks } from '../lib/subtasks';
+import { taskTitle } from '../lib/taskText';
 import FeedbackEditor from '../components/FeedbackEditor';
 import useDraft from '../lib/useDraft';
 import { defaultProjectId } from '../lib/projects';
@@ -22,7 +24,8 @@ import './QuickLog.css';
 // mounts <QuickLogModal onClose />. It opens as a one-line box (say what you
 // did, optionally a link, Enter); "More details" swaps it for the full sheet
 // with what's typed carried over. QuickLogForm is the full form without the
-// sheet around it, for embedding.
+// sheet around it, for embedding. Pick a task ("Log to") and what you did
+// goes on it as a ticked subtask instead of becoming a task of its own.
 // ══════════════════════════════════════════════════════════════
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,6 +55,9 @@ function useQuickLog({ onLogged }) {
   const [errorKey, setErrorKey] = useState(0);
   const [editorKey, setEditorKey] = useState(0);
   const [count, setCount] = useState(0);
+  // The task this goes on as a done subtask: { id, title }, or null for a
+  // task of its own. Kept between logs, like the page and people.
+  const [parent, setParent] = useState(null);
 
   useEffect(() => {
     if (!activeTeamId) return;
@@ -72,6 +78,7 @@ function useQuickLog({ onLogged }) {
 
     setSaving(true);
     setError('');
+    if (parent) return addAsSubtask();
     const now = new Date().toISOString();
     const who = completedBy.join(', ');
     const body = plain(feedback) ? feedback : '';
@@ -116,13 +123,97 @@ function useQuickLog({ onLogged }) {
     return true;
   };
 
+  // A ticked subtask on the picked task, with the people who did it on it.
+  // Read the task fresh so subtasks added since the picker opened are kept.
+  async function addAsSubtask() {
+    const text = title.trim();
+    const ids = (members || []).filter(m => completedBy.includes(fullName(m))).map(m => m.id);
+    const { data: t, error: readErr } = await supabase.from('tasks').select('id, subtasks').eq('id', parent.id).single();
+    if (readErr) { setSaving(false); fail(readErr.message); return false; }
+    const now = new Date().toISOString();
+    const subtasks = sortSubtasks([...asSubtasks(t.subtasks), setSubtaskDone(makeSubtask(text, ids), true)]);
+    const { error: err } = await supabase.from('tasks').update({ subtasks, updated_at: now }).eq('id', parent.id);
+    setSaving(false);
+    if (err) { fail(err.message); return false; }
+    taskPatched(parent.id, { subtasks, updated_at: now });
+    tasksChanged();
+    setCount(c => c + 1);
+    draft.clear({ ...d, title: '', feedback: '' });
+    setEditorKey(k => k + 1);
+    onLogged?.({ title: text, parent });
+    return true;
+  }
+
   return {
+    parent, setParent, activeTeamId,
     members, myName, title, setTitle, page, setPage, feedback, setFeedback, completedBy, togglePerson,
     roi, setRoi, complexity, setComplexity, another, setAnother, saving, error, errorKey, editorKey, count, submit,
   };
 }
 
 // ── Pieces shared by the sheet and the bare form ─────────────
+// "Log to": a task of its own, or a subtask on an open task (searchable).
+function TaskPick({ f, className = 'qlp-by' }) {
+  const menu = useMenu();
+  const [tasks, setTasks] = useState(null);
+  const [q, setQ] = useState('');
+  const searchRef = useRef(null);
+  const { activeTeamId } = f;
+  // The menu is placed after it mounts, so focus once it's on screen.
+  useEffect(() => {
+    if (!menu.open) return undefined;
+    const id = setTimeout(() => searchRef.current?.focus(), 30);
+    return () => clearTimeout(id);
+  }, [menu.open]);
+  useEffect(() => {
+    if (!menu.open || !activeTeamId) return undefined;
+    let live = true;
+    setQ('');
+    supabase.from('tasks').select('id, title, feedback, page, status, updated_at')
+      .eq('team_id', activeTeamId).neq('status', 'completed')
+      .order('updated_at', { ascending: false }).limit(400)
+      .then(({ data }) => { if (live) setTasks((data || []).map(t => ({ id: t.id, title: taskTitle(t), page: t.page || '' }))); });
+    return () => { live = false; };
+  }, [menu.open, activeTeamId]);
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/s+/).filter(Boolean);
+    return (tasks || []).filter(t => words.every(w => `${t.title} ${t.page}`.toLowerCase().includes(w))).slice(0, 40);
+  }, [tasks, q]);
+  f.pickOpen = menu.open;
+  const pick = (t) => { f.setParent(t); menu.close(); };
+  return (
+    <>
+      <button ref={menu.anchorRef} type="button" className={`${className} ql-pick ${f.parent ? 'is-on' : ''}`} onClick={menu.toggle}
+        title="Log it as its own task, or as a done subtask on a task">
+        {f.parent
+          ? <>to <b className="truncate">{f.parent.title}</b></>
+          : <>as <b>a new task</b></>}
+        <Icon name="chevronDown" size={12} />
+      </button>
+      <Menu {...menu.props} width={340} className="ql-pick-menu">
+        <input
+          ref={searchRef}
+          className="ql-pick-search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); pick(shown[0]); } }}
+          placeholder="Find a task to add it to…"
+          aria-label="Find a task"
+        />
+        <MenuItem icon="plus" checked={!f.parent} onClick={() => pick(null)}>A new task (completed)</MenuItem>
+        <MenuLabel>As a done subtask on</MenuLabel>
+        <div className="ql-pick-list">
+          {tasks === null ? <div className="ql-pick-empty">Loading…</div>
+            : shown.length === 0 ? <div className="ql-pick-empty">No open tasks match.</div>
+              : shown.map(t => (
+                <MenuItem key={t.id} checked={f.parent?.id === t.id} onClick={() => pick(t)}>{t.title}</MenuItem>
+              ))}
+        </div>
+      </Menu>
+    </>
+  );
+}
+
 function MainFields({ f, titleRef }) {
   const grow = (el) => { if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } };
   return (
@@ -137,6 +228,7 @@ function MainFields({ f, titleRef }) {
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) e.preventDefault(); }}
         aria-label="What did you finish?"
       />
+      {!f.parent && (<>
       <label className="link-field ql-page">
         <Icon name="link" size={15} />
         <input
@@ -154,6 +246,7 @@ function MainFields({ f, titleRef }) {
           placeholder="Any detail worth keeping — what changed, where, anything to remember… (optional)"
         />
       </div>
+      </>)}
     </>
   );
 }
@@ -219,12 +312,13 @@ export function QuickLogForm({ onLogged }) {
           {f.count === 1 ? 'Logged as completed.' : `${f.count} tasks logged as completed.`}
         </div>
       )}
+      <div className="ql-log-to"><span className="t-3">Log</span><TaskPick f={f} /></div>
       <MainFields f={f} />
       <div>
         <SheetLabel>Completed by</SheetLabel>
         <People f={f} />
       </div>
-      <Choices f={f} />
+      {!f.parent && <Choices f={f} />}
       <ErrorLine f={f} />
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={f.saving}>
         {f.saving ? <span className="spinner" /> : 'Log as completed'}
@@ -236,7 +330,7 @@ export function QuickLogForm({ onLogged }) {
 /** The one-line box: what you did, an optional link, Enter. */
 function QuickLogPop({ f, titleRef, onClose, onMore, onSubmit }) {
   const people = useMenu();
-  useEscapeStack(() => { if (!people.open) onClose(); });
+  useEscapeStack(() => { if (!people.open && !f.pickOpen) onClose(); });
   const grow = (el) => { if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 180)}px`; } };
   const by = f.completedBy.length === 0 ? 'nobody'
     : f.completedBy.length > 1 ? `${f.completedBy.length} people`
@@ -262,6 +356,7 @@ function QuickLogPop({ f, titleRef, onClose, onMore, onSubmit }) {
           />
           <button type="button" className="qlp-more" onClick={onMore} title="Open the full form, with what you've typed">More details</button>
         </div>
+        {!f.parent && (
         <label className="qlp-link">
           <Icon name="link" size={15} />
           <input
@@ -273,6 +368,7 @@ function QuickLogPop({ f, titleRef, onClose, onMore, onSubmit }) {
             spellCheck={false}
           />
         </label>
+        )}
         {f.error && <div key={f.errorKey} className="qlp-err wiggle" role="alert">{f.error}</div>}
         <div className="qlp-foot">
           <button ref={people.anchorRef} type="button" className="qlp-by" onClick={people.toggle} title="Who did it">
@@ -289,6 +385,7 @@ function QuickLogPop({ f, titleRef, onClose, onMore, onSubmit }) {
               );
             })}
           </Menu>
+          <TaskPick f={f} />
           {f.count > 0 && <span key={f.count} className="qlp-count bump">{f.count} logged</span>}
           <span className="spacer" />
           <label className="qlp-another" title="Keep the box open after logging, to log several in a row">
@@ -309,6 +406,12 @@ export default function QuickLogModal({ onClose }) {
   const titleRef = useRef(null);
   const anotherRef = useRef(false);
   const onLogged = useCallback((row) => {
+    if (row.parent) {
+      toast(`Added to “${row.parent.title.slice(0, 40)}” as done`, {
+        action: { label: 'Open', onClick: () => openTask(row.parent.id) },
+      });
+      return;
+    }
     toast(anotherRef.current ? `Logged “${row.title.slice(0, 40)}”` : 'Logged as completed', {
       action: { label: 'View', onClick: () => navigate('/completed') },
     });
@@ -347,10 +450,14 @@ export default function QuickLogModal({ onClose }) {
       aside={(
         <>
           <div>
+            <SheetLabel sub="A new task, or a done subtask on one">Log to</SheetLabel>
+            <TaskPick f={f} className="btn btn-sm ql-pick-btn" />
+          </div>
+          <div>
             <SheetLabel sub="Everyone picked shares the credit">Completed by</SheetLabel>
             <People f={f} />
           </div>
-          <Choices f={f} />
+          {!f.parent && <Choices f={f} />}
           <div className="sheet-aside-sep" />
           <CheckRow
             checked={f.another}
@@ -362,7 +469,7 @@ export default function QuickLogModal({ onClose }) {
       )}
       footer={(
         <>
-          <span className="sheet-foot-note hide-phone">Lands in Completed, stamped now</span>
+          <span className="sheet-foot-note hide-phone">{f.parent ? 'Added as a ticked subtask, stamped now' : 'Lands in Completed, stamped now'}</span>
           <span className="spacer" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={submit} disabled={f.saving}>
