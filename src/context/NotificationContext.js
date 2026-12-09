@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { useTeam } from './TeamContext';
 import { fetchUserPrefs, saveUserPrefs, saveUserPrefsDebounced } from '../lib/userPrefs';
+import { desktopApp, desktopNotify, inDesktopApp } from '../lib/desktop';
 import { taskTitle } from '../lib/taskText';
 
 // ── Notification types ──────────────────────────────────────
@@ -52,6 +53,7 @@ const DEFAULT_SETTINGS = {
     review_request: true, review_decision: true, review_comment: true,
   },
   desktop: false,            // browser alerts for new notifications while TaskFlow is in the background
+  desktopApp: true,          // native alerts in the desktop app (desktop/), while its window isn't in front
   completedScope: 'all',     // 'all' | 'selected'
   completedPeople: [],       // names matched against tasks.completed_by when scope === 'selected'
   includeSelf: false,        // notify me about things *I* do — off by default (people rarely want to be pinged for their own actions)
@@ -531,6 +533,17 @@ export function NotificationProvider({ children }) {
     if (!knownRef.current) { knownRef.current = new Set(visible.map(n => n.id)); return; }
     const fresh = visible.filter(n => !knownRef.current.has(n.id));
     fresh.forEach(n => knownRef.current.add(n.id));
+    // The desktop app: native alerts whenever its window isn't the one you're in.
+    if (inDesktopApp()) {
+      if (settings.desktopApp === false) return;
+      fresh.filter(n => !n.read && Date.now() - new Date(n.createdAt).getTime() < 10 * 60000).slice(0, 3).forEach(n => {
+        const d = n.data || {};
+        const path = d.kind === 'task' && d.task?.id ? `/tasks/${d.task.id}`
+          : d.kind === 'review' && d.postId ? `/review?post=${d.postId}` : '/inbox';
+        desktopNotify({ title: n.from ? `${n.from} · ${NOTIF_TYPES[n.type]?.label || ''}` : NOTIF_TYPES[n.type]?.label || 'TaskFlow', body: n.title, path });
+      });
+      return;
+    }
     if (!settings.desktop || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     if (document.visibilityState === 'visible') return;
     fresh.filter(n => !n.read && Date.now() - new Date(n.createdAt).getTime() < 10 * 60000).slice(0, 3).forEach(n => {
@@ -541,7 +554,10 @@ export function NotificationProvider({ children }) {
         alert.onclick = () => { window.focus(); window.location.assign('/inbox'); };
       } catch { /* some browsers only allow alerts from a service worker */ }
     });
-  }, [items, visible, settings.desktop]);
+  }, [items, visible, settings.desktop, settings.desktopApp]);
+
+  // The desktop app's taskbar / dock count.
+  useEffect(() => { desktopApp()?.setBadge(unreadCount); }, [unreadCount]);
 
   return (
     <NotificationContext.Provider value={{

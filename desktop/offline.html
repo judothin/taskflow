@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>TaskFlow</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: grid; place-items: center;
+      background: #0d0d0f; color: #ededee;
+      font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif;
+    }
+    .box { text-align: center; max-width: 340px; padding: 24px; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p { margin: 0 0 18px; color: #9a9aa2; }
+    button {
+      height: 36px; padding: 0 16px; border: 0; border-radius: 8px;
+      background: #7c4dff; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Can't reach TaskFlow</h1>
+    <p>Check your connection. TaskFlow will try again on its own.</p>
+    <button onclick="location.href = new URLSearchParams(location.search).get('url') || 'https://palmer-taskflow.vercel.app'">Try again</button>
+  </div>
+  <script>
+    setTimeout(() => { location.href = new URLSearchParams(location.search).get('url') || 'https://palmer-taskflow.vercel.app'; }, 15000);
+  </script>
+</body>
+</html>

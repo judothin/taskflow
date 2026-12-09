@@ -1,0 +1,82 @@
+{
+  "name": "taskflow-desktop",
+  "productName": "TaskFlow",
+  "version": "1.0.0",
+  "description": "TaskFlow for Windows and Mac",
+  "author": "Palmer Industries",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "release": "electron-builder --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.palmerindustries.taskflow",
+    "productName": "TaskFlow",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "TaskFlow-Setup.${ext}",
+      "shortcutName": "TaskFlow"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "TaskFlow-${arch}.${ext}"
+    },
+    "dmg": {
+      "artifactName": "TaskFlow.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "judothin",
+        "repo": "taskflow",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

@@ -5,6 +5,7 @@ import { useTeam } from './TeamContext';
 import { fetchChats, previewOf } from '../lib/chat';
 import { cachedTeamMembers, fetchTeamMembers } from '../lib/teams';
 import { peek, keep } from '../lib/instant';
+import { desktopNotify } from '../lib/desktop';
 import { toast } from '../ui';
 
 // ══════════════════════════════════════════════════════════════
@@ -86,6 +87,7 @@ export function ChatProvider({ children }) {
         if (!known) { refresh(); return; }
         if (m.user_id !== uid && !muted && openRef.current !== m.chat_id) {
           const who = peopleRef.current[m.user_id]?.name || 'New message';
+          desktopNotify({ title: who, body: previewOf(m, uid) || 'Sent something', path: `/messages/${m.chat_id}` });
           toast(`${who}: ${previewOf(m, uid) || 'sent something'}`.slice(0, 120), {
             icon: 'message',
             action: { label: 'Open', onClick: () => navRef.current?.(`/messages/${m.chat_id}`) },

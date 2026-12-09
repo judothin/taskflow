@@ -1,0 +1,50 @@
+# Builds the TaskFlow desktop app and publishes it as a GitHub release, which
+# the installed apps pick up as an update (electron-updater) and Settings →
+# Desktop app links to for downloads.
+#
+# The app shows the live site, so web changes reach it on every push without
+# a new build (it reloads itself when a new Vercel deploy is live). A new
+# release is only needed when the app itself (desktop/) changes. Run it by
+# hand from the Actions tab for the first release.
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      # Each run is a new version (1.0.<run number>), so installed apps see it as newer.
+      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version --allow-same-version
+      - run: npx electron-builder --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # No signing certificate: builds are unsigned.
+          CSC_IDENTITY_AUTO_DISCOVERY: false

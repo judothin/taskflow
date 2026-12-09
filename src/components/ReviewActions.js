@@ -23,7 +23,7 @@ export function useTaskReview(taskId) {
  * work. Once decided: Mark live, or Resubmit (the author or an admin), and
  * undo. Everyone else sees where it stands.
  */
-export default function ReviewActions({ post }) {
+export default function ReviewActions({ post, stacked = false }) {
   const { user } = useAuth();
   const { isAdmin } = useTeam();
   const uid = user?.id;
@@ -38,12 +38,12 @@ export default function ReviewActions({ post }) {
     setBusy(false);
   };
   const undo = () => act(() => reopenReview(post.id), 'Decision undone', { icon: 'undo' });
-  const tag = (cls, icon, text) => <span className={`ra-tag ${cls}`}>{icon && <Icon name={icon} size={14} stroke={2.4} />}{text}</span>;
+  const tag = (cls, icon, text) => <span className={`ra-tag ${cls} ${stacked ? 'is-block' : ''}`}>{icon && <Icon name={icon} size={14} stroke={2.4} />}{text}</span>;
 
   if (post.status === 'pending') {
     if (!isReviewer) return tag('is-wait', 'clock', REVIEW_STATUS.pending.label);
     return (
-      <span className="ra">
+      <span className={`ra ${stacked ? 'is-stacked' : ''}`}>
         <button type="button" className="ra-btn ra-ok" disabled={busy}
           onClick={() => act(() => decideReview(post.id, 'approved'), 'Marked ready for live', { icon: 'check' })}>
           <Icon name="check" size={14} stroke={2.6} />Ready for live
@@ -57,7 +57,7 @@ export default function ReviewActions({ post }) {
   }
   if (post.status === 'approved') {
     return (
-      <span className="ra">
+      <span className={`ra ${stacked ? 'is-stacked' : ''}`}>
         {tag('is-ok', 'check', 'Ready for live')}
         {canGoLive && (
           <button type="button" className="ra-btn ra-live" disabled={busy}
@@ -68,8 +68,8 @@ export default function ReviewActions({ post }) {
           </button>
         )}
         {canGoLive && post.reviewers.length > 0 && (
-          <button type="button" className="ra-icon" disabled={busy} onClick={undo} title="Undo decision" aria-label="Undo decision">
-            <Icon name="undo" size={14} />
+          <button type="button" className={stacked ? 'ra-btn ra-undo' : 'ra-icon'} disabled={busy} onClick={undo} title="Undo decision" aria-label="Undo decision">
+            <Icon name="undo" size={14} />{stacked && 'Undo decision'}
           </button>
         )}
       </span>
@@ -77,7 +77,7 @@ export default function ReviewActions({ post }) {
   }
   if (post.status === 'needs_work') {
     return (
-      <span className="ra">
+      <span className={`ra ${stacked ? 'is-stacked' : ''}`}>
         {tag('is-warn', 'alert', 'Needs work')}
         {canManage && (
           <button type="button" className="ra-btn" disabled={busy}
@@ -86,8 +86,8 @@ export default function ReviewActions({ post }) {
           </button>
         )}
         {(canManage || isReviewer) && (
-          <button type="button" className="ra-icon" disabled={busy} onClick={undo} title="Undo decision" aria-label="Undo decision">
-            <Icon name="undo" size={14} />
+          <button type="button" className={stacked ? 'ra-btn ra-undo' : 'ra-icon'} disabled={busy} onClick={undo} title="Undo decision" aria-label="Undo decision">
+            <Icon name="undo" size={14} />{stacked && 'Undo decision'}
           </button>
         )}
       </span>

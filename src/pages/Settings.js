@@ -13,6 +13,8 @@ import HotkeySettings from '../components/HotkeySettings';
 import ColorSwatches, { PERSON_COLORS } from '../components/ColorSwatches';
 import { ThemePresets, SavedThemes } from '../components/ThemePicker';
 import { SettingRow, Toggle, Range } from '../components/SettingsControls';
+import StartPageSetting from '../components/StartPageSetting';
+import DesktopAppSettings from '../components/DesktopAppSettings';
 import {
   ACCENTS, FONT_SCALES, DEFAULT_BG_TINT, MAX_BG_TINT_OPACITY, contrastText,
   VIDEO_EXT, isVideoUrl, MAX_BG_IMAGE_BYTES, MAX_BG_VIDEO_BYTES,
@@ -332,6 +334,10 @@ function AccountSection() {
               <SaveButton saving={pwBusy} saved={pwSaved} disabled={!pw.next || !pw.confirm}>Update password</SaveButton>
             </div>
           </form>
+        </SettingRow>
+
+        <SettingRow label="Start page" desc="Where TaskFlow opens: in a new tab, after signing in, or from the bare address. On this device.">
+          <StartPageSetting />
         </SettingRow>
 
         <SettingRow label="Member since" desc="When you created your TaskFlow account.">
@@ -780,6 +786,7 @@ export default function Settings() {
           {section === 'presets' && <SubtaskPresetsCard />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'accessibility' && <AccessibilitySection />}
+          {section === 'desktop' && <DesktopAppSettings />}
           {section === 'shortcuts' && <HotkeySettings />}
         </div>
       </div>

@@ -490,3 +490,5 @@
 .hk-msg { flex: 1; margin: 0; min-height: 1em; font-size: 13px; color: var(--text-3); animation: tf-rise-sm 0.3s var(--ease-out); }
 .hk-msg.is-warn { color: var(--warning); }
 .hk-msg:empty { animation: none; }
+
+.st-desk-dl { display: inline-flex; gap: 8px; flex-wrap: wrap; }

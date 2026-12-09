@@ -19,7 +19,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: 'account',
     label: 'Account',
-    blurb: 'Your email, password, and signing out.',
+    blurb: 'Your email, password, start page, and signing out.',
     icon: 'lock',
   },
   {
@@ -45,6 +45,12 @@ export const SETTINGS_SECTIONS = [
     label: 'Accessibility',
     blurb: 'Text size, weight, motion, and what shows on your screen.',
     icon: 'accessibility',
+  },
+  {
+    id: 'desktop',
+    label: 'Desktop app',
+    blurb: 'TaskFlow for Windows and Mac, with notifications from your computer.',
+    icon: 'monitor',
   },
   {
     id: 'shortcuts',

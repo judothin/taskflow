@@ -125,3 +125,17 @@
 .ra-tag.is-live { color: var(--accent); }
 .ts-review:hover { border-color: var(--accent); background: var(--accent-soft, rgba(99,102,241,0.14)); color: var(--accent); }
 .ts-review:hover svg { color: var(--accent); }
+
+/* In review: the review's buttons, stacked in the side panel. */
+.ra.is-stacked { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.ra.is-stacked .ra-btn, .ra-tag.is-block { justify-content: center; height: 38px; width: 100%; }
+.ts-review-box .ra-tag.is-block { margin-bottom: 0; }
+.ts-review-box { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.ts-review-box + .ts-bottom { margin-top: 22px; }
+.ts-review-box > .sheet-label { margin-bottom: 0; }
+.ts-review-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ts-review-row .ra { flex-wrap: wrap; }
+.ts-review-done:hover:not(:disabled) { border-color: var(--success); background: var(--success-soft); color: var(--success); }
+.ts-review-hint { margin: 2px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.45; }
+.ts-review-open { text-decoration: none; }
+.ts-review-open:hover { background: var(--hover); }

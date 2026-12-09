@@ -450,18 +450,17 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         headStart={isEdit && !isGuest ? (
           task.status === 'completed' ? (
             <span className="ts-complete is-done"><Icon name="check" size={14} stroke={2.6} />Completed</span>
+          ) : inReview ? (
+            // In review: its buttons are in the side panel (Review).
+            <span className={`ra-tag ${review.status === 'needs_work' ? 'is-warn' : review.status === 'approved' ? 'is-ok' : 'is-wait'}`}><Icon name="eye" size={14} />{review.status === 'needs_work' ? 'Needs work' : review.status === 'approved' ? 'Ready for live' : 'In review'} · round {review.round}</span>
           ) : (
             <span className="ra">
-              {inReview && <ReviewActions post={review} />}
-              <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}
-                title={inReview ? 'Done, and not for the site: completes it and takes it out of review' : undefined}>
+              <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}>
                 <Icon name="check" size={14} stroke={2.6} />Mark complete
               </button>
-              {!inReview && (
-                <button type="button" className="ts-complete ts-review" onClick={() => sendForReview(task)} disabled={saving}>
-                  <Icon name="eye" size={14} />Ready for review
-                </button>
-              )}
+              <button type="button" className="ts-complete ts-review" onClick={() => sendForReview(task)} disabled={saving}>
+                <Icon name="eye" size={14} />Ready for review
+              </button>
             </span>
           )
         ) : null}
@@ -576,6 +575,24 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         <div className="ts-body">
           <FeedbackEditor value={form.feedback} onChange={v => set('feedback', v)} />
         </div>
+        {inReview && task.status !== 'completed' && (
+          // The review's buttons, between the description and the subtasks.
+          <div className="ts-review-box">
+            <SheetLabel>Review</SheetLabel>
+            <div className="ts-review-row">
+              <ReviewActions post={review} />
+              <button type="button" className="ra-btn ts-review-done" onClick={markComplete} disabled={saving}
+                title="Not for the site? Finishes it and takes it out of review">
+                <Icon name="check" size={14} stroke={2.6} />Mark complete
+              </button>
+              {isUrl(form.page) && (
+                <a className="ra-btn ts-review-open" href={form.page.trim()} target="_blank" rel="noreferrer">
+                  Open page <Icon name="arrowUpRight" size={14} />
+                </a>
+              )}
+            </div>
+          </div>
+        )}
         <div className="ts-bottom">
           <SubtaskEditor value={form.subtasks} onChange={v => set('subtasks', v)} users={users} defaultAssignees={form.assignee_ids} />
           {isEdit && attachmentsBlock}

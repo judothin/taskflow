@@ -32,6 +32,7 @@ import { ProjectSwatch } from './ProjectSelect';
 import { useProjects, projectPath } from '../lib/projects';
 import TopBar, { TenurePill } from './TopBar';
 import ErrorBoundary from './ErrorBoundary';
+import { desktopApp } from '../lib/desktop';
 import { useEscapeStack } from '../ui/Sheet';
 
 // A wordmark (wide) logo stands alone; an icon (squarish) logo sits beside
@@ -496,6 +497,8 @@ function Shell() {
   }, [navigateTo]);
   // Chat toasts ("Open") navigate from outside the router tree.
   useEffect(() => { setNavigate(navigateTo); }, [navigateTo, setNavigate]);
+  // The desktop app: a clicked notification opens its page here.
+  useEffect(() => desktopApp()?.onNavigate((to) => navigateTo(to)), [navigateTo]);
   // Once things are idle, load every page's data so each opens complete.
   useEffect(() => prefetchAll({ teamId: activeTeam?.id, userId: user?.id, isAdmin }), [activeTeam?.id, user?.id, isAdmin]);
 

@@ -24,12 +24,16 @@ import Submissions from './pages/Submissions';
 import Review from './pages/Review';
 import Organization from './pages/Organization';
 import Layout from './components/Layout';
+import { getStartPage } from './lib/startPage';
 
 const RouteLoader = () => (
   <div className="route-loader" aria-hidden="true"><span className="route-loader-spinner" /></div>
 );
 
 const HOME = '/dashboard';
+// Where you land (Settings → Account → Start page); HOME is still the
+// fallback for old and unknown addresses.
+const StartRedirect = () => <Navigate to={getStartPage()} replace />;
 
 const PrivateRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -40,7 +44,7 @@ const PrivateRoute = ({ children }) => {
 const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return null;
-  return !user ? children : <Navigate to={HOME} replace />;
+  return !user ? children : <StartRedirect />;
 };
 
 // Brand-new accounts with no team go through onboarding first.
@@ -53,7 +57,7 @@ const RequireTeam = ({ children }) => {
 const OnboardingRoute = () => {
   const { teams, loading } = useTeam();
   if (loading) return null;
-  return teams.length === 0 ? <Onboarding /> : <Navigate to={HOME} replace />;
+  return teams.length === 0 ? <Onboarding /> : <StartRedirect />;
 };
 
 /** A new tab always starts at home; a refresh keeps you where you are. */
@@ -68,7 +72,8 @@ function TabFirstLoadRedirect() {
     if (exempt.includes(location.pathname) || location.pathname.startsWith('/submit/')) return;
     if (/^\/tasks\/[^/]+$/.test(location.pathname)) return; // a shared task link
     if (location.pathname.startsWith('/projects/')) return; // a project link
-    if (location.pathname !== HOME) navigate(HOME, { replace: true });
+    const start = getStartPage();
+    if (location.pathname + location.search !== start) navigate(start, { replace: true });
   }, []);
   return null;
 }
@@ -111,7 +116,7 @@ function AppRoutes() {
       <Route path="/onboarding" element={<PrivateRoute><OnboardingRoute /></PrivateRoute>} />
       <Route path="/theme" element={<ThemeShared />} />
       <Route path="/" element={<PrivateRoute><RequireTeam><Layout /></RequireTeam></PrivateRoute>}>
-        <Route index element={<Navigate to={HOME} replace />} />
+        <Route index element={<StartRedirect />} />
         <Route path="dashboard" element={<ProjectRedirect />} />
         <Route path="projects/:projectId" element={<Dashboard />} />
         <Route path="projects/:projectId/:view" element={<Dashboard />} />

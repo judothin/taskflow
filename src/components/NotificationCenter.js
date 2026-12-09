@@ -9,6 +9,7 @@ import {
   shortDate, longDate, STATUS_LABEL, cap,
 } from '../ui';
 import './NotificationCenter.css';
+import { inDesktopApp } from '../lib/desktop';
 
 // ══════════════════════════════════════════════════════════════
 // Notifications. The pieces here are shared by two places:
@@ -231,7 +232,9 @@ export function NotifSettings() {
       return { ...prev, types };
     });
 
+  const inApp = inDesktopApp();
   const toggleDesktop = async () => {
+    if (inApp) { updateSettings({ desktopApp: settings.desktopApp === false }); return; }
     if (settings.desktop) { updateSettings({ desktop: false }); return; }
     let p = perm;
     if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = 'denied'; } setPerm(p); }
@@ -331,14 +334,16 @@ export function NotifSettings() {
             <span className="nc-set-label">
               Desktop alerts
               <span className="nc-set-hint">
-                {perm === 'denied' ? 'Blocked by your browser. Allow notifications for this site to turn them on.'
+                {inApp ? 'A notification from your computer when something new comes in while TaskFlow isn’t the window you’re in'
+                  : perm === 'denied' ? 'Blocked by your browser. Allow notifications for this site to turn them on.'
                   : perm === 'unsupported' ? "This browser can't show alerts."
                   : 'A pop-up from your browser when something new comes in while TaskFlow is in the background'}
               </span>
             </span>
             <input
-              type="checkbox" className="switch" checked={!!settings.desktop && perm === 'granted'}
-              disabled={perm === 'denied' || perm === 'unsupported'} onChange={toggleDesktop}
+              type="checkbox" className="switch"
+              checked={inApp ? settings.desktopApp !== false : !!settings.desktop && perm === 'granted'}
+              disabled={!inApp && (perm === 'denied' || perm === 'unsupported')} onChange={toggleDesktop}
             />
           </label>
         </div>
