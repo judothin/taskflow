@@ -1,6 +1,23 @@
 // Subtasks / checklist helpers. A task's `subtasks` column is a JSONB array of
-// { id, text, done, done_at, assignee_ids } items (mirrors the `attachments` column pattern).
+// { id, text, done, done_at, assignee_ids, assigned } items (mirrors the `attachments` column pattern).
 // done_at is when it was ticked (ISO), so completion stats can count it.
+// assigned maps each assignee to { by, at }: who put them on it, and when.
+// Subtasks from before it existed have none.
+
+// Who is signed in, for stamping `assigned`. Set by AuthContext.
+let actor = null;
+export function setSubtaskActor(uid) { actor = uid || null; }
+
+// Keep earlier stamps; anyone new was put on by the signed-in user, now.
+function stampAssigned(prev, ids) {
+  const out = {};
+  const at = new Date().toISOString();
+  (ids || []).forEach(id => {
+    if (prev && prev[id]) out[id] = prev[id];
+    else if (actor) out[id] = { by: actor, at };
+  });
+  return out;
+}
 
 export function newSubtaskId() {
   return `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -8,7 +25,7 @@ export function newSubtaskId() {
 
 // New subtasks start with the task's people (pass them as `assignees`).
 export function makeSubtask(text = '', assignees = []) {
-  return { id: newSubtaskId(), text, done: false, assignee_ids: [...(assignees || [])] };
+  return { id: newSubtaskId(), text, done: false, assignee_ids: [...(assignees || [])], assigned: stampAssigned(null, assignees) };
 }
 
 // Tolerant accessor — a task may predate the column (undefined) or hold junk.
@@ -21,6 +38,11 @@ export function asSubtasks(value) {
       if (item.done && s.done_at) item.done_at = s.done_at;
       // assignee_ids (anyone on it); older items had one assignee_id.
       item.assignee_ids = Array.isArray(s.assignee_ids) ? s.assignee_ids.filter(Boolean) : (s.assignee_id ? [s.assignee_id] : []);
+      if (s.assigned && typeof s.assigned === 'object') {
+        const kept = {};
+        item.assignee_ids.forEach(id => { if (s.assigned[id]?.by) kept[id] = s.assigned[id]; });
+        if (Object.keys(kept).length) item.assigned = kept;
+      }
       return item;
     });
 }
@@ -28,7 +50,7 @@ export function asSubtasks(value) {
 // Put people on a subtask (an empty list for nobody).
 export function setSubtaskAssignees(s, ids) {
   const { assignee_id, ...rest } = s;
-  return { ...rest, assignee_ids: [...(ids || [])] };
+  return { ...rest, assignee_ids: [...(ids || [])], assigned: stampAssigned(s.assigned, ids) };
 }
 
 // Move one subtask before/after another. Ticked ones still sink to the end.

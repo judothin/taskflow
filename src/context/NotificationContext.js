@@ -207,12 +207,15 @@ export function NotificationProvider({ children }) {
       }
       (Array.isArray(task.subtasks) ? task.subtasks : []).forEach(sub => {
         const ids = sub.assignee_ids || (sub.assignee_id ? [sub.assignee_id] : []);
-        // Who put you on a subtask isn't stored; on your own task it was you.
-        if (!ids.includes(me) || sub.done || task.status === 'completed' || task.created_by === me) return;
+        if (!ids.includes(me) || sub.done || task.status === 'completed') return;
+        // `assigned` says who put you on it. Older subtasks lack it: on
+        // your own task that was you, otherwise it's unknown.
+        const stamp = sub.assigned?.[me];
+        if (stamp ? stamp.by === me : task.created_by === me) return;
         out.push({
-          id: `ts-${task.id}-${sub.id}`, type: 'task_assigned', createdAt: when || new Date().toISOString(),
+          id: `ts-${task.id}-${sub.id}`, type: 'task_assigned', createdAt: stamp?.at || when || new Date().toISOString(),
           title: sub.text || 'A subtask', subtitle: `Subtask on ${title}`,
-          from: by,
+          from: stamp ? (profilesRef.current[stamp.by] || null) : null,
           data: { kind: 'task', task, subtask: sub },
         });
       });

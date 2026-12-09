@@ -2,7 +2,7 @@
 // first) is kept in step by a database trigger for older readers.
 // See supabase-multi-assignee-migration.sql.
 import { supabase } from './supabase';
-import { asSubtasks } from './subtasks';
+import { asSubtasks, setSubtaskAssignees } from './subtasks';
 import { tasksChanged } from './events';
 import { toast } from '../ui';
 
@@ -20,7 +20,7 @@ export const isAssignedTo = (t, userId) => !!userId && assigneesOf(t).includes(u
 export function fillSubtaskAssignees(subtasks, ids) {
   const list = asSubtasks(subtasks);
   if (!ids?.length || !list.some(s => !s.assignee_ids.length)) return subtasks;
-  return list.map(s => (s.assignee_ids.length ? s : { ...s, assignee_ids: [...ids] }));
+  return list.map(s => (s.assignee_ids.length ? s : setSubtaskAssignees(s, ids)));
 }
 
 /** Set who's on a task from any view. onPatch (optional) shows it at once. */
