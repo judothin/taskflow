@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
-import { OPEN_SEND_FOR_REVIEW } from '../lib/events';
+import { OPEN_SEND_FOR_REVIEW, queueChanged, tasksChanged } from '../lib/events';
+import { myFocusRow, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { fetchTeamMembers } from '../lib/teams';
 import { createReview, fetchDefaultReviewers, isUrl } from '../lib/reviews';
 import { taskTitle } from '../lib/taskText';
@@ -16,11 +17,11 @@ const reviewPath = (projectId, postId) =>
 
 // Make a task's review post: its title, page link and screenshots (the
 // review opens as the task itself, so the post only keeps the note).
-async function postReview(task, teamId, reviewers, note = '') {
+async function postReview(task, teamId, reviewers, note = '', uid = null) {
   const page = (task.page || '').trim();
   const shots = (task.attachments || []).filter(a => a.kind === 'image').map(a => a.url);
   if (!shots.length && task.png_url) shots.push(task.png_url);
-  return createReview({
+  const id = await createReview({
     teamId,
     projectId: task.project_id,
     taskId: task.id,
@@ -30,6 +31,20 @@ async function postReview(task, teamId, reviewers, note = '') {
     screenshots: shots,
     reviewers,
   });
+  await leaveFocus(task, teamId, uid);
+  return id;
+}
+
+// In review, it's out of everyone's focus (like a finished task). If it was
+// your Now, your next Up next in that project takes over.
+async function leaveFocus(task, teamId, uid) {
+  try {
+    const mine = uid ? await myFocusRow(task.id, uid) : null;
+    await dropFromAllFocus([task.id]);
+    if (mine?.now) await promoteNext({ teamId, userId: uid, projectId: task.project_id ?? null });
+    queueChanged();
+    tasksChanged();
+  } catch { /* the review is sent either way */ }
 }
 
 /**
@@ -66,7 +81,7 @@ export default function SendForReviewHost() {
       const defaults = (await fetchDefaultReviewers(activeTeamId)) || [];
       if (defaults.length) {
         try {
-          const id = await postReview(t, activeTeamId, defaults);
+          const id = await postReview(t, activeTeamId, defaults, '', uid);
           toast('Sent for review', {
             icon: 'eye',
             action: { label: 'Open', onClick: () => navigate(reviewPath(t.project_id, id)) },
@@ -81,7 +96,7 @@ export default function SendForReviewHost() {
     };
     window.addEventListener(OPEN_SEND_FOR_REVIEW, on);
     return () => window.removeEventListener(OPEN_SEND_FOR_REVIEW, on);
-  }, [navigate, activeTeamId]);
+  }, [navigate, activeTeamId, uid]);
 
   useEffect(() => {
     if (!task || !activeTeamId) return undefined;
@@ -102,7 +117,7 @@ export default function SendForReviewHost() {
     if (!picked.length) { setError('Pick at least one reviewer.'); return; }
     setBusy(true); setError('');
     try {
-      const id = await postReview(task, activeTeamId, picked, note);
+      const id = await postReview(task, activeTeamId, picked, note, uid);
       setTask(null);
       toast('Sent for review', {
         icon: 'eye',
