@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { awardTaskCompletedXp } from './xp';
 import { myFocusRow, dropFromAllFocus, promoteNext } from './focus';
+import { taskPatched, queuePatched } from './events';
 
 // Marking a task done is more than a status write: it awards XP, drops the
 // task out of everyone's focus, and — if it was your Now — promotes your
@@ -13,6 +14,9 @@ import { myFocusRow, dropFromAllFocus, promoteNext } from './focus';
 export async function completeTask({ task, completedBy, userId, teamId, wasQueued = false }) {
   if (!task || !completedBy?.length) return;
   const now = new Date().toISOString();
+  // Lists show it done at once (lib/events).
+  taskPatched(task.id, { status: 'completed', completed_by: completedBy.join(', '), date_completed: now });
+  queuePatched(task.id, null);
 
   await supabase.from('tasks').update({
     status: 'completed',

@@ -29,6 +29,10 @@ export const queueChanged = () => fire(QUEUE_CHANGED);
 // apply the patch at once instead of waiting for a reload.
 export const TASK_PATCHED = 'task-patched';
 export const taskPatched = (id, patch) => fire(TASK_PATCHED, { id, patch });
+// The same for your focus: change = { now: true|false } (added or moved) or
+// null (left your focus). `projectId` lets a new Now bump the old one.
+export const QUEUE_PATCHED = 'queue-patched';
+export const queuePatched = (taskId, change, projectId) => fire(QUEUE_PATCHED, { taskId, change, projectId });
 
 // Right-click menu for a task, from anywhere. Use as an onContextMenu handler:
 //   onContextMenu={(e) => openTaskMenu(e, task)}

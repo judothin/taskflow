@@ -13,7 +13,7 @@ import { assigneesOf, isAssignedTo, setTaskAssignees } from '../lib/assignees';
 import AssigneeSelect from '../components/AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
 import DoneSubsToggle from '../components/DoneSubsToggle';
-import { openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, sendForReview } from '../lib/events';
+import { openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
 import TaskTable, { GROUPS } from '../components/TaskTable';
 import BulkActionBar from '../components/BulkActionBar';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
@@ -290,6 +290,46 @@ function FocusDetail({ t, users, onPatch }) {
   );
 }
 
+// ── Instant updates (see pendingTasks in Dashboard) ──
+const HOLD_MS = 15000;
+const sameAs = (row, patch) => Object.keys(patch).every(k => (k === 'updated_at' ? true : k.startsWith('_') ? false
+  : k === 'date_completed' ? !!row[k] === !!patch[k] : (row[k] ?? null) === (patch[k] ?? null)));
+/** Fetched tasks with the changes still being saved laid over them. */
+function overlayTasks(list, pending) {
+  if (!pending.size) return list;
+  const now = Date.now();
+  return list.map(t => {
+    const p = pending.get(t.id);
+    if (!p) return t;
+    if (p.until < now || sameAs(t, p.patch)) { pending.delete(t.id); return t; }
+    return { ...t, ...p.patch };
+  });
+}
+/** One focus change on a queue list. A new Now bumps the old one in its project. */
+function applyQueue(list, taskId, { change, projectId }, tasks) {
+  if (change === null) return list.filter(q => q.task_id !== taskId);
+  const proj = (id) => tasks.find(t => t.id === id)?.project_id ?? null;
+  let out = list;
+  if (change.now) {
+    out = out.map(q => (q.now && q.task_id !== taskId && proj(q.task_id) === (projectId ?? null) ? { ...q, now: false, position: 0 } : q));
+  }
+  if (out.some(q => q.task_id === taskId)) return out.map(q => (q.task_id === taskId ? { ...q, now: !!change.now } : q));
+  const row = { id: `tmp-${taskId}`, task_id: taskId, now: !!change.now, position: change.now ? 0 : 9999 };
+  return change.now ? [row, ...out] : [...out, row];
+}
+function overlayQueue(list, pending, tasks) {
+  if (!pending.size) return list;
+  const now = Date.now();
+  let out = list;
+  pending.forEach((entry, taskId) => {
+    const row = out.find(q => q.task_id === taskId);
+    const settled = entry.change === null ? !row : !!row && !!row.now === !!entry.change.now;
+    if (entry.until < now || settled) { pending.delete(taskId); return; }
+    out = applyQueue(out, taskId, entry, tasks);
+  });
+  return out;
+}
+
 export default function Dashboard() {
   const { user, profile } = useAuth();
   const { activeTeamId } = useTeam();
@@ -332,12 +372,19 @@ export default function Dashboard() {
   const [view, setView] = useViewMode('dashboard');
   const filterMenu = useMenu();
   const sortMenu = useMenu();
-  const [busy, setBusy] = useState(null);
+
   const groupMenu = useMenu();
   const tableRef = useRef(null);
   const myName = fullName(profile);
   const [gallery, setGallery] = useState(null); // { images, index }
   const viewImages = React.useCallback((images, index = 0) => setGallery({ images, index: Math.max(0, index) }), []);
+
+  // Changes made here show at once and stay put until the server agrees: a
+  // reload that lands mid-save (the old state) doesn't move them back.
+  const pendingTasks = useRef(new Map()); // task id → { patch, until }
+  const pendingQueue = useRef(new Map()); // task id → { change, projectId, until }
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
 
   const { run: fetchData, refresh } = useRefresh(async (isStale) => {
     if (!activeTeamId) { setTasks([]); setQueue([]); setLoading(false); return; }
@@ -346,8 +393,8 @@ export default function Dashboard() {
       fetchMyFocus(activeTeamId, user?.id).then(data => ({ data })),
     ]);
     if (isStale()) return;
-    setTasks(all || []);
-    setQueue(q || []);
+    setTasks(overlayTasks(all || [], pendingTasks.current));
+    setQueue(overlayQueue(q || [], pendingQueue.current, all || []));
     setLoading(false);
     setFresh(true);
     keep(fullKey, { tasks: all || [], queue: q || [] }, { persist: false });
@@ -367,10 +414,25 @@ export default function Dashboard() {
     window.addEventListener(TASKS_CHANGED, refresh);
     window.addEventListener(QUEUE_CHANGED, refresh);
     // Quick edits (a due date from a card) show before the reload lands.
-    const onPatched = (e) => { const { id, patch } = e.detail || {}; if (id) setTasks(list => list.map(x => (x.id === id ? { ...x, ...patch } : x))); };
+    const onPatched = (e) => {
+      const { id, patch } = e.detail || {};
+      if (!id) return;
+      const was = pendingTasks.current.get(id);
+      pendingTasks.current.set(id, { patch: { ...(was?.patch || {}), ...patch }, until: Date.now() + HOLD_MS });
+      setTasks(list => list.map(x => (x.id === id ? { ...x, ...patch } : x)));
+    };
+    const onQueue = (e) => {
+      const { taskId, change, projectId } = e.detail || {};
+      if (!taskId) return;
+      const entry = { change, projectId, until: Date.now() + HOLD_MS };
+      pendingQueue.current.set(taskId, entry);
+      setQueue(list => applyQueue(list, taskId, entry, tasksRef.current));
+    };
     window.addEventListener(TASK_PATCHED, onPatched);
+    window.addEventListener(QUEUE_PATCHED, onQueue);
     return () => {
       window.removeEventListener(TASK_PATCHED, onPatched);
+      window.removeEventListener(QUEUE_PATCHED, onQueue);
       supabase.removeChannel(channel);
       window.removeEventListener(TASKS_CHANGED, refresh);
       window.removeEventListener(QUEUE_CHANGED, refresh);
@@ -395,7 +457,9 @@ export default function Dashboard() {
   const inReview = useMemo(() => new Set(reviewPosts
     .filter(p => p.task_id && (p.status === 'pending' || p.status === 'approved'))
     .map(p => p.task_id)), [reviewPosts]);
-  const shownTasks = useMemo(() => (inReview.size ? tasks.filter(t => t.status === 'completed' || !inReview.has(t.id)) : tasks), [tasks, inReview]);
+  // (_inReview: just sent, before the review list catches up.)
+  const notInReview = React.useCallback((t) => t.status === 'completed' || (!t._inReview && !inReview.has(t.id)), [inReview]);
+  const shownTasks = useMemo(() => tasks.filter(notInReview), [tasks, notInReview]);
 
   // A project shows its tasks. Home shows yours: assigned to you, or
   // completed with your name on it.
@@ -407,7 +471,7 @@ export default function Dashboard() {
     return tasks.filter(t => isAssignedTo(t, user?.id)
       || (t.status === 'completed' && me && (t.completed_by || '').toLowerCase().split(',').map(x => x.trim()).includes(me)));
   }, [tasks, isProject, routeProject, user?.id, myName]);
-  const projTasks = useMemo(() => (inReview.size ? statTasks.filter(t => t.status === 'completed' || !inReview.has(t.id)) : statTasks), [statTasks, inReview]);
+  const projTasks = useMemo(() => statTasks.filter(notInReview), [statTasks, notInReview]);
   const active = useMemo(() => projTasks.filter(t => t.status !== 'completed'), [projTasks]);
   const completed = useMemo(() => projTasks.filter(t => t.status === 'completed'), [projTasks]);
   const byId = useMemo(() => new Map(shownTasks.map(t => [t.id, t])), [shownTasks]);
@@ -427,30 +491,26 @@ export default function Dashboard() {
 
   // ── Focus actions ──
   const start = async (t) => {
-    setBusy(t.id);
-    setTasks(list => list.map(x => (x.id === t.id ? { ...x, status: 'in_progress' } : x)));
-    setQueue(list => list.map(q => (q.task_id === t.id ? { ...q, now: true }
-      : q.now && byId.get(q.task_id)?.project_id === t.project_id ? { ...q, now: false, position: 0 } : q)));
+    taskPatched(t.id, { status: 'in_progress' });
+    queuePatched(t.id, { now: true }, t.project_id ?? null);
     const { error } = await startTask({ taskId: t.id, teamId: activeTeamId, userId: user?.id });
-    setBusy(null);
-    if (error) { toast(error.message, { icon: 'alert' }); refresh(); return; }
+    if (error) { pendingTasks.current.delete(t.id); pendingQueue.current.delete(t.id); toast(error.message, { icon: 'alert' }); refresh(); return; }
     toast('Started — it’s your Now');
     tasksChanged();
   };
   const finish = async (t) => {
-    setBusy(t.id);
-    setTasks(list => list.map(x => (x.id === t.id ? { ...x, status: 'completed', date_completed: new Date().toISOString() } : x)));
+    taskPatched(t.id, { status: 'completed', date_completed: new Date().toISOString() });
+    queuePatched(t.id, null);
     await completeTask({ task: t, completedBy: [myName || 'Someone'], userId: user?.id, teamId: activeTeamId, wasQueued: true });
-    setBusy(null);
     toast('Nice — task completed');
   };
   const pause = async (t) => {
-    setQueue(list => list.filter(q => q.task_id !== t.id));
+    queuePatched(t.id, null);
     await pauseTask({ taskId: t.id, userId: user?.id });
     tasksChanged();
   };
   const dequeue = async (q) => {
-    setQueue(list => list.filter(x => x.id !== q.id));
+    queuePatched(q.task_id, null);
     await removeFromFocus({ taskIds: [q.task_id], userId: user?.id });
   };
 
@@ -576,7 +636,7 @@ export default function Dashboard() {
 
       <div key={isProject ? pview : 'mine'} className={isProject ? 'ph-view' : undefined}>
       {isProject && pview === 'board' && (
-        <ProjectBoard tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={(id, patch) => setTasks(list => list.map(x => (x.id === id ? { ...x, ...patch } : x)))} />
+        <ProjectBoard tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} />
       )}
 
       {isProject && pview === 'review' && <Review projectId={routeProject} />}
@@ -608,12 +668,12 @@ export default function Dashboard() {
                           <button type="button" className="btn btn-sm" onClick={() => sendForReview(t)} title="Send it for review (R in its menu)">
                             <Icon name="eye" size={13} />Ready for review
                           </button>
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => finish(t)} disabled={busy === t.id}>
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => finish(t)}>
                             <Icon name="check" size={13} stroke={2.4} />Done
                           </button>
                         </div>
                       </div>
-                      <FocusDetail t={t} users={users} onPatch={(patch) => setTasks(list => list.map(x => (x.id === t.id ? { ...x, ...patch } : x)))} />
+                      <FocusDetail t={t} users={users} onPatch={(patch) => taskPatched(t.id, patch)} />
                     </div>
                   ))}
                 </div>
@@ -634,7 +694,7 @@ export default function Dashboard() {
                           <button type="button" className="btn btn-ghost btn-sm btn-icon db-x" onClick={() => dequeue(q)} title="Remove from my focus" aria-label="Remove from my focus">
                             <Icon name="x" size={13} />
                           </button>
-                          <button type="button" className="btn" onClick={() => start(t)} disabled={busy === t.id}>Start</button>
+                          <button type="button" className="btn" onClick={() => start(t)}>Start</button>
                         </>}
                       />
                     ))}

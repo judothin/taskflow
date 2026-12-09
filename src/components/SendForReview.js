@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
-import { OPEN_SEND_FOR_REVIEW, queueChanged, tasksChanged } from '../lib/events';
+import { OPEN_SEND_FOR_REVIEW, queueChanged, tasksChanged, taskPatched, queuePatched } from '../lib/events';
 import { myFocusRow, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { fetchTeamMembers } from '../lib/teams';
 import { createReview, fetchDefaultReviewers, isUrl, resubmitReview } from '../lib/reviews';
@@ -68,6 +68,10 @@ export default function SendForReviewHost() {
     const on = async (e) => {
       const t = e.detail;
       if (!t?.id) return;
+      // Off the lists and out of focus at once; put back if it doesn't go.
+      const hide = () => { taskPatched(t.id, { _inReview: true }); queuePatched(t.id, null); };
+      const unhide = () => { taskPatched(t.id, { _inReview: false }); queueChanged(); };
+      hide();
       // Its review so far, if it has one that isn't live yet.
       const { data: open } = await supabase.from('review_posts')
         .select('id, project_id, status, round').eq('task_id', t.id).neq('status', 'live')
@@ -81,12 +85,14 @@ export default function SendForReviewHost() {
           await leaveFocus(t, activeTeamId, uid);
           toast(`Sent for review — round ${(post.round || 1) + 1}`, { icon: 'eye', action: openIt });
         } catch (err) {
+          unhide();
           toast(err.message || 'Could not send it for review.', { icon: 'alert' });
         }
         return;
       }
       // Still waiting on reviewers, or ready for live: nothing to send.
       if (post) {
+        unhide();
         toast(post.status === 'approved' ? 'Already reviewed — ready for live' : 'Already waiting on review', { icon: 'eye', action: openIt });
         return;
       }
@@ -100,11 +106,13 @@ export default function SendForReviewHost() {
             action: { label: 'Open', onClick: () => navigate(reviewPath(t.project_id, id)) },
           });
         } catch (err) {
+          unhide();
           toast(err.message || 'Could not send it for review.', { icon: 'alert' });
         }
         return;
       }
       // No defaults yet: ask once who should review it.
+      unhide();
       setTask(t); setNote(''); setError(''); setBusy(false); setReviewers(null);
     };
     window.addEventListener(OPEN_SEND_FOR_REVIEW, on);
@@ -129,6 +137,7 @@ export default function SendForReviewHost() {
   const send = async () => {
     if (!picked.length) { setError('Pick at least one reviewer.'); return; }
     setBusy(true); setError('');
+    taskPatched(task.id, { _inReview: true }); queuePatched(task.id, null);
     try {
       const id = await postReview(task, activeTeamId, picked, note, uid);
       setTask(null);
@@ -137,6 +146,7 @@ export default function SendForReviewHost() {
         action: { label: 'Open', onClick: () => navigate(reviewPath(task.project_id, id)) },
       });
     } catch (e) {
+      taskPatched(task.id, { _inReview: false }); queueChanged();
       setError(e.message || 'Could not send it for review.');
       setBusy(false);
     }

@@ -6,7 +6,7 @@ import { completeTask } from '../lib/completeTask';
 import { myFocusRow, addToFocus, removeFromFocus, startTask, dropFromAllFocus } from '../lib/focus';
 import { fetchTeamMembers } from '../lib/teams';
 import { taskTitle, pageLabel } from '../lib/taskText';
-import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview, taskPatched } from '../lib/events';
+import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview, taskPatched, queuePatched } from '../lib/events';
 import { Avatar, Icon, Menu, MenuSep, ConfirmDialog, toast, fullName, cap, STATUS_LABEL } from '../ui';
 
 const now = () => new Date().toISOString();
@@ -126,6 +126,8 @@ export default function TaskContextMenu() {
 
   // Your Now (only yours: someone else's focus doesn't change).
   const start = async () => {
+    taskPatched(t.id, { status: 'in_progress' });
+    queuePatched(t.id, { now: true }, t.project_id ?? null);
     const { error } = await startTask({ taskId: t.id, teamId: activeTeamId, userId: user?.id });
     if (error) { toast(error.message, { icon: 'alert' }); return; }
     toast('Started — it’s your Now');
@@ -133,6 +135,7 @@ export default function TaskContextMenu() {
   };
 
   const toggleQueue = async () => {
+    queuePatched(t.id, queued ? null : { now: false });
     if (queued) {
       await removeFromFocus({ taskIds: [t.id], userId: user?.id });
       toast('Removed from your focus');
