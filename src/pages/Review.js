@@ -7,7 +7,7 @@ import { TopBarPortal } from '../context/HeaderActionsContext';
 import { fetchTeamMembers } from '../lib/teams';
 import { searchRank } from '../lib/fuzzySearch';
 import useFlipRows from '../lib/useFlipRows';
-import { openNewTask, openContextMenu, copyText as copyToClipboard } from '../lib/events';
+import { openNewTask, openContextMenu, tasksChanged, copyText as copyToClipboard } from '../lib/events';
 import ReviewTask from '../components/ReviewTask';
 import useDraft from '../lib/useDraft';
 import {
@@ -20,7 +20,7 @@ import {
   createReview, updateReview, deleteReview, decideReview, reopenReview, resubmitReview,
   setReviewers, addReviewComment, deleteReviewComment, uploadReviewScreenshot,
   fetchDefaultReviewers, saveDefaultReviewers, isUrl, shortUrl, normalizeUrl,
-  reorderReviews, markReviewLive, unmarkReviewLive,
+  reorderReviews, markReviewLive, unmarkReviewLive, turnReviewIntoTask,
 } from '../lib/reviews';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { CardImage } from '../components/TaskTable';
@@ -970,6 +970,13 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
         </button>
         {canManage && (
           <>
+            {!post.task_id && (
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                onClick={() => act(() => turnIntoTask(post), 'Turned into a task')}
+                title="Make a task from this post and link them">
+                <Icon name="check" /> Turn into task
+              </button>
+            )}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onEdit(post)}>
               <Icon name="edit" /> Edit post
             </button>
@@ -1000,12 +1007,25 @@ function DetailSheet({ post, members, uid, isAdmin, teamId, onClose, onEdit, onM
 // Owners and admins get a handle: drag it (or Alt+↑/↓ on it) on desktop,
 // or tap the arrows on a phone, where drag-and-drop doesn't exist.
 // Right-click on a post, in either view.
-const postMenu = (e, post, st, tab, canGoLive, onOpen, onMarkLive) => openContextMenu(e, {
+// An old post (no task) → a task review. Throws on failure.
+async function turnIntoTask(post) {
+  await turnReviewIntoTask(post);
+  tasksChanged();
+}
+
+const postMenu = (e, post, st, tab, canGoLive, onOpen, onMarkLive, canConvert) => openContextMenu(e, {
   title: post.title,
   sub: `${st.label} · Round ${post.round}`,
   items: [
     { icon: 'arrowUpRight', label: 'Open', hint: '↵', onClick: () => onOpen(post.id) },
     tab === 'approved' && canGoLive && { icon: 'rocket', label: 'Mark live', onClick: () => onMarkLive(post) },
+    canConvert && !post.task_id && {
+      icon: 'check', label: 'Turn into task',
+      onClick: () => turnIntoTask(post).then(
+        () => toast(`"${post.title}" is now a task`, { icon: 'check' }),
+        (err) => toast(err.message || "Couldn't turn it into a task.", { icon: 'alert' }),
+      ),
+    },
     post.url && { icon: 'external', label: 'Open page in new tab', onClick: () => window.open(post.url, '_blank', 'noopener') },
     '-',
     { icon: 'link', label: 'Copy link to this post', onClick: () => copyToClipboard(`${window.location.origin}/review?post=${post.id}`, 'Link copied') },
@@ -1014,7 +1034,7 @@ const postMenu = (e, post, st, tab, canGoLive, onOpen, onMarkLive) => openContex
 });
 
 // One post as a card (Cards view): its first screenshot, then the details.
-function PostCard({ post, index, members, uid, tab, onOpen, onMarkLive, canGoLive }) {
+function PostCard({ post, index, members, uid, tab, onOpen, onMarkLive, canGoLive, canConvert }) {
   const st = reviewStatusFor(post, uid);
   const author = members[post.created_by] || post.author;
   const people = post.reviewers.map(id => members[id]).filter(Boolean);
@@ -1028,7 +1048,7 @@ function PostCard({ post, index, members, uid, tab, onOpen, onMarkLive, canGoLiv
       tabIndex={0}
       onClick={() => onOpen(post.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(post.id); }}
-      onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive)}
+      onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive, canConvert)}
     >
       {shot && <CardImage key={shot} src={shot} eager={index < 12} />}
       {post.screenshots?.length > 1 && <span className="rv-card-shots mono">+{post.screenshots.length - 1}</span>}
@@ -1064,7 +1084,7 @@ function PostCard({ post, index, members, uid, tab, onOpen, onMarkLive, canGoLiv
   );
 }
 
-function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast, onOpen, onMarkLive, canGoLive }) {
+function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast, onOpen, onMarkLive, canGoLive, canConvert }) {
   const st = reviewStatusFor(post, uid);
   const author = members[post.created_by] || post.author;
   const people = post.reviewers.map(id => members[id]).filter(Boolean);
@@ -1080,7 +1100,7 @@ function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast
       tabIndex={0}
       onClick={() => onOpen(post.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(post.id); }}
-      onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive)}
+      onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive, canConvert)}
       draggable={!!drag && drag.armed}
       onDragStart={drag?.onDragStart}
       onDragOver={drag?.onDragOver}
@@ -1248,6 +1268,31 @@ export default function Review({ projectId } = {}) {
   }, [posts, ordered, tab, search, uid]);
 
   const canGoLive = (p) => isAdmin || p.created_by === uid || p.reviewers.includes(uid);
+  const canConvert = (p) => isAdmin || p.created_by === uid;
+  // Old posts (from before reviews came from tasks) this person can convert.
+  // Live ones are finished, so they stay as they are (one can still be
+  // turned into a task from its menu). One already sent again from a task
+  // (same title) is a leftover, not converted.
+  const oldPosts = useMemo(() => {
+    const fromTasks = new Set(posts.filter(p => p.task_id).map(p => p.title.trim().toLowerCase()));
+    return posts.filter(p => !p.task_id && p.status !== 'live' && (isAdmin || p.created_by === uid)
+      && !fromTasks.has(p.title.trim().toLowerCase()));
+  }, [posts, isAdmin, uid]);
+  const [confirmConvert, setConfirmConvert] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const convertAll = async () => {
+    setConverting(true);
+    let done = 0;
+    let failed = '';
+    for (const p of oldPosts) {
+      try { await turnReviewIntoTask(p); done += 1; } catch (e) { failed = failed || e.message; }
+    }
+    tasksChanged();
+    setConverting(false);
+    setConfirmConvert(false);
+    if (failed) toast(`${done} turned into tasks; the rest failed: ${failed}`, { icon: 'alert' });
+    else toast(`${done} post${done === 1 ? '' : 's'} turned into tasks`, { icon: 'check' });
+  };
   const undoLive = async (p) => {
     try { await unmarkReviewLive(p.id); toast(`"${p.title}" is back in Ready for live`, { icon: 'undo' }); }
     catch (e) { toast(e.message || "Couldn't undo.", { icon: 'alert' }); }
@@ -1387,6 +1432,12 @@ export default function Review({ projectId } = {}) {
           items={TABS.map(t => ({ value: t.id, label: t.label, count: loading ? null : counts[t.id] }))}
         />
         <div className="rv-bar-right">
+          {!loading && oldPosts.length > 0 && (
+            <button type="button" className="btn btn-sm" onClick={() => setConfirmConvert(true)}
+              title="Open posts made here before reviews came from tasks">
+              <Icon name="check" /> Turn {oldPosts.length} old post{oldPosts.length === 1 ? '' : 's'} into tasks
+            </button>
+          )}
           <SearchInput className="rv-search" value={search} onChange={setSearch} placeholder="Search posts" />
           <ViewToggle value={view} onChange={setView} />
         </div>
@@ -1421,6 +1472,7 @@ export default function Review({ projectId } = {}) {
                 onOpen={openPost}
                 onMarkLive={markLive}
                 canGoLive={canGoLive(p)}
+                canConvert={canConvert(p)}
               />
             ))}
           </div>
@@ -1467,6 +1519,7 @@ export default function Review({ projectId } = {}) {
                 onOpen={openPost}
                 onMarkLive={markLive}
                 canGoLive={canGoLive(p)}
+                canConvert={canConvert(p)}
               />
             ))}
           </div>
@@ -1511,6 +1564,16 @@ export default function Review({ projectId } = {}) {
         />
       )}
 
+      {confirmConvert && (
+        <ConfirmDialog
+          title={`Turn ${oldPosts.length} old post${oldPosts.length === 1 ? '' : 's'} into tasks?`}
+          text="Each gets a task made from its title, page link, description and screenshots, assigned to whoever posted it. The posts keep their status, comments and history, and now show the task."
+          confirmLabel="Turn into tasks"
+          busy={converting}
+          onClose={() => { if (!converting) setConfirmConvert(false); }}
+          onConfirm={convertAll}
+        />
+      )}
       {showDefaults && (
         <DefaultsDialog
           teamId={activeTeamId}

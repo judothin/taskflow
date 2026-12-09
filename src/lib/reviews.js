@@ -146,6 +146,51 @@ export async function updateReview(postId, patch) {
   notifyReviewsChanged();
 }
 
+// Old-style posts (made on this page, before reviews came from tasks) have
+// no task. This makes one from the post — title, page link, description,
+// screenshots, project, its author — and links the post to it, so it reads
+// like any other task review. The post keeps its status, history and
+// comments; its description moves to the task. The task is dated from the
+// post, so it doesn't turn up as new activity. Author or admin only.
+const escapeHtml = (t) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const textToHtml = (t) => (t || '').trim().split(/\n{2,}/).filter(Boolean)
+  .map(par => `<p>${escapeHtml(par).replace(/\n/g, '<br>')}</p>`).join('');
+
+export async function turnReviewIntoTask(post) {
+  if (post.task_id) return post.task_id;
+  const shots = (post.screenshots || []).filter(Boolean);
+  const live = post.status === 'live';
+  const author = post.author;
+  const { data: task, error } = await supabase.from('tasks').insert({
+    team_id: post.team_id,
+    ...(post.project_id ? { project_id: post.project_id } : {}),
+    title: post.title,
+    page: post.url || '',
+    feedback: textToHtml(post.description),
+    noticed_by: author ? `${author.first_name || ''} ${author.last_name || ''}`.trim() : '',
+    status: live ? 'completed' : 'in_progress',
+    ...(live ? { date_completed: post.went_live_at || post.updated_at } : {}),
+    created_by: post.created_by,
+    assignee_ids: post.created_by ? [post.created_by] : [],
+    assignee_id: post.created_by || null,
+    attachments: shots.map((url, i) => ({ url, name: decodeURIComponent(url.split('/').pop().split('?')[0]) || `screenshot-${i + 1}.png`, kind: 'image' })),
+    png_url: shots[0] || null,
+    date_received: post.created_at,
+    created_at: post.created_at,
+    updated_at: post.created_at,
+  }).select('id').single();
+  if (error) throw new Error(error.message);
+  const { error: linkErr } = await supabase.from('review_posts')
+    .update({ task_id: task.id, description: '' }).eq('id', post.id);
+  if (linkErr) {
+    // Don't leave a stray task behind.
+    await supabase.from('tasks').delete().eq('id', task.id);
+    throw new Error(linkErr.message);
+  }
+  notifyReviewsChanged();
+  return task.id;
+}
+
 export async function deleteReview(postId) {
   const { error } = await supabase.from('review_posts').delete().eq('id', postId);
   if (error) throw new Error(error.message);
