@@ -2,6 +2,25 @@ import React from 'react';
 import { Avatar, AvatarStack, Icon, Menu, MenuItem, MenuSep, MenuLabel, useMenu, fullName } from '../ui';
 import './AssigneeSelect.css';
 
+/**
+ * A task's owner: the person responsible for it. Stored as the task's
+ * assignees (value and onChange are id arrays) so every list, filter and
+ * notification that reads assignee_ids keeps working; picking someone makes
+ * them the only one.
+ */
+export function OwnerSelect({ users = [], value, onChange, ...rest }) {
+  const id = (Array.isArray(value) ? value : [])[0] || '';
+  const who = users.find(u => u.id === id);
+  return (
+    <AssigneeSelect
+      {...rest} users={users} value={id}
+      onChange={next => onChange(next ? [next] : [])}
+      placeholder={rest.placeholder || 'No owner'} emptyLabel="No owner"
+      title={who ? `Owner: ${fullName(who)}` : 'Set owner'}
+    />
+  );
+}
+
 const firstName = (u) => u.first_name || fullName(u).split(' ')[0];
 
 /**
@@ -14,7 +33,7 @@ const firstName = (u) => u.first_name || fullName(u).split(' ')[0];
  * Clicks inside never reach the row or card it sits in.
  */
 export default function AssigneeSelect({
-  users = [], value, onChange, disabled = false, placeholder = 'Unassigned', variant = 'input', multi = false, className = '',
+  users = [], value, onChange, disabled = false, placeholder = 'Unassigned', emptyLabel = 'Unassigned', variant = 'input', multi = false, className = '', title,
 }) {
   const menu = useMenu();
   const ids = multi ? (Array.isArray(value) ? value : []) : (value ? [value] : []);
@@ -23,7 +42,7 @@ export default function AssigneeSelect({
   const names = people.length === 1 ? fullName(one)
     : people.length === 2 ? `${firstName(people[0])} & ${firstName(people[1])}`
       : people.length > 2 ? `${firstName(people[0])} +${people.length - 1}` : '';
-  const label = people.length ? `Assigned to ${people.map(fullName).join(', ')}` : 'Assign';
+  const label = title || (people.length ? `Assigned to ${people.map(fullName).join(', ')}` : 'Assign');
 
   const pick = (id) => {
     if (!multi) { onChange(id); return; }
@@ -35,7 +54,7 @@ export default function AssigneeSelect({
   const trigger = variant === 'avatar' ? (
     <button
       ref={menu.anchorRef} type="button" className={`as-avatar ${people.length ? '' : 'is-empty'} ${people.length > 1 ? 'is-many' : ''} ${className}`}
-      onClick={open} disabled={disabled} aria-expanded={menu.open} title={label} aria-label={people.length ? `${label}. Change` : 'Assign'}
+      onClick={open} disabled={disabled} aria-expanded={menu.open} title={label} aria-label={people.length ? `${label}. Change` : label}
     >
       {faces || <span className="as-empty-ico"><Icon name="user" size={12} /></span>}
     </button>
@@ -66,7 +85,7 @@ export default function AssigneeSelect({
       {trigger}
       <Menu {...menu.props} width={250}>
         {multi && <MenuLabel>Assign people</MenuLabel>}
-        <MenuItem icon="user" checked={!ids.length} onClick={() => onChange(multi ? [] : '')}>Unassigned</MenuItem>
+        <MenuItem icon="user" checked={!ids.length} onClick={() => onChange(multi ? [] : '')}>{emptyLabel}</MenuItem>
         {users.length > 0 && <MenuSep />}
         {users.map(u => (
           <button

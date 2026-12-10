@@ -1,0 +1,24 @@
+/* Import from Asana */
+.ai-pick { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.ai-pick .dialog-text { margin: 0; }
+.ai-plan { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
+.ai-summary { font-size: 15px; }
+.ai-block { display: flex; flex-direction: column; gap: 8px; }
+.ai-secs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-secs li {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-md); font-size: 13px;
+}
+.ai-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.ai-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ai-people li { display: flex; align-items: center; gap: 12px; }
+.ai-who { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13.5px; }
+.ai-who .t-3 { font-size: 12px; }
+.ai-select { width: 230px; flex-shrink: 0; }
+.ai-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-3); }
+.ai-error { margin: 12px 0 0; font-size: 13px; color: var(--danger, #ef4444); }
+.ai-back { margin-right: auto; }
+@media (max-width: 640px) {
+  .ai-people li { flex-direction: column; align-items: stretch; gap: 6px; }
+  .ai-select { width: 100%; }
+}

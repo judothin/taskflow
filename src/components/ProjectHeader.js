@@ -1,14 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTeam } from '../context/TeamContext';
 import { useAuth } from '../context/AuthContext';
 import { useWaitingOnMeCount } from '../lib/reviews';
 import { openProjectDialog } from '../lib/events';
-import { Icon, Tabs } from '../ui';
+import { Icon, Tabs, Menu, MenuItem, MenuSep, MenuLabel, useMenu } from '../ui';
 import { projectMenu } from './ProjectDialog';
+import { ProjectGlyph } from './ProjectSelect';
 import { PROJECT_VIEWS, projectPath } from '../lib/projects';
+import { useProjectTabs, SECTION_PREFIX } from '../lib/projectTabs';
+import { sectionColor } from '../lib/sections';
 
-export { PROJECT_VIEWS, rememberProjectView, projectPath } from '../lib/projects';
+export { PROJECT_VIEWS, projectPath } from '../lib/projects';
 
 /**
  * Top of a project page, like Asana's: the project's colour tile and name,
@@ -21,6 +24,12 @@ export default function ProjectHeader({ project, projectId, view, openCount, don
   // Posts in this project waiting on your review, on the Review tab.
   const waiting = useWaitingOnMeCount(activeTeamId, user?.id, projectId);
   const all = projectId === 'all';
+  // Your tabs here: your order, any section as a tab; the first opens first.
+  const { tabs, ids, sections, move, toggle, reset, isDefault } = useProjectTabs(projectId);
+  const pick = useMenu();
+  const [tabMenu, setTabMenu] = useState(null); // { value, point }
+  const at = tabMenu ? ids.indexOf(tabMenu.value) : -1;
+  const label = (t) => (t.section ? <><span className="ph-tab-dot" style={{ '--c': t.color }} aria-hidden="true" />{t.label}</> : t.label);
   const name = all ? 'All projects' : project?.name || '';
   const menu = (e) => {
     if (!project) return;
@@ -38,7 +47,7 @@ export default function ProjectHeader({ project, projectId, view, openCount, don
           <img className="ph-tile ph-tile-img" src={project.image_url} alt="" aria-hidden="true" />
         ) : (
           <span className="ph-tile" style={{ '--proj': all ? 'var(--text-3)' : (project?.color || 'var(--surface-3)') }} aria-hidden="true">
-            <Icon name={all ? 'grid' : (project?.icon || 'list')} size={18} stroke={2.2} />
+            <ProjectGlyph icon={all ? 'grid' : (project?.icon || 'list')} size={18} stroke={2.2} />
           </span>
         )}
         <h1 className="ph-name">{name || <span className="skel ph-skel" />}</h1>
@@ -56,12 +65,50 @@ export default function ProjectHeader({ project, projectId, view, openCount, don
           <span>{openCount} open</span><span className="db-dot">·</span><span>{doneCount} done</span>
         </span>
       </div>
-      <Tabs
-        className="ph-tabs"
-        value={view}
-        onChange={(v) => navigate(projectPath(projectId, v))}
-        items={PROJECT_VIEWS.map(v => ({ value: v.value, label: v.label, count: v.value === 'review' && waiting ? waiting : null }))}
-      />
+      <div className="ph-tabrow">
+        <Tabs
+          className="ph-tabs"
+          value={view}
+          onChange={(v) => navigate(projectPath(projectId, v))}
+          onMove={move}
+          onItemMenu={(value, e) => setTabMenu({ value, point: { x: e.clientX, y: e.clientY } })}
+          items={tabs.map(t => ({ value: t.value, label: label(t), count: t.value === 'review' && waiting ? waiting : null }))}
+        />
+        <button
+          ref={pick.anchorRef} type="button" className="btn btn-ghost btn-icon btn-sm ph-tabs-edit"
+          onClick={pick.toggle} aria-label="Customize tabs" title="Customize tabs (drag tabs to reorder)"
+        >
+          <Icon name="edit" size={15} />
+        </button>
+      </div>
+      <Menu {...pick.props} width={250}>
+        <MenuLabel>Views</MenuLabel>
+        {PROJECT_VIEWS.map(v => (
+          <MenuItem key={v.value} icon={v.icon} checked={ids.includes(v.value)} keepOpen
+            disabled={ids.length === 1 && ids[0] === v.value} onClick={() => toggle(v.value)}>
+            {v.label}
+          </MenuItem>
+        ))}
+        <MenuLabel>Sections as tabs</MenuLabel>
+        {sections.map(s => {
+          const id = SECTION_PREFIX + s.key;
+          return (
+            <MenuItem key={id} checked={ids.includes(id)} keepOpen
+              disabled={ids.length === 1 && ids[0] === id} onClick={() => toggle(id)}>
+              <span className="ph-menu-sec"><span className="ph-tab-dot" style={{ '--c': sectionColor(s) }} aria-hidden="true" />{s.label}</span>
+            </MenuItem>
+          );
+        })}
+        <MenuSep />
+        <div className="ph-menu-hint t-3">Drag tabs to reorder. The first tab is where this project opens. Only you see these.</div>
+        {!isDefault && <MenuItem icon="undo" onClick={reset}>Reset to default</MenuItem>}
+      </Menu>
+      <Menu anchorRef={pick.anchorRef} open={!!tabMenu} onClose={() => setTabMenu(null)} point={tabMenu?.point} width={210}>
+        {at > 0 && <MenuItem icon="home" onClick={() => move(tabMenu.value, ids[0], false)}>Open this first</MenuItem>}
+        {at > 0 && <MenuItem icon="chevronLeft" onClick={() => move(tabMenu.value, ids[at - 1], false)}>Move left</MenuItem>}
+        {at >= 0 && at < ids.length - 1 && <MenuItem icon="chevronRight" onClick={() => move(tabMenu.value, ids[at + 1], true)}>Move right</MenuItem>}
+        <MenuItem icon="x" disabled={ids.length < 2} onClick={() => toggle(tabMenu.value)}>Hide tab</MenuItem>
+      </Menu>
     </header>
   );
 }

@@ -103,3 +103,10 @@
 .dp-day.is-end { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .dp-foot { align-items: center; }
 .dp-foot-label { font-size: 12.5px; padding-left: 2px; }
+
+/* Compact (subtask rows): just a calendar until a date is set, shown on hover. */
+.dp-badge.is-compact.is-empty { width: 24px; height: 24px; padding: 0; justify-content: center; box-shadow: none; border-radius: 50%; opacity: 0; transition: opacity var(--dur-1) ease; }
+.dp-badge.is-compact.is-empty[aria-expanded="true"], .dp-badge.is-compact.is-empty:focus-visible,
+.stx-row:hover .dp-badge.is-compact.is-empty, .db-subrow:hover .dp-badge.is-compact.is-empty, .rt-row:hover .dp-badge.is-compact.is-empty { opacity: 1; }
+@media (hover: none) { .dp-badge.is-compact.is-empty { opacity: 1; } }
+.sub-due { display: flex; align-items: center; flex-shrink: 0; }

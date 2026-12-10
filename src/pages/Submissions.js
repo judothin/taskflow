@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import useDraft from '../lib/useDraft';
 import { supabase } from '../lib/supabase';
+import { uploadFile } from '../lib/files';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { TopBarPortal } from '../context/HeaderActionsContext';
@@ -99,10 +100,7 @@ function ReviewSheet({ submission, users, onClose, onDone }) {
       if (img.file) {
         const ext = img.file.name.split('.').pop();
         const path = `submissions/reviewed-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-        const { error: upErr } = await supabase.storage.from('task-images').upload(path, img.file);
-        if (upErr) throw upErr;
-        const { data } = supabase.storage.from('task-images').getPublicUrl(path);
-        urls.push(data.publicUrl);
+        urls.push(await uploadFile(path, img.file));
       } else if (img.url) urls.push(img.url);
     }
     return urls;

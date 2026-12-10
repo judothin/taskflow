@@ -23,7 +23,6 @@ async function projectsOf(taskIds) {
   return new Map((data || []).map(t => [t.id, t.project_id || null]));
 }
 const projectOf = async (taskId) => (await projectsOf([taskId])).get(taskId) ?? null;
-const stamp = () => new Date().toISOString();
 
 /** Your focus rows, Now first, then Up next in order. */
 export async function fetchMyFocus(teamId, userId) {
@@ -84,11 +83,11 @@ export async function dropFromAllFocus(taskIds) {
 
 /**
  * Make a task your Now in its project. Whatever was your Now in that project
- * goes back to the top of its Up next. The task is marked In progress.
+ * goes back to the top of its Up next. Focus is yours alone: the task stays
+ * in whatever section it's in.
  */
 export async function startTask({ taskId, teamId, userId }) {
   if (!taskId || !teamId || !userId) return { error: null };
-  const now = stamp();
   const { data: nows } = await supabase.from('queue').select('id, task_id')
     .eq('user_id', userId).eq('team_id', teamId).eq('now', true).neq('task_id', taskId);
   if (nows?.length) {
@@ -100,20 +99,13 @@ export async function startTask({ taskId, teamId, userId }) {
     { task_id: taskId, team_id: teamId, user_id: userId, position: 0, now: true },
     { onConflict: 'user_id,task_id' },
   );
-  if (!error) {
-    await supabase.from('tasks').update({ status: 'in_progress', updated_at: now }).eq('id', taskId);
-  }
   changed();
   return { error };
 }
 
-/** Stop working on it: it leaves your focus, and goes back to Open unless someone else has it as their Now. */
+/** Stop working on it: it leaves your focus (its section doesn't change). */
 export async function pauseTask({ taskId, userId }) {
   await supabase.from('queue').delete().eq('task_id', taskId).eq('user_id', userId);
-  const { data: others } = await supabase.from('queue').select('id').eq('task_id', taskId).eq('now', true).limit(1);
-  if (!others?.length) {
-    await supabase.from('tasks').update({ status: 'open', updated_at: stamp() }).eq('id', taskId).eq('status', 'in_progress');
-  }
   changed();
 }
 
@@ -133,10 +125,7 @@ export async function promoteNext({ teamId, userId, projectId, taskId }) {
   if (here.some(r => r.now)) return;
   const next = here.find(r => !r.now);
   if (!next) return;
-  await Promise.all([
-    supabase.from('queue').update({ now: true }).eq('id', next.id),
-    supabase.from('tasks').update({ status: 'in_progress', updated_at: stamp() }).eq('id', next.task_id),
-  ]);
+  await supabase.from('queue').update({ now: true }).eq('id', next.id);
   changed();
 }
 

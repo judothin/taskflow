@@ -139,3 +139,37 @@
 .ts-review-hint { margin: 2px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.45; }
 .ts-review-open { text-decoration: none; }
 .ts-review-open:hover { background: var(--hover); }
+
+.ts-status-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ts-sec-edit {
+  border: 0; background: none; padding: 0; font: inherit; font-size: 12px;
+  color: var(--text-3); cursor: pointer;
+}
+.ts-sec-edit:hover { color: var(--accent); text-decoration: underline; }
+
+/* Header actions (right): review step, then Mark complete. */
+.ts-head-acts { gap: 8px; }
+.ts-head-acts .ra { gap: 8px; }
+.ts-head-acts .ra-btn, .ts-head-acts .ra-tag { height: 32px; }
+@media (max-width: 640px) { .ts-head-acts .ts-review span, .ts-head-acts .ra-btn { font-size: 13px; } }
+
+/* The comment box, pinned to the bottom of the task: always in view, with
+   the newest comment just above it. Solid, so nothing shows through. */
+.ts-dock {
+  /* Sticky stops at the scroll area's padding; the negative bottom takes it
+     to the very edge so nothing scrolls past underneath. */
+  /* The fade is inside the dock's top padding, so at the bottom it's a clear
+     gap above the composer rather than a veil over the newest comment. */
+  --dock-bg: var(--surface-solid);
+  position: sticky; bottom: -28px; z-index: 3;
+  margin: auto -40px -28px; padding: 22px 40px 18px;
+  background: linear-gradient(to bottom, transparent, var(--dock-bg) 18px);
+}
+/* A background image makes the sheet slightly see-through: keep the dock
+   fully solid so text scrolling under it never shows. */
+body.has-bg-image .ts-dock { --dock-bg: var(--bg); }
+.ts-dock:empty { display: none; }
+.ts-dock .tc-composer { margin-top: 0; }
+@media (max-width: 960px) { .ts-dock { bottom: -24px; margin: auto -28px -24px; padding: 0 28px 14px; } }
+/* Phones: the whole sheet scrolls (not the main column), so stick to its edge. */
+@media (max-width: 768px) { .ts-dock { bottom: 0; margin: auto -18px -18px; padding: 0 18px 12px; } }

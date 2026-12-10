@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useTeam } from '../context/TeamContext';
-import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees } from '../lib/subtasks';
+import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, setSubtaskDue } from '../lib/subtasks';
+import DatePicker from './DatePicker';
 import AssigneeSelect from './AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
 import DoneSubsToggle from './DoneSubsToggle';
@@ -90,6 +91,7 @@ export default function SubtaskEditor({ value, onChange, users = [], defaultAssi
                 onChange={e => update(s.id, { text: e.target.value })}
                 onKeyDown={e => onKeyDown(e, s, i)}
               />
+              <span className="sub-due"><DatePicker variant="badge" compact value={s.due_date || null} completed={s.done} onChange={d => commit(list.map(x => (x.id === s.id ? setSubtaskDue(x, d) : x)))} /></span>
               <AssigneeSelect multi variant="avatar" users={users} value={s.assignee_ids} onChange={ids => commit(list.map(x => (x.id === s.id ? setSubtaskAssignees(x, ids) : x)))} />
               <button type="button" className="stx-x" onClick={() => remove(s.id)} aria-label="Remove subtask">
                 <Icon name="x" size={13} />

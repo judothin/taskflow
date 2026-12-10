@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import useDraft from '../lib/useDraft';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { uploadFile } from '../lib/files';
 import { fetchGuestTeamInfo } from '../lib/teams';
 import { Icon, Dropzone, Lightbox, PageHeader, Empty, LogoMark } from '../ui';
 import './Auth.css';
@@ -92,10 +93,7 @@ export default function GuestPortal() {
       for (const img of images) {
         const ext = img.file.name.split('.').pop();
         const path = `submissions/guest-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-        const { error: upErr } = await supabase.storage.from('task-images').upload(path, img.file);
-        if (upErr) throw upErr;
-        const { data } = supabase.storage.from('task-images').getPublicUrl(path);
-        uploaded.push(data.publicUrl);
+        uploaded.push(await uploadFile(path, img.file));
       }
 
       const row = {

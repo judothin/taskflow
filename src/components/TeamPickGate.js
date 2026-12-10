@@ -41,8 +41,8 @@ export default function TeamPickGate() {
         {teams.map((t, i) => (
           <button key={t.id} type="button" className="tpg-team" style={{ '--c': t.color, animationDelay: `${i * 40}ms` }} onClick={() => pick(t)} disabled={!!busy}>
             <span className="org-dot" />
-            {t.name}
-            <span className="t-3">{busy === t.id ? <span className="spinner" /> : <>{t.members.length} {t.members.length === 1 ? 'person' : 'people'}<Icon name="arrowRight" size={13} /></>}</span>
+            <span className="tpg-name truncate">{t.name}</span>
+            <span className="t-3 tpg-count">{busy === t.id ? <span className="spinner" /> : <>{t.members.length} {t.members.length === 1 ? 'person' : 'people'}<Icon name="arrowRight" size={13} /></>}</span>
           </button>
         ))}
       </div>

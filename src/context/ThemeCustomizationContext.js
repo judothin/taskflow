@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { useAuth } from './AuthContext';
 import { useTheme, normalizeMode } from './ThemeContext';
 import { supabase } from '../lib/supabase';
+import { uploadFile, removeFiles, fileRefOf } from '../lib/files';
 import {
   applyThemeColors, clearThemeColors, loadThemeCache, saveThemeCache,
   cacheBackgroundImage, clearBgCache,
@@ -121,11 +122,7 @@ export function ThemeCustomizationProvider({ children }) {
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     const path = `backgrounds/${uid}/${Date.now()}.${ext}`;
     const contentType = file.type || (ext === 'mov' ? 'video/quicktime' : undefined);
-    const { error: upErr } = await supabase.storage.from('task-images')
-      .upload(path, file, { upsert: true, ...(contentType ? { contentType } : {}) });
-    if (upErr) throw upErr;
-    const { data } = supabase.storage.from('task-images').getPublicUrl(path);
-    const url = data.publicUrl;
+    const url = await uploadFile(path, file, { upsert: true, contentType });
     const { error: insErr } = await supabase.from('user_backgrounds').insert({ user_id: uid, url });
     if (insErr) throw insErr;
     await refreshBackgrounds();
@@ -137,15 +134,10 @@ export function ThemeCustomizationProvider({ children }) {
     const url = bg.url;
     const { error } = await supabase.from('user_backgrounds').delete().eq('id', bg.id);
     if (error) throw error;
-    const marker = '/object/public/task-images/';
-    const at = url.indexOf(marker);
-    if (at !== -1) {
+    if (fileRefOf(url)) {
       const { data: others } = await supabase.from('user_backgrounds')
         .select('id').eq('user_id', uid).eq('url', url).limit(1);
-      if (!others || !others.length) {
-        const path = decodeURIComponent(url.slice(at + marker.length).split('?')[0]);
-        await supabase.storage.from('task-images').remove([path]);
-      }
+      if (!others || !others.length) await removeFiles([url]).catch(() => {});
     }
     if (colorsRef.current.background === url) {
       const next = { ...colorsRef.current };

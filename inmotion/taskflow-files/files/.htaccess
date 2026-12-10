@@ -1,0 +1,32 @@
+# Uploaded files: served as plain files, never run, never listed.
+Options -Indexes -ExecCGI
+RemoveHandler .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .pht .cgi .pl .py .sh .shtml
+RemoveType .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .pht
+<FilesMatch "\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|rb|sh|asp|aspx|jsp|shtml|ini)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  # The app reads some files (thumbnails, backgrounds) from the browser.
+  Header set Access-Control-Allow-Origin "*"
+  # Names are unique per upload, so browsers can keep them.
+  Header set Cache-Control "public, max-age=31536000"
+  # A web page or SVG opened directly can't run scripts on this domain.
+  <FilesMatch "\.(html?|xhtml|svg|xml|js|mjs)$">
+    Header set Content-Security-Policy "default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'; sandbox"
+  </FilesMatch>
+</IfModule>
+
+# Avatars keep one name and change, so those aren't cached for long.
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#/files/avatars/#">
+    Header set Cache-Control "public, max-age=60"
+  </If>
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType video/quicktime .mov
+  AddType video/webm .webm
+  AddType image/webp .webp
+</IfModule>

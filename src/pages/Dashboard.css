@@ -99,8 +99,9 @@
 .db-subrow span { transition: color var(--dur-2) ease; }
 .db-subrow.is-done span { color: var(--text-3); text-decoration: line-through; text-decoration-color: var(--text-4); }
 .db-subrow { position: relative; }
-.db-subrow label { padding-right: 66px; }
-.db-sub-who { position: absolute; right: 30px; top: 50%; transform: translateY(-50%); display: flex; }
+.db-subrow label { padding-right: 96px; }
+.db-subrow.has-due label { padding-right: 150px; }
+.db-sub-who { position: absolute; right: 30px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; }
 .db-sub-x {
   position: absolute; right: 0; top: 50%; transform: translateY(-50%);
   display: grid; place-items: center; width: 26px; height: 26px;
@@ -346,3 +347,30 @@ button.db-file { padding: 0; cursor: zoom-in; }
 
 /* Blank space on a focus card opens the task. */
 .db-now-item, .db-frow { cursor: pointer; }
+
+/* A project's section tabs, with a way to edit them. */
+.db-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.db-sec-edit {
+  display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0;
+  border: 0; background: none; border-radius: var(--r-sm); color: var(--text-3); cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.db-sec-edit:hover { background: var(--hover); color: var(--text); }
+
+/* Your own project tabs: the strip, then a button to pick what shows. */
+.ph-tabrow { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.ph-tabrow .ph-tabs { margin-top: 0; min-width: 0; }
+.ph-tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.ph-tabs-edit { color: var(--text-3); flex-shrink: 0; }
+.ph-tabs-edit:hover { color: var(--text); }
+.ph-menu-sec { display: inline-flex; align-items: center; gap: 9px; }
+.ph-menu-hint { padding: 6px 10px 4px; font-size: 12px; line-height: 1.45; }
+
+/* An empty project's Home: bring one over from Asana. */
+.db-import {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  margin: 22px var(--page-pad) 0; padding: 18px 20px;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-lg);
+}
+.db-import p { margin: 4px 0 0; font-size: 13.5px; }
+@media (max-width: 640px) { .db-import { flex-direction: column; align-items: flex-start; } }

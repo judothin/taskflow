@@ -176,7 +176,10 @@ export function NotificationProvider({ children }) {
     const out = [];
     if (!task) return out;
     const title = taskTitle(task);
-    if (task.created_at) {
+    // Brought over from Asana: it was already made and assigned there, so
+    // no New task / Assigned to you notices (due dates still remind).
+    const imported = task.source === 'asana';
+    if (task.created_at && !imported) {
       out.push({
         id: `tk-${task.id}`, type: 'task_created', createdAt: task.created_at,
         title, subtitle: `New task · ${task.roi || 'medium'} ROI`,
@@ -184,7 +187,7 @@ export function NotificationProvider({ children }) {
         data: { kind: 'task', task },
       });
     }
-    if (task.status === 'completed' && task.date_completed) {
+    if (task.status === 'completed' && task.date_completed && !imported) {
       out.push({
         id: `tc-${task.id}`, type: 'task_completed', createdAt: task.date_completed,
         title, subtitle: 'Task completed',
@@ -199,7 +202,7 @@ export function NotificationProvider({ children }) {
       // dates from its creation, otherwise from its last change.
       const when = task.updated_at && task.updated_at > (task.created_at || '') ? task.updated_at : task.created_at;
       const onIt = (task.assignee_ids || []).includes(me) || task.assignee_id === me;
-      if (onIt && task.created_by !== me) {
+      if (onIt && task.created_by !== me && !imported) {
         out.push({
           id: `ta-${task.id}`, type: 'task_assigned', createdAt: task.created_at || when,
           title, subtitle: 'Assigned to you',
@@ -209,7 +212,7 @@ export function NotificationProvider({ children }) {
       }
       (Array.isArray(task.subtasks) ? task.subtasks : []).forEach(sub => {
         const ids = sub.assignee_ids || (sub.assignee_id ? [sub.assignee_id] : []);
-        if (!ids.includes(me) || sub.done || task.status === 'completed') return;
+        if (imported || !ids.includes(me) || sub.done || task.status === 'completed') return;
         // `assigned` says who put you on it. Older subtasks lack it: on
         // your own task that was you, otherwise it's unknown.
         const stamp = sub.assigned?.[me];
@@ -256,7 +259,8 @@ export function NotificationProvider({ children }) {
     const mentioned = (c.mentions || []).includes(uid);
     const involved = mentioned || task.created_by === uid || (task.assignee_ids || []).includes(uid) || seen.has(uid);
     commentersRef.current[c.task_id] = new Set([...seen, c.user_id]);
-    if (!involved) return null;
+    // Brought over from Asana: old news, nobody's told.
+    if (!involved || c.source === 'asana') return null;
     const text = String(c.body || '').replace(/<@([0-9a-f-]{36})>/g, (_, id) => `@${profilesRef.current[id] || 'someone'}`);
     return {
       id: `cm-${c.id}`, type: 'task_comment', createdAt: c.created_at || new Date().toISOString(),

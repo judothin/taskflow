@@ -108,3 +108,11 @@
     color: var(--text-4);
   }
 }
+
+/* A task's picture on a card: a small thumbnail beside the title. */
+.tt-card-head { display: flex; align-items: flex-start; gap: 12px; }
+.tt-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.tt-thumb {
+  flex-shrink: 0; width: 76px; height: 56px;
+  overflow: hidden; border-radius: var(--r-md); border: 1px solid var(--border);
+}

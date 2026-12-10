@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase';
 import { openTask, tasksChanged, TASKS_CHANGED } from '../lib/events';
 import { taskTitle, taskBodyHtml, htmlToText, pageLabel } from '../lib/taskText';
-import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees } from '../lib/subtasks';
+import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, setSubtaskDue } from '../lib/subtasks';
 import { assigneesOf } from '../lib/assignees';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers } from '../lib/teams';
@@ -163,7 +163,7 @@ export default function ReviewTask({ taskId }) {
             <ul className="rt-list">
               {subtasks.filter(s => !s.done || showDone).map(s => (
                 <li
-                  key={s.id} {...subDrag.row(s)} className={`rt-row ${s.done ? 'is-done' : ''} ${subDrag.row(s).className}`}
+                  key={s.id} {...subDrag.row(s)} className={`rt-row ${s.done ? 'is-done' : ''} ${s.due_date ? 'has-due' : ''} ${subDrag.row(s).className}`}
                   onContextMenu={(e) => subtaskMenu(e, s, { list: subtasks, save, uid: user?.id, onRename: () => setRenaming(s.id) })}
                 >
                   <span className="grip sub-grip rt-grip" {...subDrag.grip(s)}><Icon name="grip" size={13} stroke={2.4} /></span>
@@ -178,7 +178,7 @@ export default function ReviewTask({ taskId }) {
                       <span>{s.text}</span>
                     </label>
                   )}
-                  <span className="rt-who"><AssigneeSelect multi variant="avatar" users={users} value={s.assignee_ids} onChange={ids => assign(s.id, ids)} /></span>
+                  <span className="rt-who"><DatePicker variant="badge" compact value={s.due_date || null} completed={s.done} onChange={d => save(subtasks.map(x => (x.id === s.id ? setSubtaskDue(x, d) : x)))} /><AssigneeSelect multi variant="avatar" users={users} value={s.assignee_ids} onChange={ids => assign(s.id, ids)} /></span>
                   <button type="button" className="rt-x" onClick={() => remove(s.id)} aria-label={`Remove “${s.text}”`} title="Remove">
                     <Icon name="x" size={12} />
                   </button>

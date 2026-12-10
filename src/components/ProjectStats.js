@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { format, isToday, isSameMonth, subDays, startOfDay, endOfDay } from 'date-fns';
-import { Avatar, fullName } from '../ui';
+import { Avatar, Icon, fullName } from '../ui';
+import { sectionColor, sectionOf, REVIEW } from '../lib/sections';
 import { MonthChart, MonthInsights } from './MonthChart';
 import { completions } from '../lib/subtasks';
 import './ProjectStats.css';
@@ -24,12 +25,13 @@ function Tile({ label, value, tone, sub, delay }) {
   );
 }
 
-function Card({ title, sub, children, className = '', delay = 0 }) {
+function Card({ title, sub, action, children, className = '', delay = 0 }) {
   return (
     <section className={`ps-card ${className}`} style={{ animationDelay: `${delay}ms` }}>
       <header className="ps-card-head">
         <h3>{title}</h3>
         {sub && <span className="t-3">{sub}</span>}
+        {action}
       </header>
       {children}
     </section>
@@ -135,14 +137,16 @@ function OverTime({ tasks }) {
 }
 
 /** A project's Dashboard view: counts and charts for the project's tasks. */
-export default function ProjectStats({ tasks, users, ready, color }) {
+export default function ProjectStats({ tasks, users, ready, color, sections = null, onEditSections = null, canEditSections = false }) {
   const s = useMemo(() => {
     const today = startOfDay(new Date());
     const open = tasks.filter(t => t.status !== 'completed');
     const done = tasks.filter(t => t.status === 'completed');
     const overdue = open.filter(t => t.due_date && new Date(`${t.due_date}T23:59:59`) < today);
-    const byStatus = STATUS_BARS.map(b => ({ key: b.value, label: b.label, color: b.color, value: open.filter(t => (t.status === 'critical' ? 'critical' : t.status) === b.value).length }))
-      .filter(b => b.value || b.key !== 'critical');
+    const byStatus = sections
+      ? [...sections, REVIEW].map(s => ({ key: s.key, label: s.label, color: sectionColor(s), value: open.filter(t => sectionOf(t, sections) === s.key).length }))
+      : STATUS_BARS.map(b => ({ key: b.value, label: b.label, color: b.color, value: open.filter(t => (t.status === 'critical' ? 'critical' : t.status) === b.value).length }))
+        .filter(b => b.value || b.key !== 'critical');
     const people = new Map();
     open.forEach(t => {
       const ids = t.assignee_ids?.length ? t.assignee_ids : [t.assignee_id || 'none'];
@@ -162,7 +166,7 @@ export default function ProjectStats({ tasks, users, ready, color }) {
     const monthDone = finished.filter(c => c.date_completed && isSameMonth(new Date(c.date_completed), new Date()));
     const doneToday = finished.filter(c => c.date_completed && isToday(new Date(c.date_completed))).length;
     return { open, done, overdue, byStatus, byPerson, finished, monthDone, doneToday };
-  }, [tasks, users]);
+  }, [tasks, users, sections]);
 
   const month = new Date();
   const { colors: theme } = useThemeCustomization();
@@ -176,7 +180,10 @@ export default function ProjectStats({ tasks, users, ready, color }) {
       </div>
 
       <div className="ps-grid">
-        <Card title="Incomplete tasks by status" delay={80}>
+        <Card
+          title="Incomplete tasks by section" delay={80}
+          action={onEditSections && <button type="button" className="btn btn-ghost btn-sm ps-edit" onClick={onEditSections}><Icon name="edit" size={13} />{canEditSections ? 'Edit sections' : 'Reorder'}</button>}
+        >
           <Bars items={s.byStatus} />
         </Card>
         <Card title="Tasks by completion status" delay={110}>

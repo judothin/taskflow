@@ -6,3 +6,8 @@ node_modules
 src/pets
 .env*
 /desktop/dist
+
+# Files copied out of Supabase for the move to InMotion
+/files-export
+/taskflow-files.zip
+/files-export.zip

@@ -27,6 +27,8 @@ import TaskContextMenu from './TaskContextMenu';
 import ContextMenuHost from './ContextMenuHost';
 import SendForReviewHost from './SendForReview';
 import ProjectDialogHost, { projectMenu } from './ProjectDialog';
+import SectionsDialogHost from './SectionsDialog';
+import AsanaImportHost from './AsanaImport';
 import TeamPickGate from './TeamPickGate';
 import { ProjectSwatch } from './ProjectSelect';
 import { useProjects, projectPath } from '../lib/projects';
@@ -528,6 +530,8 @@ function Shell() {
       <TaskContextMenu />
       <ContextMenuHost />
       <ProjectDialogHost />
+      <SectionsDialogHost />
+      <AsanaImportHost />
       <SendForReviewHost />
       <TeamPickGate />
       {scanOpen && <NoteScan onClose={() => setScanOpen(false)} />}

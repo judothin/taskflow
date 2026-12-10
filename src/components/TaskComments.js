@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -8,6 +9,7 @@ import {
 } from '../lib/taskComments';
 import { peek, keep } from '../lib/instant';
 import { openContextMenu, copyText } from '../lib/events';
+import { noteCommentImages, forgetCommentImages } from '../lib/taskImages';
 import { Icon, Avatar, Lightbox, Menu, useMenu, toast, ago, fullName, longDate } from '../ui';
 import VideoPlayer, { isVideoAttachment } from './VideoPlayer';
 import './TaskComments.css';
@@ -21,9 +23,13 @@ const EMOJI = ['👍', '🙏', '🎉', '✅', '👀', '🔥', '❤️', '😂', 
 const uuid = () => (window.crypto?.randomUUID ? window.crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 const fileSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n > 1024 ? `${Math.round(n / 1024)} KB` : `${n || 0} B`);
-const ORDER_KEY = 'tf-comments-order';
+// Something else on the page (the task sheet) hands files to the composer.
+export const COMMENT_FILES = 'tf-comment-files';
 
-export default function TaskComments({ task, users = [] }) {
+// dock: an element to render the composer into (the task sheet keeps it
+// pinned to the bottom of the task, always in view). Without one it sits
+// after the newest comment.
+export default function TaskComments({ task, users = [], dock = null }) {
   const { user } = useAuth();
   const uid = user?.id;
   const { activeTeamId } = useTeam();
@@ -32,7 +38,6 @@ export default function TaskComments({ task, users = [] }) {
   const [loaded, setLoaded] = useState(() => !!peek(cacheKey));
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState('comments');
-  const [order, setOrder] = useState(() => { try { return localStorage.getItem(ORDER_KEY) || 'oldest'; } catch { return 'oldest'; } });
   const [editing, setEditing] = useState(null);
   const [gallery, setGallery] = useState(null);
 
@@ -67,16 +72,49 @@ export default function TaskComments({ task, users = [] }) {
     return () => { live = false; supabase.removeChannel(ch); };
   }, [task.id]);
 
-  const setSort = (o) => { setOrder(o); try { localStorage.setItem(ORDER_KEY, o); } catch { /* ignore */ } };
+  // ── Like a chat: with the composer pinned (dock), the task opens scrolled
+  // to the newest comment, and stays there while they load, unless you've
+  // scrolled away. Posting brings you back down.
+  const scroller = useCallback(() => {
+    let el = dock?.parentElement;
+    while (el && el !== document.body) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }, [dock]);
+  const pinned = useRef(true);
+  const toBottom = useCallback(() => {
+    const el = scroller();
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [scroller]);
+  useEffect(() => {
+    const el = scroller();
+    if (!el) return undefined;
+    const on = () => { pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; };
+    el.addEventListener('scroll', on, { passive: true });
+    return () => el.removeEventListener('scroll', on);
+  }, [scroller, loaded]);
+  useLayoutEffect(() => {
+    // No comments yet: nothing to scroll to, so the task opens at its title.
+    if (!dock || !loaded || !comments.length || !pinned.current) return undefined;
+    toBottom();
+    // Again once images and the like have taken their room.
+    const t = setTimeout(() => { if (pinned.current) toBottom(); }, 350);
+    return () => clearTimeout(t);
+  }, [dock, loaded, comments.length, toBottom]);
 
   // ── Actions ──
   const post = async ({ body, mentions, attachments }) => {
     const id = uuid();
     const local = { id, task_id: task.id, team_id: activeTeamId, user_id: uid, body, mentions, attachments, likes: [], created_at: new Date().toISOString(), pending: true };
+    pinned.current = true;
     setComments(list => [...list, local]);
     try {
       const saved = await addComment({ id, taskId: task.id, teamId: task.team_id || activeTeamId, body, mentions, attachments });
       setComments(list => list.map(c => (c.id === id ? { ...saved, pending: false } : c)));
+      noteCommentImages(task.id, attachments); // its card shows the new picture
       return true;
     } catch (e) {
       setComments(list => list.map(c => (c.id === id ? { ...c, pending: false, failed: true } : c)));
@@ -94,7 +132,7 @@ export default function TaskComments({ task, users = [] }) {
   };
   const remove = async (c) => {
     setComments(list => list.filter(x => x.id !== c.id));
-    try { await deleteComment(c.id); toast('Comment deleted', { icon: 'trash' }); } catch (e) {
+    try { await deleteComment(c.id); forgetCommentImages(task.id); toast('Comment deleted', { icon: 'trash' }); } catch (e) {
       setComments(list => [...list, c].sort((a, b) => a.created_at.localeCompare(b.created_at)));
       toast(e.message, { icon: 'alert' });
     }
@@ -135,8 +173,8 @@ export default function TaskComments({ task, users = [] }) {
     }
     comments.forEach(c => list.push({ kind: 'comment', key: c.id, at: c.created_at, c }));
     list.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
-    return order === 'newest' ? list.reverse() : list;
-  }, [task, creator, comments, tab, order]);
+    return list;
+  }, [task, creator, comments, tab]);
 
   if (missing) {
     return <p className="tc-missing t-3">Comments need <code>supabase-task-comments-migration.sql</code> run in Supabase.</p>;
@@ -153,15 +191,9 @@ export default function TaskComments({ task, users = [] }) {
           </button>
           <button type="button" role="tab" aria-selected={tab === 'all'} className={`tc-tab ${tab === 'all' ? 'is-on' : ''}`} onClick={() => setTab('all')}>All activity</button>
         </div>
-        <button type="button" className="tc-sort" onClick={() => setSort(order === 'oldest' ? 'newest' : 'oldest')} title="Change order">
-          <Icon name="refresh" size={13} />{order === 'oldest' ? 'Oldest' : 'Newest'}
-        </button>
       </div>
 
-      {order === 'newest' && <Composer taskId={task.id} users={users} uid={uid} onPost={post} />}
-
       <ol className="tc-list">
-        {!loaded && <li className="tc-loading"><span className="spinner" /></li>}
         {events.map(ev => (ev.kind === 'event' ? (
           <li key={ev.key} className="tc-event">
             {ev.icon
@@ -194,9 +226,13 @@ export default function TaskComments({ task, users = [] }) {
             }}
           />
         )))}
+        {/* Below the timeline, so nothing above it moves when comments arrive. */}
+        {!loaded && <li className="tc-loading"><span className="spinner" /></li>}
       </ol>
 
-      {order === 'oldest' && <div className="tc-dock"><Composer taskId={task.id} users={users} uid={uid} onPost={post} /></div>}
+      {dock
+        ? createPortal(<Composer taskId={task.id} users={users} uid={uid} onPost={post} />, dock)
+        : <div className="tc-dock"><Composer taskId={task.id} users={users} uid={uid} onPost={post} /></div>}
       {gallery && <Lightbox images={gallery.images} index={gallery.index} onIndex={(i) => setGallery(g => ({ ...g, index: i }))} onClose={() => setGallery(null)} />}
     </section>
   );
@@ -298,6 +334,18 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
   const [mention, setMention] = useState(null); // { start, query, index }
   const area = useRef(null);
   const pick = useRef(null);
+  const addRef = useRef(null);
+  // Files dropped or pasted elsewhere on the task land here, ready to send.
+  useEffect(() => {
+    if (editing) return undefined;
+    const on = (e) => {
+      if (e.detail?.taskId !== taskId) return;
+      addRef.current?.(e.detail.files || []);
+      setTimeout(() => { area.current?.focus(); area.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
+    };
+    window.addEventListener(COMMENT_FILES, on);
+    return () => window.removeEventListener(COMMENT_FILES, on);
+  }, [editing, taskId]);
   const emojiMenu = useMenu();
 
   useEffect(() => {
@@ -368,6 +416,8 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
     });
     setFocused(true);
   };
+
+  addRef.current = addFiles;
 
   const uploading = files.some(f => f.status === 'up');
   const ready = files.filter(f => f.status === 'done').map(f => f.att);

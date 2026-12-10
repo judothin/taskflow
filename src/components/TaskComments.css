@@ -141,13 +141,10 @@
 
 /* The comment box stays pinned to the bottom of the task while you scroll,
    like a chat — the thread above it gets the rest of the height. */
-.tc-dock {
-  position: sticky; bottom: 0; z-index: 3;
-  margin: 0 -40px -28px; padding: 4px 40px 20px;
-  background: linear-gradient(to bottom, transparent, var(--surface-solid) 22px);
-}
+/* The composer comes after the newest comment, at the end of the task. */
+.tc-dock { margin-top: 4px; }
+.tc-dock .tc-composer { background: var(--surface-solid); }
 .tc-dock .tc-composer { box-shadow: var(--shadow-sm); }
 .tc-dock .tc-composer:focus-within { box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow); }
-@media (max-width: 960px) { .tc-dock { margin: 0 -28px -24px; padding: 4px 28px 16px; } }
 
 .tc-video { margin-top: 8px; width: 480px; }

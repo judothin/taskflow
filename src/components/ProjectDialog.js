@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTeam } from '../context/TeamContext';
-import { OPEN_PROJECT_DIALOG, openContextMenu, copyText } from '../lib/events';
+import { OPEN_PROJECT_DIALOG, openContextMenu, copyText, openSections, openAsanaImport, tasksChanged } from '../lib/events';
 import {
-  PROJECT_COLORS, PROJECT_ICONS, uploadProjectImage, createProject, updateProject, deleteProject, setCurrentProject, projectPath,
+  PROJECT_COLORS, PROJECT_ICONS, uploadProjectImage, createProject, updateProject, deleteProject, projectContents, setCurrentProject, projectPath,
 } from '../lib/projects';
 import { Dialog, ConfirmDialog, Icon, toast } from '../ui';
-import { ProjectSwatch } from './ProjectSelect';
+import { ProjectSwatch, ProjectGlyph, isCustomIcon } from './ProjectSelect';
 
 const openDialog = (detail) => window.dispatchEvent(new CustomEvent(OPEN_PROJECT_DIALOG, { detail }));
 
@@ -16,6 +16,8 @@ export function projectMenu(e, project, { navigate, extra = [] }) {
     items: [
       { icon: 'arrowRight', label: 'Open', onClick: () => navigate(projectPath(project.id)) },
       { icon: 'edit', label: 'Edit name, colour or icon', onClick: () => openDialog(project) },
+      { icon: 'grid', label: 'Edit sections', onClick: () => openSections(project.id) },
+      { icon: 'upload', label: 'Import from Asana', onClick: () => openAsanaImport({ projectId: project.id }) },
       { icon: 'link', label: 'Copy link', onClick: () => copyText(`${window.location.origin}/projects/${project.id}/list`, 'Link copied') },
       ...extra,
       '-',
@@ -31,11 +33,15 @@ export default function ProjectDialogHost() {
   const [name, setName] = useState('');
   const [color, setColor] = useState(PROJECT_COLORS[0]);
   const [icon, setIcon] = useState(null);
+  const [customIcon, setCustomIcon] = useState(null); // an uploaded SVG, kept while you try others
+  const [iconBusy, setIconBusy] = useState(false);
+  const svgRef = useRef(null);
   const [image, setImage] = useState(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [contents, setContents] = useState(null); // what deleting would remove
 
   useEffect(() => {
     const on = (e) => {
@@ -44,12 +50,23 @@ export default function ProjectDialogHost() {
       setName(p?.name || '');
       setColor(p?.color || PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)]);
       setIcon(p?.icon || null);
+      setCustomIcon(isCustomIcon(p?.icon) ? p.icon : null);
       setImage(p?.image_url || null);
       setError('');
     };
     window.addEventListener(OPEN_PROJECT_DIALOG, on);
     return () => window.removeEventListener(OPEN_PROJECT_DIALOG, on);
   }, []);
+
+  // Count what a delete takes with it, for the confirmation.
+  const delProject = open?.del ? open.project : null;
+  useEffect(() => {
+    if (!delProject) return undefined;
+    let live = true;
+    setContents(null);
+    projectContents(delProject).then(c => { if (live) setContents(c); }).catch(() => { if (live) setContents({ failed: true }); });
+    return () => { live = false; };
+  }, [delProject]);
 
   if (!open) return null;
   const close = () => { if (!busy && !uploading) setOpen(null); };
@@ -59,17 +76,20 @@ export default function ProjectDialogHost() {
     return (
       <ConfirmDialog
         title={`Delete ${editing.name}?`}
-        text="Its tasks aren’t deleted. They stay in TaskFlow without a project, under All projects."
+        text={!contents ? 'Checking what’s in it…'
+          : contents.failed ? 'Deletes the project with all its tasks, their comments and files. This can’t be undone.'
+            : `Deletes ${contents.tasks} task${contents.tasks === 1 ? '' : 's'}${contents.posts ? `, ${contents.posts} review post${contents.posts === 1 ? '' : 's'}` : ''} and every comment on them, and removes ${contents.files} uploaded file${contents.files === 1 ? '' : 's'} from storage (any still used elsewhere are kept). This can’t be undone.`}
         confirmLabel="Delete project"
         danger
         busy={busy}
         onClose={close}
         onConfirm={async () => {
           setBusy(true);
-          const { error: err } = await deleteProject(editing.id);
+          const { error: err, files } = await deleteProject(editing.id);
           setBusy(false);
           if (err) { toast(err.message, { icon: 'alert' }); return; }
-          toast('Project deleted');
+          tasksChanged();
+          toast(files ? `Project deleted · ${files} file${files === 1 ? '' : 's'} removed` : 'Project deleted');
           setOpen(null);
         }}
       />
@@ -95,6 +115,22 @@ export default function ProjectDialogHost() {
     setOpen(null);
   };
 
+  // Your own icon: an SVG, drawn in white on the project colour like the built-in ones.
+  const pickSvg = async (file) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') { setError('Icons must be SVG files.'); return; }
+    if (file.size > 200 * 1024) { setError('SVG icons up to 200 KB.'); return; }
+    const text = await file.text();
+    if (!/<svg[\s>]/i.test(text)) { setError('That file isn’t a valid SVG.'); return; }
+    setIconBusy(true); setError('');
+    try {
+      const svg = file.type === 'image/svg+xml' ? file : new File([text], file.name, { type: 'image/svg+xml' });
+      const url = await uploadProjectImage(activeTeamId, svg);
+      setCustomIcon(url); setIcon(url);
+    } catch (err) { setError(err.message); }
+    setIconBusy(false);
+  };
+
   const pickImage = async (file) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) { setError('That isn’t an image.'); return; }
@@ -111,6 +147,14 @@ export default function ProjectDialogHost() {
       onClose={close}
       footer={(
         <>
+          {!editing && (
+            <button
+              type="button" className="btn btn-ghost pd-import" disabled={busy || uploading}
+              onClick={() => { setOpen(null); openAsanaImport({ newProject: { name: name.trim(), color, icon, image_url: image } }); }}
+            >
+              <Icon name="upload" size={14} />Import from Asana
+            </button>
+          )}
           <button type="button" className="btn btn-ghost" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={busy || uploading}>
             {busy ? <span className="spinner" /> : editing ? 'Save' : 'Create project'}
@@ -150,6 +194,14 @@ export default function ProjectDialogHost() {
                 {c === color && <Icon name="check" size={13} stroke={3} />}
               </button>
             ))}
+            <label
+              className={`pd-color is-custom ${PROJECT_COLORS.includes(color) ? '' : 'is-on'}`}
+              style={PROJECT_COLORS.includes(color) ? undefined : { '--proj': color }}
+              title="Pick any colour"
+            >
+              <Icon name={PROJECT_COLORS.includes(color) ? 'plus' : 'check'} size={13} stroke={3} />
+              <input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#4f7cff'} onChange={(e) => setColor(e.target.value)} aria-label="Custom colour" />
+            </label>
           </div>
         </div>
         <div className="field">
@@ -163,6 +215,15 @@ export default function ProjectDialogHost() {
                 <Icon name={name} size={15} stroke={2.2} />
               </button>
             ))}
+            {customIcon && (
+              <button type="button" role="radio" aria-checked={icon === customIcon} className={`pd-icon ${icon === customIcon ? 'is-on' : ''}`} onClick={() => setIcon(customIcon)} title="Your icon" aria-label="Your icon">
+                <ProjectGlyph icon={customIcon} size={15} />
+              </button>
+            )}
+            <button type="button" className="pd-icon is-upload" onClick={() => svgRef.current?.click()} disabled={iconBusy} title="Upload your own SVG icon" aria-label="Upload your own SVG icon">
+              {iconBusy ? <span className="spinner" /> : <Icon name="upload" size={14} stroke={2.2} />}
+            </button>
+            <input ref={svgRef} type="file" accept=".svg,image/svg+xml" hidden onChange={(e) => { pickSvg(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
         </div>
         <div className="field">

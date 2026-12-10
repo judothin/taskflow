@@ -85,3 +85,5 @@
   .ps { padding: 16px 14px 60px; }
   .ps-tile-v { font-size: 32px; }
 }
+
+.ps-edit { margin-left: auto; align-self: center; margin-top: -6px; margin-bottom: -6px; }

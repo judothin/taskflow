@@ -7,6 +7,18 @@ import { Icon, Menu, MenuItem, MenuLabel, useMenu } from '../ui';
  * else a plain colour square. Pass `project`, or color/icon/image directly.
  * An icon or image is drawn at markSize (default 16px) so it can be made out.
  */
+/** A project icon that is an uploaded SVG (its URL) rather than a built-in name. */
+export const isCustomIcon = (ic) => typeof ic === 'string' && (ic.startsWith('https://') || ic.startsWith('http://'));
+
+/** A project's icon: built-in, or an uploaded SVG drawn in the current text colour. */
+export function ProjectGlyph({ icon, size = 15, stroke }) {
+  if (isCustomIcon(icon)) {
+    const m = `url("${icon}")`;
+    return <span className="proj-glyph" style={{ width: size, height: size, WebkitMaskImage: m, maskImage: m }} aria-hidden="true" />;
+  }
+  return <Icon name={icon} size={size} stroke={stroke} />;
+}
+
 export function ProjectSwatch({ project, color, icon, image, size = 10, markSize = 16, className = '' }) {
   const c = color ?? project?.color;
   const ic = icon ?? project?.icon;
@@ -17,7 +29,7 @@ export function ProjectSwatch({ project, color, icon, image, size = 10, markSize
   }
   return (
     <span className={`proj-swatch ${ic ? 'is-mark' : ''} ${className}`} style={{ '--proj': c || 'var(--text-4)', width: s, height: s }} aria-hidden="true">
-      {ic && <Icon name={ic} size={Math.round(s * 0.64)} stroke={s >= 20 ? 2.1 : 2.3} />}
+      {ic && <ProjectGlyph icon={ic} size={Math.round(s * 0.64)} stroke={s >= 20 ? 2.1 : 2.3} />}
     </span>
   );
 }

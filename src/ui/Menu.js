@@ -73,17 +73,22 @@ export function Menu({ anchorRef, open, onClose, align = 'start', side, width, p
         setPos({ left, top, up: false, side: true, origin: `${fitsRight ? 'left' : 'right'} top` });
         return;
       }
-      const below = a.bottom + 6;
-      const up = below + h > vh - 8 && a.top - h - 6 > 8;
-      const top = up ? a.top - h - 6 : Math.max(8, Math.min(below, vh - h - 8));
+      // Same UI-scale conversion as above: without it the menu drifts away
+      // from its button by the zoom factor (worst near the bottom right).
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const at = a.top / z; const ab = a.bottom / z; const al = a.left / z; const ar = a.right / z;
+      const zw = vw / z; const zh = vh / z;
+      const below = ab + 6;
+      const up = below + h > zh - 8 && at - h - 6 > 8;
+      const top = up ? at - h - 6 : Math.max(8, Math.min(below, zh - h - 8));
       const origin = `${align === 'end' ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`;
       if (align === 'end') {
         // Pin the right edge to the anchor's right edge, so the menu hangs
         // under its button whatever width it ends up rendering at.
-        const right = Math.max(8, Math.min(vw - a.right, vw - w - 8));
+        const right = Math.max(8, Math.min(zw - ar, zw - w - 8));
         setPos({ right, top, up, origin });
       } else {
-        const left = Math.max(8, Math.min(a.left, vw - w - 8));
+        const left = Math.max(8, Math.min(al, zw - w - 8));
         setPos({ left, top, up, origin });
       }
     };

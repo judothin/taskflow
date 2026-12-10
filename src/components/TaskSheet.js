@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { uploadFile } from '../lib/files';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { awardTaskCreatedXp, awardTaskCompletedXp } from '../lib/xp';
@@ -11,15 +12,17 @@ import { deleteReview } from '../lib/reviews';
 import useDraft from '../lib/useDraft';
 import { myFocusRow, addToFocus, removeFromFocus, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { defaultProjectId } from '../lib/projects';
+import { useProjectSections, withCompleted, sectionColor, statusInfo, REVIEW } from '../lib/sections';
+import { openSections } from '../lib/events';
 import {
   Sheet, Segmented, StatusPicker, SheetLabel, CheckRow, Dropzone, Lightbox, Avatar, Icon,
   ConfirmDialog, Dialog, ROIS, COMPLEXITIES, STATUSES, STATUS_LABEL, longDate, shortDate, ago, fullName, toast,
 } from '../ui';
 import FeedbackEditor from './FeedbackEditor';
-import TaskComments from './TaskComments';
+import TaskComments, { COMMENT_FILES } from './TaskComments';
 import ReviewActions, { useTaskReview } from './ReviewActions';
 import SubtaskEditor from './SubtaskEditor';
-import AssigneeSelect from './AssigneeSelect';
+import { OwnerSelect } from './AssigneeSelect';
 import ProjectSelect from './ProjectSelect';
 import DatePicker from './DatePicker';
 import './TaskSheet.css';
@@ -108,7 +111,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     status: task?.status || seed?.status || 'open',
     roi: task?.roi || 'medium',
     complexity: task?.complexity || 'medium',
-    assignee_ids: isEdit ? assigneesOf(task) : (seed?.assignee_ids || (seed?.assignee_id ? [seed.assignee_id] : [])),
+    assignee_ids: isEdit ? assigneesOf(task) : (seed?.assignee_ids || (seed?.assignee_id ? [seed.assignee_id] : (user?.id && !isGuest ? [user.id] : []))),
     project_id: task?.project_id || seed?.project_id || defaultProjectId(activeTeamId) || '',
     due_date: task?.due_date || '',
     due_start: task?.due_start || '',
@@ -141,6 +144,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
   const [preview, setPreview] = useState(null);
   const [queueRow, setQueueRow] = useState(undefined); // existing task: its queue row, null if not queued
   const [dragOver, setDragOver] = useState(false);
+  const [dock, setDock] = useState(null); // where the comment box is pinned
   const depth = useRef(0);
 
   const fail = (msg) => { setError(msg); setErrKey(k => k + 1); };
@@ -189,7 +193,16 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     if (over) fail('Attachments are capped at 6 MB in total — some files were skipped.');
     else if (bad && !accepted.length) fail('That file type isn’t supported.');
   };
+  // Editing: the task's files live in its comments, so files dropped or
+  // pasted anywhere on the sheet go into a new comment.
+  const toComment = (files) => window.dispatchEvent(new CustomEvent(COMMENT_FILES, { detail: { taskId: task.id, files: [...files] } }));
   const onPaste = (e) => {
+    if (e.defaultPrevented) return;
+    if (isEdit && !isGuest) {
+      const files = [...(e.clipboardData?.files || [])];
+      if (files.length) { e.preventDefault(); toComment(files); }
+      return;
+    }
     const imgs = Array.from(e.clipboardData?.items || []).filter(it => it.kind === 'file' && (it.type || '').startsWith('image/'));
     if (!imgs.length) return;
     e.preventDefault();
@@ -207,8 +220,11 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     onDragOver: (e) => { if (hasFiles(e)) e.preventDefault(); },
     onDragLeave: () => { depth.current = Math.max(0, depth.current - 1); if (!depth.current) setDragOver(false); },
     onDrop: (e) => {
-      if (!e.dataTransfer?.files?.length) return;
-      e.preventDefault(); depth.current = 0; setDragOver(false); addFiles(e.dataTransfer.files);
+      depth.current = 0; setDragOver(false);
+      if (e.defaultPrevented || !e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      if (isEdit && !isGuest) toComment(e.dataTransfer.files);
+      else addFiles(e.dataTransfer.files);
     },
   };
   const removePending = (id) => setPending(prev => {
@@ -240,12 +256,9 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
       if (!p.file) continue;
       const ext = p.file.name.split('.').pop();
       const path = `tasks/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error: upErr } = await supabase.storage.from('task-images').upload(path, p.file, {
-        contentType: p.file.type || 'application/octet-stream', upsert: false,
-      });
-      if (upErr) throw new Error(`Couldn't upload "${p.file.name}": ${upErr.message}`);
-      const { data } = supabase.storage.from('task-images').getPublicUrl(path);
-      out.push({ url: data.publicUrl, name: p.file.name, kind: p.kind });
+      let url;
+      try { url = await uploadFile(path, p.file); } catch (e) { throw new Error(`Couldn't upload "${p.file.name}": ${e.message}`); }
+      out.push({ url, name: p.file.name, kind: p.kind });
     }
     return out;
   };
@@ -310,13 +323,12 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         if (!isGuest) payload.created_by = user?.id;
       }
       if (done) payload.date_completed = now;
-      const leavingProgress = task?.status === 'in_progress' && ['open', 'on_hold'].includes(payload.status);
 
       // A status change moves it in the lists now, before the save lands.
       const moved = isEdit && payload.status !== task.status;
       if (moved) {
         taskPatched(task.id, { status: payload.status, ...(done ? { date_completed: now, completed_by: payload.completed_by || null } : {}) });
-        if (done || leavingProgress) queuePatched(task.id, null);
+        if (done) queuePatched(task.id, null);
       }
       const { data: saved, error: err } = await writeTask(isEdit, task?.id, payload);
       if (err) {
@@ -332,12 +344,11 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
       if (!isEdit && !isGuest && addToQueue && payload.status !== 'completed') {
         await addToFocus({ taskIds: [saved.id], teamId: activeTeamId, userId: user?.id });
       }
-      if (done || leavingProgress) {
-        // Done: out of everyone's focus. Paused: out of yours. Either way,
-        // if it was your Now, your next Up next takes over.
+      if (done) {
+        // Done: out of everyone's focus (another section leaves focus alone).
+        // If it was your Now, your next Up next takes over.
         const mine = isGuest ? null : await myFocusRow(saved.id, user?.id);
-        if (done) await dropFromAllFocus([saved.id]);
-        else if (mine) await removeFromFocus({ taskIds: [saved.id], userId: user?.id });
+        await dropFromAllFocus([saved.id]);
         if (mine?.now) await promoteNext({ teamId: activeTeamId, userId: user?.id, projectId: saved.project_id ?? null });
         queueChanged();
       }
@@ -391,13 +402,16 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
 
   const close = () => { if (batchCount) onSaved?.(); onClose(); };
 
-  const statusOptions = useMemo(() => (form.status === 'critical'
-    ? [{ value: 'critical', label: 'Critical' }, ...STATUSES] : STATUSES), [form.status]);
+  const { sections, canEdit: canEditSections } = useProjectSections(isGuest ? null : form.project_id);
+  const statusOptions = useMemo(() => (isGuest ? STATUSES
+    : withCompleted(sections).map(s => ({ value: s.key, label: s.label, color: sectionColor(s) }))), [isGuest, sections]);
 
-  const noticedPerson = users.find(u => fullName(u) === form.noticed_by);
+  // Who made the task. Older tasks and guest posts only have a name.
+  const creator = isEdit ? users.find(u => u.id === task.created_by) : (isGuest ? null : users.find(u => u.id === user?.id));
+  const creatorLabel = creator ? fullName(creator) : (isEdit ? task.noticed_by : myName) || '';
 
   const footNote = !isEdit
-    ? (form.status === 'completed' ? 'Lands in Completed' : `Lands in ${STATUS_LABEL[form.status] || 'Open'}${addToQueue ? ' and joins your queue' : ''}`)
+    ? (form.status === 'completed' ? 'Lands in Completed' : `Lands in ${statusOptions.find(o => o.value === form.status)?.label || statusOptions[0]?.label || 'Open'}${addToQueue ? ' and joins your queue' : ''}`)
       + (batchCount ? ` · ${batchCount} added` : '')
     : (task.updated_at ? `Edited ${ago(task.updated_at)}` : '');
 
@@ -427,21 +441,25 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
           ))}
         </div>
       )}
-      <Dropzone
+      {!(isEdit && !isGuest) && <Dropzone
         onFiles={addFiles}
         accept={ACCEPT}
         row={isEdit}
         title={isEdit ? 'Upload or paste a screenshot' : 'Attach files or paste'}
         sub={isEdit ? 'PNG, JPG, WebP, PDF · 6 MB total' : 'Optional'}
-      />
+      />}
     </>
   );
+
+  // Waiting on a review (sent, or approved but not live): it's in Review.
+  const waiting = inReview && (review.status === 'pending' || review.status === 'approved');
+  const shownStatus = isEdit ? ((waiting || task.status === 'review') && task.status !== 'completed' ? REVIEW : statusInfo(task)) : null;
 
   const eyebrow = isEdit ? (
     <>
       <span>Task</span>
-      <span className={`dot dot-${task.status}`} />
-      <span>{STATUS_LABEL[task.status] || task.status}</span>
+      <span className="dot dot-sec" style={{ '--c': shownStatus.color }} />
+      <span>{shownStatus.label}</span>
       <span className="t-4 mono">#{String(task.id).slice(0, 8)}</span>
     </>
   ) : (
@@ -456,19 +474,24 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     <>
       <Sheet
         eyebrow={eyebrow}
-        headStart={isEdit && !isGuest ? (
+        headEnd={isEdit && !isGuest ? (
           task.status === 'completed' ? (
             <span className="ts-complete is-done"><Icon name="check" size={14} stroke={2.6} />Completed</span>
-          ) : inReview ? (
-            // In review: its buttons are in the side panel (Review).
-            <span className={`ra-tag ${review.status === 'needs_work' ? 'is-warn' : review.status === 'approved' ? 'is-ok' : 'is-wait'}`}><Icon name="eye" size={14} />{review.status === 'needs_work' ? 'Needs work' : review.status === 'approved' ? 'Ready for live' : 'In review'} · round {review.round}</span>
           ) : (
-            <span className="ra">
-              <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}>
+            // What's next for the review (send it, resubmit it, decide on it),
+            // then Mark complete: also how a task that isn't for the site
+            // leaves review.
+            <span className="ra ts-head-acts">
+              {inReview
+                ? <ReviewActions post={review} compact />
+                : (
+                  <button type="button" className="ts-complete ts-review" onClick={() => sendForReview(task)} disabled={saving}>
+                    <Icon name="eye" size={14} />Ready for review
+                  </button>
+                )}
+              <button type="button" className="ts-complete" onClick={markComplete} disabled={saving}
+                title={inReview ? 'Finishes it and takes it out of review' : undefined}>
                 <Icon name="check" size={14} stroke={2.6} />Mark complete
-              </button>
-              <button type="button" className="ts-complete ts-review" onClick={() => sendForReview(task)} disabled={saving}>
-                <Icon name="eye" size={14} />Ready for review
               </button>
             </span>
           )
@@ -481,7 +504,12 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         aside={(
           <>
             <div>
-              <SheetLabel>Status</SheetLabel>
+              <span className="ts-status-head">
+                <SheetLabel>Status</SheetLabel>
+                {!isGuest && form.project_id && (
+                  <button type="button" className="ts-sec-edit" onClick={() => openSections(form.project_id)}>{canEditSections ? 'Edit sections' : 'Reorder'}</button>
+                )}
+              </span>
               <StatusPicker value={form.status} onChange={v => set('status', v)} options={statusOptions} />
             </div>
             <div>
@@ -507,24 +535,33 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
             )}
             <div className="sheet-aside-sep" />
             <div className="meta ts-meta">
-              <span className="meta-k">Owned by</span>
-              <span className="meta-v">
-                {form.noticed_by && <Avatar person={noticedPerson} name={form.noticed_by} size={22} />}
-                <input
-                  className="ts-meta-input"
-                  value={form.noticed_by}
-                  onChange={e => set('noticed_by', e.target.value)}
-                  placeholder="Who owns it?"
-                  list="ts-people"
-                />
-                <datalist id="ts-people">{users.map(u => <option key={u.id} value={fullName(u)} />)}</datalist>
-              </span>
+              {isGuest ? (
+                <>
+                  <span className="meta-k">Your name</span>
+                  <span className="meta-v">
+                    {form.noticed_by && <Avatar name={form.noticed_by} size={22} />}
+                    <input
+                      className="ts-meta-input"
+                      value={form.noticed_by}
+                      onChange={e => set('noticed_by', e.target.value)}
+                      placeholder="So the team knows who it's from"
+                    />
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="meta-k">Owner</span>
+                  <span className="meta-v"><OwnerSelect variant="inline" users={users} value={form.assignee_ids} onChange={ids => set('assignee_ids', ids)} /></span>
+                  <span className="meta-k">Created by</span>
+                  <span className="meta-v ts-creator">
+                    {creatorLabel ? <><Avatar person={creator} name={creatorLabel} size={22} /><span className="truncate">{creatorLabel}</span></> : <span className="t-4">—</span>}
+                  </span>
+                </>
+              )}
               {!isGuest && (
                 <>
                   <span className="meta-k">Project</span>
                   <span className="meta-v"><ProjectSelect value={form.project_id} onChange={id => set('project_id', id)} /></span>
-                  <span className="meta-k">Assignees</span>
-                  <span className="meta-v"><AssigneeSelect multi variant="inline" users={users} value={form.assignee_ids} onChange={ids => set('assignee_ids', ids)} /></span>
                   <span className="meta-k">Due date</span>
                   <span className="meta-v"><DatePicker variant="inline" range value={form.due_date} start={form.due_start} onChange={(d, s) => setForm(f => ({ ...f, due_date: d || '', due_start: s || '' }))} completed={form.status === 'completed'} /></span>
                 </>
@@ -584,30 +621,13 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         <div className="ts-body">
           <FeedbackEditor value={form.feedback} onChange={v => set('feedback', v)} />
         </div>
-        {inReview && task.status !== 'completed' && (
-          // The review's buttons, between the description and the subtasks.
-          <div className="ts-review-box">
-            <SheetLabel>Review</SheetLabel>
-            <div className="ts-review-row">
-              <ReviewActions post={review} />
-              <button type="button" className="ra-btn ts-review-done" onClick={markComplete} disabled={saving}
-                title="Not for the site? Finishes it and takes it out of review">
-                <Icon name="check" size={14} stroke={2.6} />Mark complete
-              </button>
-              {isUrl(form.page) && (
-                <a className="ra-btn ts-review-open" href={form.page.trim()} target="_blank" rel="noreferrer">
-                  Open page <Icon name="arrowUpRight" size={14} />
-                </a>
-              )}
-            </div>
-          </div>
-        )}
         <div className="ts-bottom">
           <SubtaskEditor value={form.subtasks} onChange={v => set('subtasks', v)} users={users} defaultAssignees={form.assignee_ids} />
           {isEdit && attachmentsBlock}
-          {isEdit && !isGuest && <TaskComments task={task} users={users} />}
+          {isEdit && !isGuest && <TaskComments task={task} users={users} dock={dock} />}
         </div>
-        {dragOver && <div className="ts-drop"><Icon name="upload" size={22} /><span>Drop to attach</span></div>}
+        {isEdit && !isGuest && <div ref={setDock} className="tc-dock ts-dock" />}
+        {dragOver && <div className="ts-drop"><Icon name="upload" size={22} /><span>{isEdit && !isGuest ? 'Drop to add to a comment' : 'Drop to attach'}</span></div>}
       </Sheet>
 
       {completeAsk && (

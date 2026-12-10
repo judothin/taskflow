@@ -1242,6 +1242,18 @@
 }
 .pd-color:hover { transform: scale(1.08); }
 .pd-color.is-on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--proj); }
+/* The last swatch opens the system colour picker: a rainbow until you use it. */
+.pd-color.is-custom { position: relative; cursor: pointer; }
+.pd-color.is-custom:not(.is-on) { background: conic-gradient(from 90deg, #ef4444, #eab308, #22c55e, #06b6d4, #4f7cff, #8b5cf6, #ec4899, #ef4444); }
+.pd-color.is-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.pd-color.is-custom:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* An uploaded SVG project icon, tinted like the built-in icons. */
+.proj-glyph {
+  display: inline-block; flex-shrink: 0; background: currentColor;
+  -webkit-mask-size: contain; mask-size: contain;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center;
+}
 
 /* Sidebar project list (components/Layout.js) */
 .rail-section {
@@ -1292,6 +1304,8 @@
 .pd-icon.is-on { background: var(--proj); color: #fff; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--proj); }
 .pd-icon-plain { width: 12px; height: 12px; border-radius: 3px; background: var(--proj); }
 .pd-icon.is-none.is-on .pd-icon-plain { background: #fff; }
+.pd-icon.is-upload { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); border: 0; color: var(--text-3); }
+.pd-icon.is-upload:hover { color: var(--text); background: var(--surface-2); }
 .pd-image { display: flex; align-items: center; gap: 10px; }
 .pd-image-prev { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 .pd-image-prev.is-empty { display: grid; place-items: center; color: var(--text-4); border: 1px dashed var(--border-strong); box-shadow: none; }
@@ -1315,3 +1329,18 @@
 .stx-row.is-done { min-height: 30px; }
 .stx-row.is-done .stx-input { height: 26px; font-size: 13.5px; }
 .db-subrow.is-done .as-avatar, .rt-row.is-done .as-avatar, .stx-row.is-done .as-avatar { transform: scale(0.85); }
+
+/* Buttons on the right of a sheet's header, before Close. */
+.sheet-head-end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sheet-head-end + .sheet-close { margin-left: 2px; }
+
+/* Sortable tabs: drag a tab; a bar shows where it lands. */
+.tabs.is-sortable .tab { cursor: pointer; }
+.tabs.is-sortable .tab:active { cursor: grabbing; }
+.tab.is-drag { opacity: 0.4; }
+.tab.drop-before::before, .tab.drop-after::after {
+  content: ''; position: absolute; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--accent);
+}
+.tab.drop-before::before { left: -14px; }
+.tab.drop-after::after { right: -14px; }
+.pd-import { margin-right: auto; }

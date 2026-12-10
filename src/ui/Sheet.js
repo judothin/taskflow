@@ -41,7 +41,7 @@ export function useEscapeStack(onEscape, enabled = true) {
  * ⌘/Ctrl + Enter calls onSubmit.
  */
 export default function Sheet({
-  eyebrow, headStart, onClose, onSubmit, children, aside, footer, size, className = '',
+  eyebrow, headStart, headEnd, onClose, onSubmit, children, aside, footer, size, className = '',
   mainClassName = '', asideClassName = '', onPaste, onDragEnter, onDragOver, onDragLeave, onDrop,
 }) {
   useEscapeStack(onClose);
@@ -66,6 +66,7 @@ export default function Sheet({
         <div className="sheet-head">
           {headStart}
           <div className="sheet-eyebrow">{eyebrow}</div>
+          {headEnd && <div className="sheet-head-end">{headEnd}</div>}
           <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
             <Icon name="x" size={17} />
           </button>

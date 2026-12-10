@@ -114,4 +114,6 @@
 .tpg-team:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
 .tpg-team:active { transform: scale(0.98); }
 .tpg-team .org-dot { width: 16px; height: 16px; }
-.tpg-team .t-3 { margin-left: auto; font-size: 13px; font-weight: 400; }
+.tpg-team .tpg-name { flex: 1; min-width: 0; text-align: left; }
+/* "5 people →" stays on one line. */
+.tpg-team .tpg-count { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; font-size: 13px; font-weight: 400; }

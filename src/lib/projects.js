@@ -10,6 +10,7 @@
 // ============================================================
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { uploadFile, removeFiles, fileRefOf } from './files';
 import { useTeam } from '../context/TeamContext';
 
 export const PROJECT_COLORS = [
@@ -28,9 +29,7 @@ export const PROJECT_ICONS = [
 export async function uploadProjectImage(teamId, file) {
   const ext = (file.name?.split('.').pop() || file.type.split('/')[1] || 'png').toLowerCase();
   const path = `projects/${teamId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('task-images').upload(path, file, { contentType: file.type });
-  if (error) throw new Error(error.message);
-  return supabase.storage.from('task-images').getPublicUrl(path).data.publicUrl;
+  return uploadFile(path, file);
 }
 
 export const PROJECTS_CHANGED = 'projects-changed';
@@ -40,16 +39,51 @@ const ALL = 'all';
 const cache = new Map(); // team id → projects
 const announce = () => window.dispatchEvent(new CustomEvent(PROJECTS_CHANGED));
 
-async function load(teamId) {
-  const { data, error } = await supabase
+const COLS = 'id, team_id, name, color, icon, image_url, description, position, created_at, created_by';
+// sections comes from supabase-project-sections-migration.sql; until that's
+// run, load without it (every project then has the default sections).
+let hasSections = true;
+
+async function loadNow(teamId) {
+  const query = (cols) => supabase
     .from('projects')
-    .select('id, team_id, name, color, icon, image_url, description, position, created_at')
+    .select(cols)
     .eq('team_id', teamId)
     .eq('archived', false)
     .order('position')
     .order('created_at');
+  // Several views load at once, so decide per call: one that asked for
+  // sections and failed retries without, whatever the others found.
+  const triedSections = hasSections;
+  let { data, error } = await query(triedSections ? `${COLS}, sections` : COLS);
+  if (error && triedSections) {
+    // Most likely the column isn't there yet; if the error was something
+    // else, the plain query fails the same way.
+    hasSections = false;
+    ({ data, error } = await query(COLS));
+  }
   if (error) return { list: [], missing: true };
   return { list: data || [], missing: false };
+}
+
+// Every view that shows projects loads them; ones that ask at the same time
+// share one request.
+const inflight = new Map();
+function load(teamId) {
+  if (!inflight.has(teamId)) {
+    inflight.set(teamId, loadNow(teamId).finally(() => inflight.delete(teamId)));
+  }
+  return inflight.get(teamId);
+}
+
+/** A loaded project by id, from any team (null if not loaded yet). */
+export function cachedProject(id) {
+  if (!id) return null;
+  for (const list of cache.values()) {
+    const p = list.find(x => x.id === id);
+    if (p) return p;
+  }
+  return null;
 }
 
 /** The active team's projects, kept live. `missing` = the table isn't there yet. */
@@ -105,10 +139,80 @@ export async function updateProject(id, patch) {
   return { error };
 }
 
+// ── Deleting a project takes everything in it ──
+const urlsIn = (list) => (Array.isArray(list) ? list : []).map(a => (typeof a === 'string' ? a : a?.url)).filter(Boolean);
+/** Every row (the API hands out at most 1000 at a time). Throws if any page fails. */
+async function allRows(make) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await make().range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+
+/** What deleting a project would remove: { tasks, comments, posts, files }. */
+export async function projectContents(project) {
+  const tasks = await allRows(() => supabase.from('tasks').select('id, attachments, png_url').eq('project_id', project.id).order('id'));
+  const ids = (tasks || []).map(t => t.id);
+  const comments = [];
+  for (const part of chunks(ids, 100)) {
+    const { data } = await supabase.from('task_comments').select('attachments').in('task_id', part);
+    comments.push(...(data || []));
+  }
+  const posts = await allRows(() => supabase.from('review_posts').select('id, screenshots').eq('project_id', project.id).order('id'));
+  const urls = new Set([
+    project.image_url,
+    ...(tasks || []).flatMap(t => [t.png_url, ...urlsIn(t.attachments)]),
+    ...comments.flatMap(c => urlsIn(c.attachments)),
+    ...(posts || []).flatMap(p => urlsIn(p.screenshots)),
+  ].filter(Boolean));
+  return { taskIds: ids, postIds: (posts || []).map(p => p.id), urls: [...urls], tasks: ids.length, posts: (posts || []).length, files: [...urls].filter(fileRefOf).length };
+}
+
+/**
+ * Delete a project and everything in it: its tasks (their comments go with
+ * them), its review posts, and their uploaded files. A file something
+ * else still uses (another project's task or review post) is kept.
+ */
 export async function deleteProject(id) {
+  const { data: project, error: readErr } = await supabase.from('projects').select('*').eq('id', id).single();
+  if (readErr) return { error: readErr };
+  let c;
+  try { c = await projectContents(project); } catch (e) { return { error: e }; }
+
+  for (const part of chunks(c.postIds, 100)) {
+    const { error } = await supabase.from('review_posts').delete().in('id', part);
+    if (error) return { error };
+  }
+  for (const part of chunks(c.taskIds, 100)) {
+    const { error } = await supabase.from('tasks').delete().in('id', part);
+    if (error) return { error };
+  }
   const { error } = await supabase.from('projects').delete().eq('id', id);
-  if (!error) announce();
-  return { error };
+  if (error) return { error };
+  announce();
+
+  // Files: only those nothing left behind still points at.
+  let removed = 0;
+  const candidates = c.urls.filter(fileRefOf);
+  if (candidates.length) {
+    // If the check can't be completed, keep every file rather than guess.
+    let kept = null;
+    try {
+      const [tasks, posts] = await Promise.all([
+        allRows(() => supabase.from('tasks').select('attachments, png_url').eq('team_id', project.team_id).order('id')),
+        allRows(() => supabase.from('review_posts').select('screenshots').eq('team_id', project.team_id).order('id')),
+      ]);
+      kept = new Set();
+      tasks.forEach(t => [t.png_url, ...urlsIn(t.attachments)].forEach(u => u && kept.add(u)));
+      posts.forEach(p => urlsIn(p.screenshots).forEach(u => kept.add(u)));
+    } catch { kept = null; }
+    try { removed = await removeFiles(kept ? candidates.filter(u => !kept.has(u)) : []); } catch { removed = 0; }
+  }
+  return { error: null, tasks: c.tasks, posts: c.posts, files: removed };
 }
 
 // ── Which project you have open (per person, per team, this browser) ──
@@ -161,19 +265,11 @@ export const projectById = (teamId, id) => (cache.get(teamId) || []).find(p => p
 export const PROJECT_VIEWS = [
   { value: 'home', label: 'Home', icon: 'home' },
   { value: 'list', label: 'List', icon: 'list' },
-  { value: 'board', label: 'Board', icon: 'columns' },
+  { value: 'board', label: 'Board', icon: 'grid' },
   { value: 'completed', label: 'Completed', icon: 'done' },
   { value: 'dashboard', label: 'Dashboard', icon: 'chart' },
   { value: 'review', label: 'Review', icon: 'eye' },
 ];
 
-const VIEW_KEY = 'tf-project-view';
-export const rememberProjectView = (v) => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
-const lastView = () => {
-  try {
-    const v = localStorage.getItem(VIEW_KEY);
-    return PROJECT_VIEWS.some(x => x.value === v) ? v : 'home';
-  } catch { return 'home'; }
-};
-/** Where a project link goes: the view you used last. */
-export const projectPath = (id, view) => `/projects/${id}/${view || lastView()}`;
+/** Where a project link goes; with no view, the project opens on your first tab. */
+export const projectPath = (id, view) => (view ? `/projects/${id}/${view}` : `/projects/${id}`);

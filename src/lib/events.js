@@ -70,5 +70,14 @@ export const openProjectDialog = (project) => fire(OPEN_PROJECT_DIALOG, project 
 
 // Mark a task ready for review: SendForReviewHost (components/SendForReview.js,
 // in the shell) asks who should review it and makes the review post.
+// The sections editor for a project; focus = a section key to start on, or 'new'.
+export const OPEN_SECTIONS = 'open-sections';
+export const openSections = (projectId, focus) => fire(OPEN_SECTIONS, { projectId, focus: focus || null });
+
 export const OPEN_SEND_FOR_REVIEW = 'open-send-for-review';
 export const sendForReview = (task) => fire(OPEN_SEND_FOR_REVIEW, task);
+
+// Import a project from Asana: { projectId } to fill an empty project, or
+// nothing for a new one.
+export const OPEN_ASANA_IMPORT = 'open-asana-import';
+export const openAsanaImport = (opts) => fire(OPEN_ASANA_IMPORT, opts || {});

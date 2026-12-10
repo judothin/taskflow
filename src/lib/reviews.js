@@ -9,6 +9,7 @@
 // ============================================================
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { uploadFile } from './files';
 import useRefresh from './useRefresh';
 import { peek, fetchInto } from './instant';
 
@@ -213,9 +214,7 @@ export async function deleteReviewComment(id) {
 export async function uploadReviewScreenshot(teamId, file) {
   const ext = (file.name?.split('.').pop() || file.type.split('/')[1] || 'png').toLowerCase();
   const path = `reviews/${teamId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('task-images').upload(path, file, { contentType: file.type });
-  if (error) throw new Error(error.message);
-  return supabase.storage.from('task-images').getPublicUrl(path).data.publicUrl;
+  return uploadFile(path, file);
 }
 
 // ── Team default reviewers ─────────────────────────────────

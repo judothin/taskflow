@@ -59,7 +59,9 @@
 }
 .rt-add-input::placeholder { color: var(--text-4); }
 .rt-add:focus-within { color: var(--text); }
-.rt-who { position: absolute; right: 27px; display: flex; }
+.rt-who { position: absolute; right: 27px; display: flex; align-items: center; gap: 6px; }
+.rt-row label { padding-right: 88px; }
+.rt-row.has-due label { padding-right: 142px; }
 .rt-grip { position: absolute; left: -24px; }
 
 /* Renaming a subtask in place: clear of the avatar, like the label. */

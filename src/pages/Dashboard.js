@@ -8,19 +8,21 @@ import { fetchTeamMembers, cachedTeamMembers } from '../lib/teams';
 import { completeTask } from '../lib/completeTask';
 import useRefresh from '../lib/useRefresh';
 import { taskTitle, pageLabel, taskBodyHtml, htmlToText, isUrl } from '../lib/taskText';
-import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, completions } from '../lib/subtasks';
-import { assigneesOf, isAssignedTo, setTaskAssignees } from '../lib/assignees';
-import AssigneeSelect from '../components/AssigneeSelect';
+import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, setSubtaskDue, completions } from '../lib/subtasks';
+import { assigneesOf, creatorName, isAssignedTo, setTaskAssignees } from '../lib/assignees';
+import AssigneeSelect, { OwnerSelect } from '../components/AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
 import DoneSubsToggle from '../components/DoneSubsToggle';
-import { openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
+import { openSections, openAsanaImport, openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
 import TaskTable, { GROUPS } from '../components/TaskTable';
 import BulkActionBar from '../components/BulkActionBar';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import useBulkSelect from '../lib/useBulkSelect';
 import { fetchMyFocus, startTask, pauseTask, removeFromFocus, reorderFocus } from '../lib/focus';
 import { useProjects, setCurrentProject } from '../lib/projects';
-import ProjectHeader, { PROJECT_VIEWS, rememberProjectView } from '../components/ProjectHeader';
+import { useProjectSections, sectionOf } from '../lib/sections';
+import ProjectHeader, { PROJECT_VIEWS } from '../components/ProjectHeader';
+import { useProjectTabs, isSectionTab, sectionKeyOf } from '../lib/projectTabs';
 import ProjectBoard from '../components/ProjectBoard';
 import ProjectStats from '../components/ProjectStats';
 import Review from './Review';
@@ -44,6 +46,7 @@ const TABS = [
   { value: 'in_progress', label: 'In progress' },
   { value: 'on_hold', label: 'On hold' },
   { value: 'critical', label: 'Critical' },
+  { value: 'review', label: 'Review' },
   { value: 'completed', label: 'Completed' },
   { value: 'all', label: 'All' },
 ];
@@ -54,11 +57,17 @@ const SORTS = [
   { value: 'due', label: 'Due date' },
 ];
 const ROI_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
-const matchTab = (t, tab) => {
+// In a project, pass its sections: a task whose status it doesn't have
+// counts as being in the first one (where the board shows it).
+const matchTab = (t, tab, sections) => {
   if (tab === 'all') return true;
   if (tab === 'active') return t.status !== 'completed';
-  if (tab === 'critical') return t.status !== 'completed' && (t.status === 'critical' || t.roi === 'critical');
-  return t.status === tab;
+  if (tab === 'completed') return t.status === 'completed';
+  if (t.status === 'completed') return false;
+  if (tab === 'review') return !!t._review;
+  if (t._review) return false;
+  if (tab === 'critical' && t.roi === 'critical') return true;
+  return (sections ? sectionOf(t, sections) : t.status) === tab;
 };
 const loadCache = (team) => {
   try { const c = JSON.parse(localStorage.getItem(CACHE)); return c && c.team === team ? c : null; } catch { return null; }
@@ -169,6 +178,7 @@ function FocusDetail({ t, users, onPatch }) {
   // Ticked-off subtasks fold away under "N completed".
   const [showDone, setShowDone] = useState(false);
   const assignSub = (id, ids) => saveSubs(subtasks.map(s => (s.id === id ? setSubtaskAssignees(s, ids) : s)));
+  const dueSub = (id, d) => saveSubs(subtasks.map(s => (s.id === id ? setSubtaskDue(s, d) : s)));
   // Type and press Enter: it's added under the open ones and the box stays
   // ready for the next.
   const [newSub, setNewSub] = useState('');
@@ -198,9 +208,9 @@ function FocusDetail({ t, users, onPatch }) {
             </dd>
           </div>
         )}
-        <div className="db-fact"><dt>Assigned</dt><dd><AssigneeSelect multi variant="inline" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids, onPatch)} placeholder="Assign" className="db-assign" /></dd></div>
+        <div className="db-fact"><dt>Owner</dt><dd><OwnerSelect variant="inline" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids, onPatch)} placeholder="Set owner" className="db-assign" /></dd></div>
         <div className="db-fact"><dt>Priority</dt><dd className={`prio prio-${t.roi}`}>{cap(t.roi || 'medium')}</dd></div>
-        {t.noticed_by && <div className="db-fact"><dt>Owned by</dt><dd>{t.noticed_by}</dd></div>}
+        {creatorName(t, users) && <div className="db-fact"><dt>Created by</dt><dd>{creatorName(t, users)}</dd></div>}
         <div className="db-fact"><dt>Posted</dt><dd>{shortDate(t.date_received || t.created_at)}</dd></div>
         <div className="db-fact"><dt>Due</dt><dd className="db-due"><DatePicker variant="inline" range value={t.due_date} start={t.due_start} onChange={(d, s) => setTaskDue(t, d, s, onPatch)} /></dd></div>
       </dl>
@@ -230,7 +240,7 @@ function FocusDetail({ t, users, onPatch }) {
         <ul className="db-subs">
           {subtasks.filter(s => !s.done || showDone).map(s => (
             <li
-              key={s.id} {...subDrag.row(s)} className={`db-subrow ${s.done ? 'is-done' : ''} ${subDrag.row(s).className}`}
+              key={s.id} {...subDrag.row(s)} className={`db-subrow ${s.done ? 'is-done' : ''} ${s.due_date ? 'has-due' : ''} ${subDrag.row(s).className}`}
               onContextMenu={(e) => subtaskMenu(e, s, { list: subtasks, save: saveSubs, uid: user?.id, onRename: () => setRenaming(s.id) })}
             >
               <span className="grip sub-grip db-sub-grip" {...subDrag.grip(s)}><Icon name="grip" size={14} stroke={2.4} /></span>
@@ -245,7 +255,7 @@ function FocusDetail({ t, users, onPatch }) {
                   <span>{s.text}</span>
                 </label>
               )}
-              <span className="db-sub-who"><AssigneeSelect multi variant="avatar" users={users} value={s.assignee_ids} onChange={ids => assignSub(s.id, ids)} /></span>
+              <span className="db-sub-who"><DatePicker variant="badge" compact value={s.due_date || null} completed={s.done} onChange={d => dueSub(s.id, d)} /><AssigneeSelect multi variant="avatar" users={users} value={s.assignee_ids} onChange={ids => assignSub(s.id, ids)} /></span>
               <button type="button" className="db-sub-x" onClick={() => removeSub(s.id)} aria-label={`Remove “${s.text}”`} title="Remove">
                 <Icon name="x" size={12} />
               </button>
@@ -341,12 +351,25 @@ export default function Dashboard() {
   // a project (/projects/:projectId/:view, view = list | board | dashboard).
   const { projectId: routeProject, view: routeView } = useParams();
   const isProject = !!routeProject;
-  const pview = PROJECT_VIEWS.some(v => v.value === routeView) ? routeView : 'home';
-  const doneView = isProject && pview === 'completed';
-  const listView = !isProject || pview === 'list' || pview === 'home' || doneView;
   const navigate = useNavigate();
   const { projects } = useProjects();
   const project = projects.find(p => p.id === routeProject) || null;
+  const { sections, canEdit: canEditSections } = useProjectSections(routeProject);
+  const secs = isProject ? sections : null;
+  // A section can be a tab of its own (/projects/:id/s-<key>): a list of just it.
+  const { first: firstTab } = useProjectTabs(routeProject);
+  const tabSection = isSectionTab(routeView) ? sections.find(s => s.key === sectionKeyOf(routeView)) || null : null;
+  const known = PROJECT_VIEWS.some(v => v.value === routeView) || !!tabSection;
+  const pview = known ? routeView : 'home';
+  const doneView = isProject && pview === 'completed';
+  const listView = !isProject || pview === 'list' || pview === 'home' || doneView || !!tabSection;
+  // A project opens on your first tab (also for an old or unknown view).
+  useEffect(() => {
+    if (!isProject || known || !firstTab) return;
+    // A section tab whose project hasn't loaded yet: wait for its sections.
+    if (isSectionTab(routeView) && !project) return;
+    navigate(`/projects/${routeProject}/${firstTab}`, { replace: true });
+  }, [isProject, known, firstTab, routeView, project, routeProject, navigate]);
   const [params] = useSearchParams();
   const [tasks, setTasks] = useState(cached?.tasks || []);
   const [queue, setQueue] = useState(cached?.queue || []);
@@ -449,7 +472,6 @@ export default function Dashboard() {
   useEffect(() => {
     if (routeProject && routeProject !== 'all') setCurrentProject(activeTeamId, routeProject);
   }, [routeProject, activeTeamId]);
-  useEffect(() => { if (isProject) rememberProjectView(pview); }, [isProject, pview]);
 
   // A task sent for review lives on Ready for review until it's sent back
   // (Needs work brings it back here) or goes live.
@@ -458,20 +480,28 @@ export default function Dashboard() {
     .filter(p => p.task_id && (p.status === 'pending' || p.status === 'approved'))
     .map(p => p.task_id)), [reviewPosts]);
   // (_inReview: just sent, before the review list catches up.)
-  const notInReview = React.useCallback((t) => t.status === 'completed' || (!t._inReview && !inReview.has(t.id)), [inReview]);
+  // status 'review': marked in review without a post (e.g. from Asana).
+  const notInReview = React.useCallback((t) => t.status === 'completed' || (!t._inReview && !inReview.has(t.id) && t.status !== 'review'), [inReview]);
   const shownTasks = useMemo(() => tasks.filter(notInReview), [tasks, notInReview]);
 
   // A project shows its tasks. Home shows yours: assigned to you, or
   // completed with your name on it.
   // Stats (done today, the month, the Dashboard tab) count everything, in
   // review or not; the lists and board leave in-review tasks out.
+  // Tasks waiting on a review are marked _review: they show in the locked
+  // Review section (lists, board, stats), and not in your focus.
   const statTasks = useMemo(() => {
-    if (isProject) return routeProject === 'all' ? tasks : tasks.filter(t => t.project_id === routeProject);
-    const me = (myName || '').toLowerCase();
-    return tasks.filter(t => isAssignedTo(t, user?.id)
-      || (t.status === 'completed' && me && (t.completed_by || '').toLowerCase().split(',').map(x => x.trim()).includes(me)));
-  }, [tasks, isProject, routeProject, user?.id, myName]);
-  const projTasks = useMemo(() => statTasks.filter(notInReview), [statTasks, notInReview]);
+    const mine = isProject
+      ? (routeProject === 'all' ? tasks : tasks.filter(t => t.project_id === routeProject))
+      : (() => {
+        const me = (myName || '').toLowerCase();
+        return tasks.filter(t => isAssignedTo(t, user?.id)
+          || (t.status === 'completed' && me && (t.completed_by || '').toLowerCase().split(',').map(x => x.trim()).includes(me)));
+      })();
+    // _reviewManual: in Review by its status alone, so it can be moved out like any task.
+    return mine.map(t => (notInReview(t) ? t : { ...t, _review: true, _reviewManual: !t._inReview && !inReview.has(t.id) }));
+  }, [tasks, isProject, routeProject, user?.id, myName, notInReview]);
+  const projTasks = statTasks;
   const active = useMemo(() => projTasks.filter(t => t.status !== 'completed'), [projTasks]);
   const completed = useMemo(() => projTasks.filter(t => t.status === 'completed'), [projTasks]);
   const byId = useMemo(() => new Map(shownTasks.map(t => [t.id, t])), [shownTasks]);
@@ -491,7 +521,6 @@ export default function Dashboard() {
 
   // ── Focus actions ──
   const start = async (t) => {
-    taskPatched(t.id, { status: 'in_progress' });
     queuePatched(t.id, { now: true }, t.project_id ?? null);
     const { error } = await startTask({ taskId: t.id, teamId: activeTeamId, userId: user?.id });
     if (error) { pendingTasks.current.delete(t.id); pendingQueue.current.delete(t.id); toast(error.message, { icon: 'alert' }); refresh(); return; }
@@ -547,19 +576,21 @@ export default function Dashboard() {
   // ── All tasks: tabs, search, filters, sort, bulk select ──
   const counts = useMemo(() => {
     const c = {};
-    TABS.forEach(x => { c[x.value] = projTasks.filter(t => matchTab(t, x.value)).length; });
+    const tabs = secs ? [{ value: 'active' }, { value: 'completed' }, { value: 'review' }, ...secs.map(s => ({ value: s.key }))] : TABS;
+    tabs.forEach(x => { c[x.value] = projTasks.filter(t => matchTab(t, x.value, secs)).length; });
     return c;
-  }, [projTasks]);
+  }, [projTasks, secs]);
 
-  // In a project, finished tasks live in the Completed tab, not here.
-  const listTabs = isProject ? TABS.filter(x => x.value !== 'completed' && x.value !== 'all') : TABS;
-  const listTab = listTabs.some(x => x.value === tab) ? tab : 'active';
+  // In a project the tabs are its sections, and finished tasks live in the
+  // Completed tab, not here.
+  const listTabs = secs ? [{ value: 'active', label: 'Active' }, ...secs.map(s => ({ value: s.key, label: s.label })), { value: 'review', label: 'Review' }] : TABS;
+  const listTab = tabSection ? tabSection.key : (listTabs.some(x => x.value === tab) ? tab : 'active');
 
   // ?day=YYYY-MM-DD (from a chart bar): just what was finished that day.
   const doneDay = doneView ? params.get('day') : null;
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = projTasks.filter(t => matchTab(t, doneView ? 'completed' : listTab)
+    const list = projTasks.filter(t => matchTab(t, doneView ? 'completed' : listTab, secs)
       && (!doneDay || (t.date_completed && format(new Date(t.date_completed), 'yyyy-MM-dd') === doneDay))
       && (roi === 'all' || t.roi === roi)
       && (assignee === 'all' || (assignee === 'none' ? !assigneesOf(t).length : assigneesOf(t).includes(assignee)))
@@ -636,13 +667,25 @@ export default function Dashboard() {
 
       <div key={isProject ? pview : 'mine'} className={isProject ? 'ph-view' : undefined}>
       {isProject && pview === 'board' && (
-        <ProjectBoard tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} />
+        <ProjectBoard tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} projectId={routeProject} />
       )}
 
       {isProject && pview === 'review' && <Review projectId={routeProject} />}
 
       {isProject && pview === 'dashboard' && (
-        <ProjectStats tasks={statTasks} users={users} ready={fresh} color={project?.color} />
+        <ProjectStats tasks={statTasks} users={users} ready={fresh} color={project?.color} sections={sections} onEditSections={() => openSections(routeProject)} canEditSections={canEditSections} />
+      )}
+
+      {isProject && pview === 'home' && project && fresh && !loading && !projTasks.length && canEditSections && (
+        <section className="db-import anim-rise">
+          <div>
+            <h2 className="section-title">Starting from Asana?</h2>
+            <p className="t-3">Bring a project over with its sections, tasks, subtasks, notes and owners. Its sections replace this project’s.</p>
+          </div>
+          <button type="button" className="btn" onClick={() => openAsanaImport({ projectId: project.id })}>
+            <Icon name="upload" size={14} />Import from Asana
+          </button>
+        </section>
       )}
 
       {(!isProject || pview === 'home') && (
@@ -721,8 +764,8 @@ export default function Dashboard() {
       <section className="db-all" ref={tableRef}>
         <div className="db-all-head">
           <h2 className="section-title">
-            {doneView ? 'Completed' : isProject ? 'Tasks' : 'My tasks'}
-            <span className="db-all-sub t-3">{doneView ? (doneDay ? `${shown.length} finished that day` : `${counts.completed} task${counts.completed === 1 ? '' : 's'}, newest first`) : isProject ? `${counts.active} active` : `${counts.active} active · ${counts.completed} completed`}</span>
+            {doneView ? 'Completed' : tabSection ? tabSection.label : isProject ? 'Tasks' : 'My tasks'}
+            <span className="db-all-sub t-3">{tabSection ? `${counts[tabSection.key] || 0} task${counts[tabSection.key] === 1 ? '' : 's'}` : doneView ? (doneDay ? `${shown.length} finished that day` : `${counts.completed} task${counts.completed === 1 ? '' : 's'}, newest first`) : isProject ? `${counts.active} active` : `${counts.active} active · ${counts.completed} completed`}</span>
           </h2>
         </div>
 
@@ -735,7 +778,16 @@ export default function Dashboard() {
             >
               Completed {format(new Date(`${doneDay}T00:00`), 'EEE d MMM')}<Icon name="x" size={13} stroke={2.4} />
             </button>
-          ) : <span />) : <Tabs value={listTab} onChange={setTab} items={listTabs.map(x => ({ ...x, count: counts[x.value] }))} />}
+          ) : <span />) : tabSection ? <span /> : (
+            <span className="db-tabs">
+              <Tabs value={listTab} onChange={setTab} items={listTabs.map(x => ({ ...x, count: counts[x.value] }))} />
+              {isProject && (
+                <button type="button" className="db-sec-edit" onClick={() => openSections(routeProject)} title={canEditSections ? 'Edit sections' : 'Reorder sections'} aria-label={canEditSections ? 'Edit sections' : 'Reorder sections'}>
+                  <Icon name="edit" size={13} />
+                </button>
+              )}
+            </span>
+          )}
           <div className="db-toolbar-right">
             <SearchInput value={search} onChange={setSearch} placeholder="Search tasks" className="db-search" />
             {bulk.selectMode && (
@@ -750,7 +802,7 @@ export default function Dashboard() {
             <button ref={sortMenu.anchorRef} type="button" className="btn" onClick={sortMenu.toggle}>
               {SORTS.find(x => x.value === sort)?.label}<Icon name="chevronDown" size={13} />
             </button>
-            {!doneView && (
+            {!doneView && !tabSection && (
               <button ref={groupMenu.anchorRef} type="button" className="btn hide-phone" onClick={groupMenu.toggle}>
                 Group: {GROUPS.find(g => g.value === groupBy)?.label}
               </button>
@@ -765,9 +817,9 @@ export default function Dashboard() {
             <MenuItem key={r} checked={roi === r} onClick={() => setRoi(r)} keepOpen>{r === 'all' ? 'Any priority' : cap(r)}</MenuItem>
           ))}
           <MenuSep />
-          <MenuLabel>Assignee</MenuLabel>
+          <MenuLabel>Owner</MenuLabel>
           <MenuItem checked={assignee === 'all'} onClick={() => setAssignee('all')} keepOpen>Anyone</MenuItem>
-          <MenuItem checked={assignee === 'none'} onClick={() => setAssignee('none')} keepOpen>Unassigned</MenuItem>
+          <MenuItem checked={assignee === 'none'} onClick={() => setAssignee('none')} keepOpen>No owner</MenuItem>
           {users.map(u => <MenuItem key={u.id} checked={assignee === u.id} onClick={() => setAssignee(u.id)} keepOpen>{fullName(u)}</MenuItem>)}
           {filterCount > 0 && (<><MenuSep /><MenuItem icon="x" onClick={() => { setRoi('all'); setAssignee('all'); }}>Clear filters</MenuItem></>)}
         </Menu>
@@ -781,7 +833,8 @@ export default function Dashboard() {
         <TaskTable
           tasks={paged}
           users={users}
-          groupBy={doneView ? 'none' : groupBy}
+          groupBy={doneView || tabSection ? 'none' : groupBy}
+          sections={secs}
           loading={loading && !tasks.length}
           columns={doneView ? ['task', 'page', 'priority', 'assignee', 'doneby', 'done'] : ['task', 'page', 'status', 'priority', 'assignee', 'due', 'posted']}
           select={bulk.selectMode ? { ids: bulk.selectedIds, toggle: bulk.toggle } : null}

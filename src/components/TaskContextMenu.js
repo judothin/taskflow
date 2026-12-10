@@ -7,7 +7,8 @@ import { myFocusRow, addToFocus, removeFromFocus, startTask, dropFromAllFocus } 
 import { fetchTeamMembers } from '../lib/teams';
 import { taskTitle, pageLabel } from '../lib/taskText';
 import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview, taskPatched, queuePatched } from '../lib/events';
-import { Avatar, Icon, Menu, MenuSep, ConfirmDialog, toast, fullName, cap, STATUS_LABEL } from '../ui';
+import { Avatar, Icon, Menu, MenuSep, ConfirmDialog, toast, fullName, cap } from '../ui';
+import { statusInfo } from '../lib/sections';
 
 const now = () => new Date().toISOString();
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -126,7 +127,6 @@ export default function TaskContextMenu() {
 
   // Your Now (only yours: someone else's focus doesn't change).
   const start = async () => {
-    taskPatched(t.id, { status: 'in_progress' });
     queuePatched(t.id, { now: true }, t.project_id ?? null);
     const { error } = await startTask({ taskId: t.id, teamId: activeTeamId, userId: user?.id });
     if (error) { toast(error.message, { icon: 'alert' }); return; }
@@ -193,7 +193,7 @@ export default function TaskContextMenu() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [at]);
 
-  const meta = t ? [pageLabel(t.page), STATUS_LABEL[t.status] || cap(t.status), cap(t.roi || 'medium')].filter(Boolean) : [];
+  const meta = t ? [pageLabel(t.page), statusInfo(t).label, cap(t.roi || 'medium')].filter(Boolean) : [];
   const creditLabel = completedBy.map(n => (n === myName ? 'You' : String(n).split(' ')[0])).join(', ');
 
   return (

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { uploadFile } from './files';
 import fitLogo from './fitLogo';
 
 export async function fetchMyTeams(userId) {
@@ -124,9 +125,7 @@ export async function setOrgLogo(teamId, file) {
     // Cleared background, cropped tight and sized for the top-left.
     file = await fitLogo(file);
     const path = `org-logos/${teamId}/${Date.now()}.png`;
-    const { error: upErr } = await supabase.storage.from('task-images').upload(path, file, { contentType: file.type });
-    if (upErr) throw upErr;
-    url = supabase.storage.from('task-images').getPublicUrl(path).data.publicUrl;
+    url = await uploadFile(path, file);
   }
   const { error } = await supabase.rpc('set_org_logo', { p_team_id: teamId, p_url: url });
   if (error) throw error;

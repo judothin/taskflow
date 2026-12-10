@@ -17,6 +17,12 @@ export const isAssignedTo = (t, userId) => !!userId && assigneesOf(t).includes(u
  * Subtasks nobody is on take the task's people (how new subtasks start too).
  * Returns the same array when nothing changes.
  */
+/** Who made a task, by name. Older tasks and guest posts only kept a name. */
+export function creatorName(task, users = []) {
+  const u = task?.created_by && users.find(x => x.id === task.created_by);
+  return u ? `${u.first_name || ''} ${u.last_name || ''}`.trim() : (task?.noticed_by || '');
+}
+
 export function fillSubtaskAssignees(subtasks, ids) {
   const list = asSubtasks(subtasks);
   if (!ids?.length || !list.some(s => !s.assignee_ids.length)) return subtasks;

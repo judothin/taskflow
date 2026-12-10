@@ -23,7 +23,7 @@ const iso = (d) => format(d, 'yyyy-MM-dd');
 // Clicks inside never reach the row or card the picker sits in.
 export default function DatePicker({
   value, start = null, onChange, range = false,
-  placeholder = 'No due date', disabled = false, variant = 'input', completed = false, className = '',
+  placeholder = 'No due date', disabled = false, variant = 'input', completed = false, className = '', compact = false,
 }) {
   const menu = useMenu();
   const selected = value ? parseISO(value) : null;
@@ -76,8 +76,8 @@ export default function DatePicker({
     );
   } else if (variant === 'badge') {
     trigger = (
-      <button ref={menu.anchorRef} type="button" className={`dp-badge ${urgency ? `dp-badge-${urgency}` : ''} ${selected ? '' : 'is-empty'} ${className}`} onClick={toggle} title={selected ? 'Change due date' : 'Add a due date'}>
-        <Icon name="calendar" size={12} />{selected ? label : placeholder}
+      <button ref={menu.anchorRef} type="button" className={`dp-badge ${urgency ? `dp-badge-${urgency}` : ''} ${selected ? '' : 'is-empty'} ${compact ? 'is-compact' : ''} ${className}`} onClick={toggle} title={selected ? 'Change due date' : 'Add a due date'} aria-expanded={menu.open} aria-label={selected ? `Due ${label}. Change` : 'Add a due date'}>
+        <Icon name="calendar" size={12} />{selected ? label : (compact ? null : placeholder)}
       </button>
     );
   } else if (variant === 'cell') {
@@ -111,7 +111,7 @@ export default function DatePicker({
   return (
     <>
       {trigger}
-      <Menu {...menu.props} width={284} className="dp-menu">
+      <Menu {...menu.props} width={284} className="dp-menu" align={compact ? 'end' : 'start'}>
         {/* The menu is portalled but still inside the row in React's tree: keep its clicks here. */}
         <div onClick={stop} onContextMenu={stop} onDoubleClick={stop}>
           {range && (

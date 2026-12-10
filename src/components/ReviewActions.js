@@ -23,7 +23,9 @@ export function useTaskReview(taskId) {
  * work. Once decided: Mark live, or Resubmit (the author or an admin), and
  * undo. Everyone else sees where it stands.
  */
-export default function ReviewActions({ post, stacked = false }) {
+// compact (the task popout's header): no Needs work tag and no undo, just
+// what you can do next.
+export default function ReviewActions({ post, stacked = false, compact = false }) {
   const { user } = useAuth();
   const { isAdmin } = useTeam();
   const uid = user?.id;
@@ -58,7 +60,7 @@ export default function ReviewActions({ post, stacked = false }) {
   if (post.status === 'approved') {
     return (
       <span className={`ra ${stacked ? 'is-stacked' : ''}`}>
-        {tag('is-ok', 'check', 'Ready for live')}
+        {!compact && tag('is-ok', 'check', 'Ready for live')}
         {canGoLive && (
           <button type="button" className="ra-btn ra-live" disabled={busy}
             onClick={() => act(() => markReviewLive(post.id), `"${post.title}" is live`, {
@@ -67,7 +69,7 @@ export default function ReviewActions({ post, stacked = false }) {
             <Icon name="rocket" size={14} />Mark live
           </button>
         )}
-        {canGoLive && post.reviewers.length > 0 && (
+        {!compact && canGoLive && post.reviewers.length > 0 && (
           <button type="button" className={stacked ? 'ra-btn ra-undo' : 'ra-icon'} disabled={busy} onClick={undo} title="Undo decision" aria-label="Undo decision">
             <Icon name="undo" size={14} />{stacked && 'Undo decision'}
           </button>
@@ -78,14 +80,14 @@ export default function ReviewActions({ post, stacked = false }) {
   if (post.status === 'needs_work') {
     return (
       <span className={`ra ${stacked ? 'is-stacked' : ''}`}>
-        {tag('is-warn', 'alert', 'Needs work')}
+        {!compact && tag('is-warn', 'alert', 'Needs work')}
         {canManage && (
           <button type="button" className="ra-btn" disabled={busy}
             onClick={() => act(() => resubmitReview(post.id, ''), `Resubmitted — round ${post.round + 1}`, { icon: 'refresh' })}>
             <Icon name="refresh" size={14} />Resubmit
           </button>
         )}
-        {(canManage || isReviewer) && (
+        {!compact && (canManage || isReviewer) && (
           <button type="button" className={stacked ? 'ra-btn ra-undo' : 'ra-icon'} disabled={busy} onClick={undo} title="Undo decision" aria-label="Undo decision">
             <Icon name="undo" size={14} />{stacked && 'Undo decision'}
           </button>

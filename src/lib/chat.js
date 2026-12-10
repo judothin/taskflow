@@ -5,6 +5,7 @@
 // ============================================================
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { uploadFile } from './files';
 
 export const PAGE = 50;
 
@@ -102,13 +103,12 @@ export async function uploadFileTo(folder, file) {
   const isImage = /^image\//.test(file.type);
   const ext = (file.name?.split('.').pop() || file.type.split('/')[1] || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || 'bin'}`;
-  const [{ error }, size] = await Promise.all([
-    supabase.storage.from('task-images').upload(path, file, { contentType: file.type || 'application/octet-stream' }),
+  const [url, size] = await Promise.all([
+    uploadFile(path, file),
     isImage ? imageSize(file) : Promise.resolve({}),
   ]);
-  if (error) throw new Error(error.message);
   return {
-    url: supabase.storage.from('task-images').getPublicUrl(path).data.publicUrl,
+    url,
     name: file.name || `file.${ext}`,
     size: file.size,
     type: file.type,

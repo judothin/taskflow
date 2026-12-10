@@ -87,10 +87,10 @@ export function AvatarStack({ people = [], size = 22, max = 4 }) {
 }
 
 /** "● In progress" */
-export function StatusLabel({ status, label }) {
+export function StatusLabel({ status, label, color }) {
   return (
     <span className="status">
-      <span className={`dot dot-${status}`} />
+      <span className={`dot dot-${status} ${color ? 'dot-sec' : ''}`} style={color ? { '--c': color } : undefined} />
       {label || STATUS_LABEL[status] || cap(status)}
     </span>
   );
@@ -109,7 +109,7 @@ export function StatusPicker({ value, onChange, options = STATUSES }) {
           className={`opt ${value === o.value ? 'is-on' : ''}`}
           onClick={() => onChange(o.value)}
         >
-          <span className={`dot dot-${o.value}`} />
+          <span className={`dot dot-${o.value} ${o.color ? 'dot-sec' : ''}`} style={o.color ? { '--c': o.color } : undefined} />
           {o.label}
         </button>
       ))}

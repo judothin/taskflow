@@ -1,8 +1,9 @@
 // Subtasks / checklist helpers. A task's `subtasks` column is a JSONB array of
-// { id, text, done, done_at, assignee_ids, assigned } items (mirrors the `attachments` column pattern).
+// { id, text, done, done_at, assignee_ids, assigned, due_date } items (mirrors the `attachments` column pattern).
 // done_at is when it was ticked (ISO), so completion stats can count it.
 // assigned maps each assignee to { by, at }: who put them on it, and when.
 // Subtasks from before it existed have none.
+// due_date is a 'yyyy-MM-dd' day, like a task's, or absent.
 
 // Who is signed in, for stamping `assigned`. Set by AuthContext.
 let actor = null;
@@ -36,6 +37,7 @@ export function asSubtasks(value) {
     .map(s => {
       const item = { id: s.id || newSubtaskId(), text: String(s.text ?? ''), done: !!s.done };
       if (item.done && s.done_at) item.done_at = s.done_at;
+      if (typeof s.due_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.due_date)) item.due_date = s.due_date;
       // assignee_ids (anyone on it); older items had one assignee_id.
       item.assignee_ids = Array.isArray(s.assignee_ids) ? s.assignee_ids.filter(Boolean) : (s.assignee_id ? [s.assignee_id] : []);
       if (s.assigned && typeof s.assigned === 'object') {
@@ -51,6 +53,12 @@ export function asSubtasks(value) {
 export function setSubtaskAssignees(s, ids) {
   const { assignee_id, ...rest } = s;
   return { ...rest, assignee_ids: [...(ids || [])], assigned: stampAssigned(s.assigned, ids) };
+}
+
+// Give a subtask a due day, or none (null).
+export function setSubtaskDue(s, date) {
+  const { due_date, ...rest } = s;
+  return date ? { ...rest, due_date: date } : rest;
 }
 
 // Move one subtask before/after another. Ticked ones still sink to the end.

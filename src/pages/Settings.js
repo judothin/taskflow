@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { uploadFile } from '../lib/files';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { usePets } from '../context/PetContext';
@@ -122,12 +123,8 @@ function ProfileSection() {
   const uploadAvatar = async () => {
     if (!avatarFile) return avatarPreview; // unchanged URL, or null = removed
     const path = `avatars/${profile.id}.jpg`;
-    const { error: upErr } = await supabase.storage
-      .from('task-images')
-      .upload(path, avatarFile, { upsert: true, contentType: 'image/jpeg' });
-    if (upErr) throw upErr;
-    const { data } = supabase.storage.from('task-images').getPublicUrl(path);
-    return `${data.publicUrl}?t=${Date.now()}`; // bust the CDN cache
+    const url = await uploadFile(path, avatarFile, { upsert: true, contentType: 'image/jpeg' });
+    return `${url}?t=${Date.now()}`; // bust the CDN cache
   };
 
   const save = async (e) => {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useNotifications, NOTIF_TYPES, NOTIF_GROUPS } from '../context/NotificationContext';
 import { openTask } from '../lib/events';
+import { statusInfo } from '../lib/sections';
 import { taskPreview, pageLabel, htmlToText } from '../lib/taskText';
 import {
   Icon, Avatar, Segmented, Empty, SheetLabel, useEscapeStack,
@@ -154,10 +155,10 @@ export function detailRows(notif) {
       d.subtask && ['Subtask', d.subtask.text || '—'],
       d.subtask && ['On task', notif.subtitle.replace(/^Subtask on /, '')],
       ['Page', pageLabel(t.page) || '—', 'mono'],
-      ['Status', t.status ? <><span className={`dot dot-${t.status}`} />{STATUS_LABEL[t.status] || cap(t.status)}</> : '—'],
+      ['Status', t.status ? <><span className="dot dot-sec" style={{ '--c': statusInfo(t).color }} />{statusInfo(t).label}</> : '—'],
       t.due_date && ['Due', longDate(t.due_date), 'mono'],
       ['ROI', cap(t.roi) || '—', ['high', 'critical'].includes(t.roi) ? 'prio-high' : ''],
-      ['Owned by', t.noticed_by || '—'],
+      ['Created by', t.noticed_by || '—'],
       notif.type === 'task_completed' && ['Completed by', t.completed_by || '—'],
       notif.type === 'task_completed' && t.date_completed && ['Completed', longDate(t.date_completed), 'mono'],
       ['Description', taskPreview(t, 900) || '—', 'nc-prose'],
@@ -167,7 +168,7 @@ export function detailRows(notif) {
     const s = d.submission || {};
     return [
       ['Page', pageLabel(s.page) || '—', 'mono'],
-      ['Owned by', s.noticed_by || '—'],
+      ['From', s.noticed_by || '—'],
       ['Details', htmlToText(s.feedback) || '—', 'nc-prose'],
     ];
   }

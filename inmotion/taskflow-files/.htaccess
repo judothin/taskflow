@@ -1,0 +1,13 @@
+Options -Indexes
+
+# config.php, lib.php and this kind of file are never served.
+<FilesMatch "^(config\.php|config\.sample\.php|lib\.php|\.user\.ini|README\.md)$">
+  Require all denied
+</FilesMatch>
+
+# Pass the sign-in token through to PHP (some setups drop it).
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>

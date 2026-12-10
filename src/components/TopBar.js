@@ -13,6 +13,7 @@ import { openSearch, OPEN_NOTIFICATIONS } from '../lib/events';
 import NotificationPopout from './NotificationCenter';
 import { hotkeyLabel } from '../lib/hotkeys';
 import { useProjects, PROJECT_VIEWS, projectPath } from '../lib/projects';
+import { sectionsOf } from '../lib/sections';
 import { SETTINGS_SECTIONS } from '../lib/settingsSections';
 import { ProjectSwatch } from './ProjectSelect';
 import { useOrgTeams } from '../lib/orgTeams';
@@ -192,12 +193,14 @@ function Breadcrumbs() {
   const steps = [];
   if (seg1 === 'projects') {
     const project = projects.find(p => p.id === seg2);
-    const view = PROJECT_VIEWS.find(v => v.value === seg3) || PROJECT_VIEWS[0];
+    // A section tab (s-<key>) shows the section's name.
+    const sec = seg3?.startsWith('s-') && project ? sectionsOf(project).find(x => `s-${x.key}` === seg3) : null;
+    const view = sec ? { value: seg3, label: sec.label } : (PROJECT_VIEWS.find(v => v.value === seg3) || PROJECT_VIEWS[0]);
     steps.push({
       key: `p-${seg2}`,
       label: seg2 === 'all' ? 'All projects' : (project?.name || 'Project'),
       mark: project ? <ProjectSwatch project={project} size={10} markSize={18} /> : null,
-      to: projectPath(seg2, 'home'),
+      to: projectPath(seg2),
     });
     steps.push({ key: `v-${view.value}`, label: view.label });
   } else {

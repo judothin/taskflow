@@ -4,14 +4,16 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { completeTask } from '../lib/completeTask';
 import { taskTitle, pageLabel } from '../lib/taskText';
+import { useCommentImages, taskImageOf } from '../lib/taskImages';
 import { subtaskProgress } from '../lib/subtasks';
 import { openTask, openTaskMenu, tasksChanged } from '../lib/events';
 import { Avatar, Empty, Icon, StatusLabel, SkeletonRows, shortDate, cap, fullName, toast, STATUS_LABEL } from '../ui';
 import './TaskTable.css';
-import AssigneeSelect from './AssigneeSelect';
+import { OwnerSelect } from './AssigneeSelect';
 import DatePicker from './DatePicker';
 import { setTaskDue } from '../lib/dueDates';
-import { assigneesOf, setTaskAssignees } from '../lib/assignees';
+import { assigneesOf, creatorName, setTaskAssignees } from '../lib/assignees';
+import { statusInfo } from '../lib/sections';
 
 const STATUS_ORDER = ['critical', 'in_progress', 'open', 'on_hold', 'completed'];
 const ROI_ORDER = ['critical', 'high', 'medium', 'low'];
@@ -20,7 +22,7 @@ export const GROUPS = [
   { value: 'status', label: 'Status' },
   { value: 'roi', label: 'Priority' },
   { value: 'page', label: 'Page' },
-  { value: 'assignee', label: 'Assignee' },
+  { value: 'assignee', label: 'Owner' },
   { value: 'none', label: 'None' },
 ];
 
@@ -30,8 +32,8 @@ const COLUMNS = {
   page: { label: 'Page', width: 'minmax(120px, 1.25fr)' },
   status: { label: 'Status', width: '130px' },
   priority: { label: 'Priority', width: '100px' },
-  assignee: { label: 'Assignee', width: 'minmax(120px, 1fr)' },
-  noticed: { label: 'Owned by', width: 'minmax(120px, 1fr)' },
+  assignee: { label: 'Owner', width: 'minmax(120px, 1fr)' },
+  noticed: { label: 'Created by', width: 'minmax(120px, 1fr)' },
   due: { label: 'Due', width: '128px' },
   posted: { label: 'Posted', width: '86px' },
   doneby: { label: 'Completed by', width: 'minmax(130px, 1fr)' },
@@ -80,15 +82,15 @@ function Cell({ col, t, users, lead }) {
       );
     }
     case 'page': return <div className="table-cell"><span className="truncate t-2">{pageLabel(t.page) || <span className="t-4">—</span>}</span></div>;
-    case 'status': return <div className="table-cell"><StatusLabel status={t.status} /></div>;
+    case 'status': { const s = statusInfo(t); return <div className="table-cell"><StatusLabel status={s.key} label={s.label} color={s.color} /></div>; }
     case 'priority': return <div className="table-cell"><span className={`prio prio-${t.roi}`}>{cap(t.roi || 'medium')}</span></div>;
     case 'assignee':
       return (
         <div className="table-cell tt-assign">
-          <AssigneeSelect multi variant="inline" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids)} placeholder="Assign" />
+          <OwnerSelect variant="inline" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids)} placeholder="Set owner" />
         </div>
       );
-    case 'noticed': return <div className="table-cell"><span className="truncate t-2">{t.noticed_by || '—'}</span></div>;
+    case 'noticed': return <div className="table-cell"><span className="truncate t-2">{creatorName(t, users) || '—'}</span></div>;
     case 'due':
       return (
         <div className="table-cell tt-due">
@@ -104,7 +106,7 @@ function Cell({ col, t, users, lead }) {
 
 // A card's picture: the first rows load straight away, the rest just before
 // they scroll in; each fades in once it's ready (cached ones show at once).
-export function CardImage({ src, eager }) {
+export function CardImage({ src, eager, className = '' }) {
   const ref = useRef(null);
   const [state, setState] = useState('loading'); // 'loading' | 'ready' | 'failed'
   useLayoutEffect(() => {
@@ -113,7 +115,7 @@ export function CardImage({ src, eager }) {
   }, [src]);
   if (state === 'failed') return null;
   return (
-    <div className={`tt-card-img ${state === 'ready' ? 'is-ready' : ''}`}>
+    <div className={`tt-card-img ${className} ${state === 'ready' ? 'is-ready' : ''}`}>
       <img
         ref={ref} src={src} alt=""
         loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} decoding="async"
@@ -124,7 +126,7 @@ export function CardImage({ src, eager }) {
 }
 
 /** One task as a card (the Cards view). */
-function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager }) {
+function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img }) {
   const { done: subDone, total } = subtaskProgress(t.subtasks);
   const page = pageLabel(t.page);
   return (
@@ -136,22 +138,27 @@ function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
       onContextMenu={onContextMenu}
     >
-      {t.png_url && <CardImage key={t.png_url} src={t.png_url} eager={eager} />}
       <div className="tt-card-body">
-        <div className="tt-card-top">
-          {lead}
-          <span className="tt-card-title">{taskTitle(t)}</span>
+        {/* The picture sits beside the title only, so the details below keep the full width. */}
+        <div className="tt-card-head">
+          <div className="tt-card-main">
+            <div className="tt-card-top">
+              {lead}
+              <span className="tt-card-title">{taskTitle(t)}</span>
+            </div>
+            {page && <div className="tt-card-page truncate"><Icon name="link" size={12} />{page}</div>}
+          </div>
+          {img && <CardImage key={img} src={img} eager={eager} className="tt-thumb" />}
         </div>
-        {page && <div className="tt-card-page truncate"><Icon name="link" size={12} />{page}</div>}
         <div className="tt-card-meta">
           {/* Details wrap among themselves; the people stay pinned right. */}
           <div className="tt-card-tags">
-            <StatusLabel status={t.status} />
+            {(() => { const s = statusInfo(t); return <StatusLabel status={s.key} label={s.label} color={s.color} />; })()}
             <span className={`prio prio-${t.roi}`}>{cap(t.roi || 'medium')}</span>
             {total > 0 && <span className={`tt-sub-count mono ${subDone === total ? 'is-done' : ''}`}>{subDone}/{total}</span>}
             <DatePicker variant="badge" range value={t.due_date} start={t.due_start} completed={t.status === 'completed'} onChange={(d, s) => setTaskDue(t, d, s)} />
           </div>
-          <span className="tt-card-who"><AssigneeSelect multi variant="avatar" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids)} /></span>
+          <span className="tt-card-who"><OwnerSelect variant="avatar" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids)} /></span>
         </div>
       </div>
     </div>
@@ -159,12 +166,12 @@ function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager
 }
 
 function groupKey(t, by, users) {
-  if (by === 'status') return t.status || 'open';
+  if (by === 'status') return statusInfo(t).key;
   if (by === 'roi') return t.roi || 'medium';
   if (by === 'page') return pageLabel(t.page) || 'No page';
   if (by === 'assignee') {
     const u = users.find(x => x.id === assigneesOf(t)[0]);
-    return u ? fullName(u) : 'Unassigned';
+    return u ? fullName(u) : 'No owner';
   }
   return 'all';
 }
@@ -175,10 +182,11 @@ function groupKey(t, by, users) {
  *   groupBy  — 'status' | 'roi' | 'page' | 'assignee' | 'none'
  *   select   — { ids:Set, toggle(id) } to show checkboxes
  *   view     — 'list' (default) | 'cards'
+ *   sections — a project's sections, so grouping by status follows their order
  */
 export default function TaskTable({
   tasks, users = [], columns = ['task', 'page', 'priority', 'noticed', 'posted'],
-  groupBy = 'status', loading, empty = 'No tasks here.', select, onContextMenu, view = 'list',
+  groupBy = 'status', loading, empty = 'No tasks here.', select, onContextMenu, view = 'list', sections = null,
 }) {
   const { user, profile } = useAuth();
   const { activeTeamId } = useTeam();
@@ -219,23 +227,26 @@ export default function TaskTable({
       if (!map.has(k)) map.set(k, []);
       map.get(k).push(t);
     });
-    const order = groupBy === 'status' ? STATUS_ORDER : groupBy === 'roi' ? ROI_ORDER : null;
+    const statusOrder = sections ? [...sections.map(s => s.key), 'review', 'completed'] : [...STATUS_ORDER.filter(k => k !== 'completed'), 'review', 'completed'];
+    const order = groupBy === 'status' ? statusOrder : groupBy === 'roi' ? ROI_ORDER : null;
     const keys = [...map.keys()].sort((a, b) => {
       if (order) return (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
-      if (a === 'Unassigned' || a === 'No page') return 1;
-      if (b === 'Unassigned' || b === 'No page') return -1;
+      if (a === 'No owner' || a === 'No page') return 1;
+      if (b === 'No owner' || b === 'No page') return -1;
       return a.localeCompare(b);
     });
-    return keys.map(k => ({ key: k, tasks: map.get(k) }));
-  }, [tasks, groupBy, users]);
+    return keys.map(k => ({ key: k, tasks: map.get(k), info: groupBy === 'status' ? statusInfo(map.get(k)[0]) : null }));
+  }, [tasks, groupBy, users, sections]);
 
-  const groupLabel = (k) => {
-    if (groupBy === 'status') return STATUS_LABEL[k] || cap(k);
+  const groupLabel = (k, info) => {
+    if (groupBy === 'status') return info?.label || STATUS_LABEL[k] || cap(k);
     if (groupBy === 'roi') return cap(k);
     return k;
   };
 
   const cards = view === 'cards';
+  // A card's picture: the task's own, else the newest one in its comments.
+  const commentImages = useCommentImages(tasks, cards);
 
   const lead = (t) => (select ? (
     <input
@@ -262,11 +273,11 @@ export default function TaskTable({
         <section key={g.key} className="tt-group">
           {groupBy !== 'none' && (
             <div className="table-group anim-rise">
-              {groupBy === 'status' && <span className={`dot dot-${g.key}`} />}
+              {groupBy === 'status' && <span className="dot dot-sec" style={{ '--c': g.info?.color }} />}
               {groupBy === 'roi' && <span className={`dot ${g.key === 'critical' || g.key === 'high' ? 'dot-critical' : ''}`} />}
               {groupBy === 'assignee' && <Icon name="user" size={14} className="table-group-icon" />}
               {groupBy === 'page' && <Icon name="link" size={14} className="table-group-icon" />}
-              <span>{groupLabel(g.key)}</span>
+              <span>{groupLabel(g.key, g.info)}</span>
               <span key={g.tasks.length} className="count bump">{g.tasks.length}</span>
             </div>
           )}
@@ -277,6 +288,7 @@ export default function TaskTable({
                   key={t.id}
                   t={t}
                   eager={i < 12}
+                  img={taskImageOf(t, commentImages)}
                   users={users}
                   lead={lead(t)}
                   selected={select?.ids.has(t.id)}
