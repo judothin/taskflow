@@ -11,7 +11,8 @@
   min-height: calc(100vh - var(--topbar-h) - 140px);
 }
 .pb-col {
-  flex: 0 0 290px;
+  flex: 0 0 330px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - var(--topbar-h) - 170px);
@@ -184,3 +185,6 @@
 .pb-col.drop-before::before, .pb-col.drop-after::after { top: 0; bottom: 0; }
 .pb-col.drop-before::before { left: -12px; }
 .pb-col.drop-after::after { right: -12px; }
+
+/* Keep every column the same width: a long one-line link must truncate, not stretch it. */
+.pb-cards, .pb-card { min-width: 0; }
