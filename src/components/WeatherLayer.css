@@ -1,0 +1,18 @@
+/* Falling leaves / snow / rain over the app. Above the page, below menus,
+   popups and toasts, and never in the way of a click. */
+.tf-weather {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  pointer-events: none;
+}
+.tf-weather-canvas,
+.tf-weather-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+@media print { .tf-weather { display: none; } }

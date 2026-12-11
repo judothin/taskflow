@@ -6,7 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { usePets } from '../context/PetContext';
 import { useThemeCustomization } from '../context/ThemeCustomizationContext';
-import { Icon, Segmented, ConfirmDialog, initialsOf, longDate, toast } from '../ui';
+import { Icon, Segmented, Tabs, ConfirmDialog, initialsOf, longDate, toast } from '../ui';
+import { WeatherPreview, effectAmount } from '../components/WeatherLayer';
 import AvatarCrop from '../components/AvatarCrop';
 import SubtaskPresetsCard from '../components/SubtaskPresetsCard';
 import HotkeySettings from '../components/HotkeySettings';
@@ -371,7 +372,101 @@ const THEME_OPTIONS = [
   { value: 'system', label: 'System', icon: 'monitor' },
 ];
 
+const APPEARANCE_TABS = [
+  { value: 'look', label: 'Look' },
+  { value: 'effects', label: 'Effects' },
+];
+
+/** Appearance, in two tabs: the look itself, and falling effects. */
 function AppearanceSection() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'effects' ? 'effects' : 'look';
+  const setTab = (t) => {
+    const next = new URLSearchParams(params);
+    if (t === 'look') next.delete('tab'); else next.set('tab', t);
+    setParams(next, { replace: true });
+  };
+  return (
+    <>
+      <Tabs className="st-tabs" value={tab} onChange={setTab} items={APPEARANCE_TABS} />
+      {tab === 'effects' ? <EffectsPanel key="effects" /> : <LookPanel key="look" />}
+    </>
+  );
+}
+
+const EFFECTS = [
+  { value: 'none', label: 'None', note: 'Nothing falling' },
+  { value: 'leaves', label: 'Fall leaves', note: 'Drifting and tumbling' },
+  { value: 'snow', label: 'Snow', note: 'Soft, slow flakes' },
+  { value: 'rain', label: 'Rain', note: 'A light shower' },
+];
+const AMOUNTS = [
+  { value: '0.55', label: 'A little' },
+  { value: '1', label: 'Some' },
+  { value: '1.6', label: 'More' },
+];
+
+function EffectsPanel() {
+  const { colors, setColorValues } = useThemeCustomization();
+  const effect = EFFECTS.some(e => e.value === colors.effect) ? colors.effect : 'none';
+  const amount = effectAmount(colors.effectAmount);
+  const amountKey = AMOUNTS.reduce((best, a) => (Math.abs(a.value - amount) < Math.abs(best.value - amount) ? a : best)).value;
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  return (
+    <div className="st-rows stagger">
+      <SettingRow
+        label="Falling effect"
+        desc="Something gentle drifting down over TaskFlow. It never gets in the way of a click. Synced to your account."
+        top
+        col
+      >
+        <div className="st-fx-grid" role="radiogroup" aria-label="Falling effect">
+          {EFFECTS.map((e, i) => (
+            <button
+              key={e.value}
+              type="button"
+              role="radio"
+              aria-checked={effect === e.value}
+              className={`st-fx-tile st-fx-${e.value} ${effect === e.value ? 'is-on' : ''}`}
+              style={{ '--i': i }}
+              onClick={() => setColorValues(e.value === 'none' ? { effect: '' } : { effect: e.value }, true)}
+            >
+              <span className="st-fx-sky">
+                {e.value !== 'none' && <WeatherPreview kind={e.value} amount={amount} />}
+              </span>
+              <span className="st-fx-text">
+                <span className="st-fx-label">{e.label}</span>
+                <span className="st-fx-note">{e.note}</span>
+              </span>
+              {effect === e.value && <span className="st-bg-on"><Icon name="check" size={12} stroke={2.8} /></span>}
+            </button>
+          ))}
+        </div>
+        {reduced && (
+          <div className="notice">
+            <Icon name="info" size={15} />
+            <span>Your device is set to reduce motion, so effects stay off.</span>
+          </div>
+        )}
+      </SettingRow>
+
+      {effect !== 'none' && (
+        <SettingRow label="Amount" desc="How much falls at once.">
+          <Segmented
+            className="st-seg"
+            value={amountKey}
+            onChange={(v) => setColorValues({ effectAmount: Number(v) }, true)}
+            options={AMOUNTS}
+            ariaLabel="Amount"
+          />
+        </SettingRow>
+      )}
+    </div>
+  );
+}
+
+function LookPanel() {
   const {
     mode, setThemeMode, accent, setAccent, colors, setColorValues,
     backgrounds, uploadBackground, setBackground, deleteBackground, maxBackgrounds,
@@ -738,6 +833,7 @@ export default function Settings() {
     if (id === section) return;
     const next = new URLSearchParams(params);
     next.set('section', id);
+    next.delete('tab');
     setParams(next, { replace: true });
     if (window.innerWidth <= 768) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
