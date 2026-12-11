@@ -191,7 +191,8 @@ export function startWeather(canvas, kind, { amount = 1, fadeIn = 1400 } = {}) {
   let time = 0;
 
   const make = kind === 'leaves' ? makeLeaf : kind === 'snow' ? makeFlake : makeDrop;
-  const target = () => Math.min(MAX[kind] * amount, Math.round(w * h * DENSITY[kind] * amount));
+  // A whole, non-negative count (an array length can't be a fraction).
+  const target = () => Math.max(0, Math.floor(Math.min(MAX[kind] * amount, w * h * DENSITY[kind] * amount)) || 0);
 
   const size = () => {
     const r = canvas.getBoundingClientRect();
