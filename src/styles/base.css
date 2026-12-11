@@ -188,3 +188,10 @@ html:has(body.has-bg-image) { background: var(--bg); }
   #tf-bg-layer.bg-flow::before, #tf-bg-layer.bg-flow::after { animation: none; }
   #tf-bg-layer.bg-flow::after { opacity: 0.3; }
 }
+
+/* Window in the background (another window focused, or tab hidden): freeze
+   every animation so nothing repaints. They resume where they were. See
+   lib/idle.js. */
+html.tf-idle *, html.tf-idle *::before, html.tf-idle *::after {
+  animation-play-state: paused !important;
+}

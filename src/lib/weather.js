@@ -10,6 +10,8 @@
  * read as real rather than as confetti.
  */
 
+import { isIdle, onIdleChange } from './idle';
+
 export const WEATHER_KINDS = ['leaves', 'snow', 'rain'];
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -185,8 +187,9 @@ export function startWeather(canvas, kind, { amount = 1, fadeIn = 1400 } = {}) {
   let splashes = [];
   let raf = 0;
   let last = performance.now();
-  let started = last;
+  let fadeT = 0;
   let stopping = 0;
+  let stopFade = 1;
   let stopped = false;
   let time = 0;
 
@@ -220,9 +223,11 @@ export function startWeather(canvas, kind, { amount = 1, fadeIn = 1400 } = {}) {
     time += dt;
     const wind = breeze(time);
 
-    let fade = Math.min(1, (now - started) / fadeIn);
+    fadeT += dt;
+    let fade = Math.min(1, fadeT / (fadeIn / 1000));
     if (stopping) {
-      fade *= Math.max(0, 1 - (now - stopping) / 900);
+      stopFade = Math.max(0, stopFade - dt / 0.9);
+      fade *= stopFade;
       if (fade <= 0) { stop(true); return; }
     }
 
@@ -296,13 +301,23 @@ export function startWeather(canvas, kind, { amount = 1, fadeIn = 1400 } = {}) {
     }
     ctx.globalAlpha = 1;
   };
-  raf = requestAnimationFrame(frame);
+  // In the background, stop drawing entirely (the last frame stays on
+  // screen) and carry on from there when the window is back.
+  const run = () => { if (!raf && !stopped) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const pause = () => { cancelAnimationFrame(raf); raf = 0; };
+  const offIdle = onIdleChange(nowIdle => {
+    if (!nowIdle) run();
+    else if (stopping) stop(true);
+    else pause();
+  });
+  if (!isIdle()) run();
 
   function stop(now) {
     if (stopped) return;
-    if (!now) { if (!stopping) stopping = performance.now(); return; }
+    if (!now && !isIdle()) { if (!stopping) stopping = performance.now(); return; }
     stopped = true;
-    cancelAnimationFrame(raf);
+    pause();
+    offIdle();
     ro.disconnect();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);

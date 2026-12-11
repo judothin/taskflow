@@ -5,9 +5,13 @@ import { applyCachedThemeEarly } from './lib/themeColors';
 import { captureNewTaskDeepLink } from './lib/deepLink';
 import { watchForUpdates } from './lib/appUpdate';
 import { preventZoom } from './lib/noZoom';
+import { watchIdle } from './lib/idle';
 
 // No pinch or focus zoom on phones — see lib/noZoom.js.
 preventZoom();
+
+// Freeze animations while the window is in the background — see lib/idle.js.
+watchIdle();
 
 // Capture any ?new=1&page=…&feedback=…&noticed=… deep link before React/auth
 // run, so the params survive a login redirect and the URL is stripped clean.
