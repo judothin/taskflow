@@ -95,11 +95,14 @@ export function useProjects() {
 
   const reload = useCallback(async () => {
     if (!activeTeamId) { setProjects([]); setLoading(false); return; }
-    const { list, missing: m } = await load(activeTeamId);
-    cache.set(activeTeamId, list);
-    setProjects(list);
-    setMissing(m);
-    setLoading(false);
+    try {
+      const { list, missing: m } = await load(activeTeamId);
+      cache.set(activeTeamId, list);
+      setProjects(list);
+      setMissing(m);
+    } finally {
+      setLoading(false); // never leave the page on a spinner
+    }
   }, [activeTeamId]);
 
   useEffect(() => {

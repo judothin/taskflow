@@ -35,8 +35,18 @@ export function TeamProvider({ children }) {
     if (!uid) { setTeams([]); setActiveTeamId(null); setLoading(false); return undefined; }
     let cancelled = false;
     setLoading(true);
-    (async () => {
-      const [list, prefs] = await Promise.all([fetchMyTeams(uid), fetchUserPrefs(uid)]);
+    let retry = 0;
+    (async function loadTeams() {
+      let list;
+      let prefs;
+      try {
+        [list, prefs] = await Promise.all([fetchMyTeams(uid), fetchUserPrefs(uid).catch(() => null)]);
+      } catch {
+        // A failed request mustn't read as "no teams" (that would send you
+        // to onboarding) or leave the spinner up: try again shortly.
+        if (!cancelled) retry = setTimeout(loadTeams, 2000);
+        return;
+      }
       if (cancelled) return;
       setTeams(list);
       let remembered = prefs?.active_team_id || null;
@@ -47,7 +57,7 @@ export function TeamProvider({ children }) {
       setActiveTeamId(resolved);
       setLoading(false);
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(retry); };
   }, [uid, authLoading]);
 
   const switchTeam = useCallback((teamId) => {

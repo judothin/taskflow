@@ -27,9 +27,26 @@ import Organization from './pages/Organization';
 import Layout from './components/Layout';
 import { getStartPage } from './lib/startPage';
 
-const RouteLoader = () => (
-  <div className="route-loader" aria-hidden="true"><span className="route-loader-spinner" /></div>
-);
+// The loading spinner. If loading ever takes far too long (a request that
+// never answers), it offers a way out instead of spinning forever.
+const RouteLoader = () => {
+  const [slow, setSlow] = React.useState(false);
+  React.useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="route-loader">
+      <span className="route-loader-spinner" aria-hidden="true" />
+      {slow && (
+        <div className="route-loader-slow">
+          <span>This is taking longer than it should.</span>
+          <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>Reload</button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const HOME = '/dashboard';
 // Where you land (Settings → Account → Start page); HOME is still the

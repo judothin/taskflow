@@ -16,7 +16,7 @@ export const AuthProvider = ({ children }) => {
       setUser(session?.user ?? null);
       if (session?.user) fetchProfile(session.user.id);
       else setLoading(false);
-    });
+    }).catch(() => setLoading(false)); // never leave the app on a spinner
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSubtaskActor(session?.user?.id);
@@ -29,13 +29,18 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const fetchProfile = async (userId) => {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single();
-    setProfile(data);
-    setLoading(false);
+    try {
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+      setProfile(data);
+    } catch {
+      // The app works without the profile row; don't hang on it.
+    } finally {
+      setLoading(false);
+    }
   };
 
   const refreshProfile = async () => {
