@@ -4,6 +4,7 @@
 // assigned maps each assignee to { by, at }: who put them on it, and when.
 // Subtasks from before it existed have none.
 // due_date is a 'yyyy-MM-dd' day, like a task's, or absent.
+import { celebrate } from './celebrate';
 
 // Who is signed in, for stamping `assigned`. Set by AuthContext.
 let actor = null;
@@ -76,6 +77,7 @@ export function moveSubtask(list, fromId, toId, after) {
 
 // Tick or untick one subtask, stamping when it was ticked.
 export function setSubtaskDone(s, done) {
+  if (done && !s.done) celebrate('subtask');
   const { done_at, ...rest } = s;
   return done ? { ...rest, done: true, done_at: done_at || new Date().toISOString() } : { ...rest, done: false };
 }

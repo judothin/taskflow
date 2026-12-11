@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { withUndo } from './undo';
 
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -10,7 +11,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // Spelled out rather than left to defaults: staying signed in across launches
 // of the home-screen app depends on every one of these. The storage key is
 // left at Supabase's default — changing it would sign everyone out once.
-export const supabase = createClient(
+// withUndo: Ctrl+Z on any page reverses your last action (lib/undo).
+export const supabase = withUndo(createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
   supabaseAnonKey || 'placeholder-key',
   {
@@ -21,7 +23,7 @@ export const supabase = createClient(
       storage: typeof window !== 'undefined' ? window.localStorage : undefined,
     },
   }
-);
+));
 
 // Ask the browser not to evict this origin's storage (where the session
 // lives) under storage pressure. Installed apps are usually granted this

@@ -30,5 +30,32 @@ export function inOrder(sections, keys) {
 
 export function setSectionOrder(uid, projectId, keys) {
   if (!uid || !projectId) return;
+  // Places that only list your own sections (Edit sections, the tabs menu)
+  // save without Review: keep Review where you put it, before the same section.
+  const prev = store.peek(uid)?.[projectId];
+  if (Array.isArray(prev) && prev.includes('review') && !keys.includes('review')) {
+    const at = prev.indexOf('review');
+    // Anchor to the next section that didn't just move.
+    const base = prev.filter(k => k !== 'review' && keys.includes(k));
+    const moved = keys.find(k => base.filter(x => x !== k).join() === keys.filter(x => x !== k).join() && base.join() !== keys.join());
+    const next = prev.slice(at + 1).find(k => keys.includes(k) && k !== moved);
+    keys = [...keys];
+    keys.splice(next ? keys.indexOf(next) : keys.length, 0, 'review');
+  }
   store.set(uid, { ...store.peek(uid), [projectId]: keys });
+}
+
+/** Move one section before or after another, in your order for that project. */
+export function moveSection(uid, projectId, sections, fromKey, toKey, after = false) {
+  if (!fromKey || fromKey === toKey) return;
+  // A list without Review (the tabs menu) still keeps Review where you put it.
+  const prev = store.peek(uid)?.[projectId];
+  const full = !sections.some(s => s.key === 'review') && Array.isArray(prev) && prev.includes('review')
+    ? inOrder([...sections, { key: 'review' }], prev)
+    : sections;
+  const keys = full.map(s => s.key).filter(k => k !== fromKey);
+  const at = keys.indexOf(toKey);
+  if (at < 0) return;
+  keys.splice(at + (after ? 1 : 0), 0, fromKey);
+  setSectionOrder(uid, projectId, keys);
 }

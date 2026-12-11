@@ -3,10 +3,16 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { completeTask } from '../lib/completeTask';
+import { leaveDone } from '../lib/leaveDone';
+import { celebrate } from '../lib/celebrate';
 import { taskTitle, pageLabel } from '../lib/taskText';
 import { asSubtasks, subtaskProgress } from '../lib/subtasks';
 import { openTask, openTaskMenu, openNewTask, openSections, sendForReview, tasksChanged } from '../lib/events';
-import { useProjectSections, sectionOf, sectionColor, REVIEW } from '../lib/sections';
+import { useProjectSections, sectionOf, sectionColor } from '../lib/sections';
+import { moveSection } from '../lib/sectionOrder';
+import { useSortable } from '../lib/sortable';
+import useTaskDrag from '../lib/taskDrag';
+import { useTaskOrder, inTaskOrder, saveTaskOrder } from '../lib/taskOrder';
 import { Avatar, Icon, toast, shortDate, fullName, cap } from '../ui';
 import './ProjectBoard.css';
 import { OwnerSelect } from './AssigneeSelect';
@@ -15,23 +21,22 @@ import { setTaskDue } from '../lib/dueDates';
 import { assigneesOf, setTaskAssignees } from '../lib/assignees';
 import { useCommentImages, taskImageOf } from '../lib/taskImages';
 
-function Card({ t, users, dragging, onDragStart, onDragEnd, onPatch, locked = false, img = null }) {
+function Card({ t, users, dragProps, onPatch, locked = false, img = null }) {
   const { done, total } = subtaskProgress(asSubtasks(t.subtasks));
   const page = pageLabel(t.page);
   const isDone = t.status === 'completed';
   return (
     <div
-      className={`pb-card ${img ? 'has-cover' : ''} ${dragging ? 'is-dragging' : ''} ${isDone ? 'is-done' : ''}`}
-      draggable={!locked}
-      onDragStart={locked ? undefined : onDragStart}
-      onDragEnd={locked ? undefined : onDragEnd}
+      {...(locked ? {} : dragProps)}
+      data-task-id={t.id}
+      className={`pb-card ${img ? 'has-cover' : ''} ${isDone ? 'is-done' : ''}`}
       onClick={() => openTask(t)}
       onContextMenu={(e) => openTaskMenu(e, t)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
     >
-      {img && <span className="pb-cover"><img src={img} alt="" loading="lazy" decoding="async" draggable={false} onError={e => { e.currentTarget.parentElement.hidden = true; }} /></span>}
+      {img && <span className="pb-cover"><img src={img} alt="" decoding="async" draggable={false} onError={e => { e.currentTarget.parentElement.hidden = true; }} /></span>}
       {page && <span className="pb-page truncate">{page}</span>}
       <span className="pb-title">
         <Icon name={isDone ? 'done' : 'circle'} size={15} className={`pb-check ${isDone ? 'is-done' : ''}`} />
@@ -81,20 +86,38 @@ function useWheelOnScrollbar() {
 }
 
 export default function ProjectBoard({ tasks, users, loading, onPatch, projectId }) {
-  const { sections, canEdit } = useProjectSections(projectId);
-  const COLUMNS = useMemo(() => [...sections, REVIEW], [sections]);
+  const { sections, columns: COLUMNS, canEdit } = useProjectSections(projectId);
   const { user, profile } = useAuth();
   const { activeTeamId } = useTeam();
-  const [drag, setDrag] = useState(null);   // task id
+  const orders = useTaskOrder(user?.id);
   const boardRef = useWheelOnScrollbar();
-  const [over, setOver] = useState(null);   // column value
+  // Columns: drag a header and the others slide aside to make room.
+  const colSort = useSortable({
+    ids: COLUMNS.map(c => c.key),
+    axis: 'x',
+    onMove: (from, to, after) => moveSection(user?.id, projectId, COLUMNS, from, to, after),
+  });
 
   const byCol = useMemo(() => {
     const m = Object.fromEntries(COLUMNS.map(c => [c.key, []]));
     tasks.forEach(t => { if (t.status !== 'completed') m[sectionOf(t, sections)].push(t); });
     Object.values(m).forEach(list => list.sort((a, b) => new Date(b.date_received || 0) - new Date(a.date_received || 0)));
+    // Then your own order, if you've dragged cards about (lib/taskOrder).
+    Object.keys(m).forEach(k => { m[k] = inTaskOrder(m[k], orders[projectId]); });
     return m;
-  }, [tasks, COLUMNS, sections]);
+  }, [tasks, COLUMNS, sections, orders, projectId]);
+
+  // Drag a card up or down its column, or into another: the cards around it
+  // glide aside to open a slot where it'll land.
+  const dragGroups = useMemo(() => COLUMNS.map(c => ({ key: c.key, ids: (byCol[c.key] || []).map(t => t.id) })), [COLUMNS, byCol]);
+  const drag = useTaskDrag({
+    groups: dragGroups,
+    canMove: () => true,
+    onDrop: ({ id, from, to, order }) => {
+      saveTaskOrder(user?.id, projectId, dragGroups.flatMap(g => (g.key === to ? order : g.ids.filter(x => x !== id))));
+      if (from !== to) move(id, to);
+    },
+  });
 
   const cols = COLUMNS;
   // A card's picture: the task's own, else the newest one in its comments.
@@ -109,6 +132,8 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
     const before = t.status;
     if (status === 'completed') {
       const me = fullName(profile) || 'Someone';
+      celebrate('task', id);
+      await leaveDone(id);
       onPatch(id, { status, date_completed: new Date().toISOString(), completed_by: me });
       await completeTask({ task: t, completedBy: [me], userId: user?.id, teamId: activeTeamId });
       toast('Task completed', {
@@ -143,20 +168,23 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
   }
 
   return (
-    <div className="pb" ref={boardRef}>
+    <div className={`pb ${drag.dragging ? 'is-card-drag' : ''}`} ref={boardRef}>
       {cols.map((c, ci) => {
         const list = byCol[c.key];
         const locked = c.key === 'review';
         return (
           <section
             key={c.key}
-            className={`pb-col ${over === c.key ? 'is-over' : ''}`}
+            className={`pb-col ${locked ? 'is-review' : ''} ${drag.over === c.key ? 'is-over' : ''} ${colSort.ghost(c.key)}`}
+            {...colSort.item(c.key)}
+            {...drag.zone(c.key)}
             style={{ animationDelay: `${ci * 40}ms` }}
-            onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(c.key); } }}
-            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => (o === c.key ? null : o)); }}
-            onDrop={(e) => { e.preventDefault(); const id = drag; setDrag(null); setOver(null); if (id) move(id, c.key); }}
           >
-            <header className="pb-head">
+            <header
+              className="pb-head is-grab"
+              title="Drag to move this section"
+              {...colSort.handle(c.key)}
+            >
               <span className="dot dot-sec" style={{ '--c': sectionColor(c) }} />
               <span className="pb-name">{c.label}</span>
               <span key={list.length} className="pb-count bump">{list.length}</span>
@@ -171,19 +199,17 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
               </button>}
             </header>
             <div className="pb-cards">
-              {list.map(t => (
+              {drag.layout(c.key, list.map(t => t.id)).map(x => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = list.find(y => y.id === x.id); return (
                 <Card
                   key={t.id}
                   t={t}
                   users={users}
-                  dragging={drag === t.id}
-                  onDragStart={(e) => { setDrag(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); }}
-                  onDragEnd={() => { setDrag(null); setOver(null); }}
+                  dragProps={drag.item(t.id, c.key)}
                   onPatch={onPatch}
                   locked={locked && !t._reviewManual}
                   img={taskImageOf(t, commentImages)}
                 />
-              ))}
+              ); })}
               {locked ? (
                 !list.length && <p className="pb-review-hint">Drop a task here to send it for review.</p>
               ) : (

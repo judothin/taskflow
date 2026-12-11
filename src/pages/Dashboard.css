@@ -374,3 +374,38 @@ button.db-file { padding: 0; cursor: zoom-in; }
 }
 .db-import p { margin: 4px 0 0; font-size: 13.5px; }
 @media (max-width: 640px) { .db-import { flex-direction: column; align-items: flex-start; } }
+
+/* The focus task's picture, top right beside its title (FocusCover). */
+.db-now-item.has-cover { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; }
+.db-now-item.has-cover > .db-headline-btn { grid-column: 1; grid-row: 1; align-self: start; }
+.db-now-item.has-cover > .db-now-foot { grid-column: 1; grid-row: 2; align-self: end; justify-content: flex-start; }
+/* Beside a picture there's no room for the hint as well as the buttons. */
+.db-now-item.has-cover .db-now-hint { display: none; }
+.db-now-item.has-cover > .db-detail { grid-column: 1 / -1; }
+/* Framed like the task cards (same border, surface, corners), and exactly as
+   tall as the title and its buttons, so it sits in the layout rather than on it. */
+.db-cover {
+  grid-column: 2; grid-row: 1 / span 2; align-self: stretch;
+  position: relative; display: block; width: 196px; min-height: 104px; margin-top: 10px; padding: 5px;
+  border: 1px solid var(--border); border-radius: var(--r-xl);
+  background: var(--surface); box-shadow: var(--shadow-xs);
+  cursor: zoom-in; overflow: hidden;
+  transition: border-color var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
+}
+.db-cover:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.db-cover .db-cover-img {
+  position: absolute; inset: 5px; width: auto; height: auto;
+  border: 0; border-radius: calc(var(--r-xl) - 5px); overflow: hidden; background: var(--surface-2);
+}
+.db-cover .db-cover-img img { object-position: top left; }
+.db-cover-count {
+  position: absolute; right: 11px; bottom: 11px;
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px;
+  border-radius: 999px; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+}
+/* Narrow: the picture goes full width under the title, not squeezed beside it. */
+@media (max-width: 640px) {
+  .db-now-item.has-cover { display: block; }
+  .db-cover { width: 100%; height: 180px; margin: 14px 0 0; }
+}

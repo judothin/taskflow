@@ -9,6 +9,8 @@ import { projectMenu } from './ProjectDialog';
 import { ProjectGlyph } from './ProjectSelect';
 import { PROJECT_VIEWS, projectPath } from '../lib/projects';
 import { useProjectTabs, SECTION_PREFIX } from '../lib/projectTabs';
+import { moveSection } from '../lib/sectionOrder';
+import { useSortable } from '../lib/sortable';
 import { sectionColor } from '../lib/sections';
 
 export { PROJECT_VIEWS, projectPath } from '../lib/projects';
@@ -28,6 +30,12 @@ export default function ProjectHeader({ project, projectId, view, openCount, don
   const { tabs, ids, sections, move, toggle, reset, isDefault } = useProjectTabs(projectId);
   const pick = useMenu();
   const [tabMenu, setTabMenu] = useState(null); // { value, point }
+  // Sections in the menu: drag a row and the others slide aside.
+  const secSort = useSortable({
+    ids: sections.map(s => s.key),
+    axis: 'y',
+    onMove: (from, to, after) => moveSection(user?.id, projectId, sections, from, to, after),
+  });
   const at = tabMenu ? ids.indexOf(tabMenu.value) : -1;
   const label = (t) => (t.section ? <><span className="ph-tab-dot" style={{ '--c': t.color }} aria-hidden="true" />{t.label}</> : t.label);
   const name = all ? 'All projects' : project?.name || '';
@@ -93,14 +101,22 @@ export default function ProjectHeader({ project, projectId, view, openCount, don
         {sections.map(s => {
           const id = SECTION_PREFIX + s.key;
           return (
-            <MenuItem key={id} checked={ids.includes(id)} keepOpen
-              disabled={ids.length === 1 && ids[0] === id} onClick={() => toggle(id)}>
-              <span className="ph-menu-sec"><span className="ph-tab-dot" style={{ '--c': sectionColor(s) }} aria-hidden="true" />{s.label}</span>
-            </MenuItem>
+            <div
+              key={id}
+              {...secSort.item(s.key)}
+              {...secSort.handle(s.key)}
+              className={`ph-sec-row ${secSort.ghost(s.key)}`}
+              title="Drag to change the section order"
+            >
+              <MenuItem checked={ids.includes(id)} keepOpen
+                disabled={ids.length === 1 && ids[0] === id} onClick={() => toggle(id)}>
+                <span className="ph-menu-sec"><span className="ph-tab-dot" style={{ '--c': sectionColor(s) }} aria-hidden="true" />{s.label}</span>
+              </MenuItem>
+            </div>
           );
         })}
         <MenuSep />
-        <div className="ph-menu-hint t-3">Drag tabs to reorder. The first tab is where this project opens. Only you see these.</div>
+        <div className="ph-menu-hint t-3">Drag tabs to reorder; the first is where this project opens. Drag sections here, or by their headers on the board, to change their order. Only you see these.</div>
         {!isDefault && <MenuItem icon="undo" onClick={reset}>Reset to default</MenuItem>}
       </Menu>
       <Menu anchorRef={pick.anchorRef} open={!!tabMenu} onClose={() => setTabMenu(null)} point={tabMenu?.point} width={210}>

@@ -26,6 +26,7 @@ import { OwnerSelect } from './AssigneeSelect';
 import ProjectSelect from './ProjectSelect';
 import DatePicker from './DatePicker';
 import './TaskSheet.css';
+import { celebrate } from '../lib/celebrate';
 
 const MAX_TOTAL_BYTES = 6 * 1024 * 1024;
 const ALLOWED_EXT = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'csv', 'zip'];
@@ -322,7 +323,7 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         payload.team_id = activeTeamId;
         if (!isGuest) payload.created_by = user?.id;
       }
-      if (done) payload.date_completed = now;
+      if (done) { payload.date_completed = now; celebrate('task', task?.id); }
 
       // A status change moves it in the lists now, before the save lands.
       const moved = isEdit && payload.status !== task.status;

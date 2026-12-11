@@ -6,15 +6,20 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers, cachedTeamMembers } from '../lib/teams';
 import { completeTask } from '../lib/completeTask';
+import { leaveDone, finishSubtask } from '../lib/leaveDone';
+import { celebrate } from '../lib/celebrate';
 import useRefresh from '../lib/useRefresh';
 import { taskTitle, pageLabel, taskBodyHtml, htmlToText, isUrl } from '../lib/taskText';
 import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, setSubtaskDue, completions } from '../lib/subtasks';
 import { assigneesOf, creatorName, isAssignedTo, setTaskAssignees } from '../lib/assignees';
 import AssigneeSelect, { OwnerSelect } from '../components/AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
+import { useSortable } from '../lib/sortable';
 import DoneSubsToggle from '../components/DoneSubsToggle';
 import { openSections, openAsanaImport, openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
-import TaskTable, { GROUPS } from '../components/TaskTable';
+import TaskTable, { GROUPS, CardImage } from '../components/TaskTable';
+import { useCommentImages, taskImageOf } from '../lib/taskImages';
+import { useTaskOrder, inTaskOrder } from '../lib/taskOrder';
 import BulkActionBar from '../components/BulkActionBar';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import useBulkSelect from '../lib/useBulkSelect';
@@ -55,6 +60,7 @@ const SORTS = [
   { value: 'date_asc', label: 'Oldest first' },
   { value: 'roi', label: 'Priority' },
   { value: 'due', label: 'Due date' },
+  { value: 'manual', label: 'My order' },
 ];
 const ROI_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 // In a project, pass its sections: a task whose status it doesn't have
@@ -95,9 +101,10 @@ const isImage = (f) => f.kind === 'image' || /\.(png|jpe?g|gif|webp|avif|svg)(\?
 const LightboxCtx = React.createContext(() => {});
 
 /** Small image strip for a task row; click opens the lightbox. */
-function Thumbs({ t, max = 3 }) {
+function Thumbs({ t, max = 3, fallback = null }) {
   const view = React.useContext(LightboxCtx);
-  const imgs = taskFiles(t).filter(isImage).map(f => f.url).filter(Boolean);
+  const own = taskFiles(t).filter(isImage).map(f => f.url).filter(Boolean);
+  const imgs = own.length ? own : (fallback ? [fallback] : []);
   if (!imgs.length) return null;
   return (
     <span className="db-thumbs">
@@ -123,15 +130,12 @@ function openOnBlank(e, t) {
   openTask(t);
 }
 
-function FocusRow({ t, index, actions, drag }) {
+function FocusRow({ t, index, actions, drag, img }) {
   return (
     <div
-      className={`db-frow ${drag?.isDragging ? 'is-dragging' : ''} ${drag?.dropClass || ''}`}
-      draggable={!!drag}
-      onDragStart={drag?.onDragStart}
-      onDragOver={drag?.onDragOver}
-      onDrop={drag?.onDrop}
-      onDragEnd={drag?.onDragEnd}
+      {...(drag?.attrs || {})}
+      data-task-id={t.id}
+      className={`db-frow ${drag?.className || ''}`}
       onContextMenu={(e) => openTaskMenu(e, t)}
       onClick={(e) => openOnBlank(e, t)}
     >
@@ -141,9 +145,26 @@ function FocusRow({ t, index, actions, drag }) {
         <span className="db-ftitle">{taskTitle(t)}</span>
         <TaskMeta t={t} />
       </button>
-      <Thumbs t={t} />
+      <Thumbs t={t} fallback={img} />
       <div className="db-factions">{actions}</div>
     </div>
+  );
+}
+
+/**
+ * The task in focus's picture, beside its title: the same one its card
+ * shows (its own image, else the newest picture from its comments). Click
+ * for the lightbox, with all of the task's pictures.
+ */
+function FocusCover({ t, src }) {
+  const view = React.useContext(LightboxCtx);
+  const own = taskFiles(t).filter(isImage).map(f => f.url).filter(Boolean);
+  const all = own.includes(src) ? own : [src, ...own];
+  return (
+    <button type="button" className="db-cover" onClick={(e) => { e.stopPropagation(); view(all, all.indexOf(src)); }} aria-label="View image">
+      <CardImage src={src} eager className="db-cover-img" />
+      {all.length > 1 && <span className="db-cover-count mono"><Icon name="image" size={12} />{all.length}</span>}
+    </button>
   );
 }
 
@@ -172,7 +193,16 @@ function FocusDetail({ t, users, onPatch }) {
     if (error) { toast(error.message, { icon: 'alert' }); onPatch({ subtasks }); return; }
     tasksChanged();
   };
-  const toggle = (id) => saveSubs(sortSubtasks(subtasks.map(s => (s.id === id ? setSubtaskDone(s, !s.done) : s))));
+  const toggleNow = (id) => saveSubs(sortSubtasks(subtasks.map(s => (s.id === id ? setSubtaskDone(s, !s.done) : s))));
+  // Ticking one off plays it out first (finishSubtask), then saves from the
+  // latest list, since other ticks may have landed meanwhile.
+  const latestToggle = useRef(toggleNow);
+  latestToggle.current = toggleNow;
+  const toggle = (id, e) => {
+    const s = subtasks.find(x => x.id === id);
+    if (s && !s.done && !showDone && e) finishSubtask(e.currentTarget, () => latestToggle.current(id));
+    else toggleNow(id);
+  };
   const removeSub = (id) => saveSubs(subtasks.filter(s => s.id !== id));
   const subDrag = useSubtaskDrag(subtasks, saveSubs);
   // Ticked-off subtasks fold away under "N completed".
@@ -246,12 +276,12 @@ function FocusDetail({ t, users, onPatch }) {
               <span className="grip sub-grip db-sub-grip" {...subDrag.grip(s)}><Icon name="grip" size={14} stroke={2.4} /></span>
               {renaming === s.id ? (
                 <span className="sub-rename-row">
-                  <input type="checkbox" className="check" checked={s.done} onChange={() => toggle(s.id)} />
+                  <input type="checkbox" className="check" checked={s.done} onChange={(e) => toggle(s.id, e)} />
                   <SubtaskRename text={s.text} onSave={(text) => saveSubs(subtasks.map(x => (x.id === s.id ? { ...x, text } : x)))} onDone={() => setRenaming(null)} />
                 </span>
               ) : (
                 <label>
-                  <input type="checkbox" className="check" checked={s.done} onChange={() => toggle(s.id)} />
+                  <input type="checkbox" className="check" checked={s.done} onChange={(e) => toggle(s.id, e)} />
                   <span>{s.text}</span>
                 </label>
               )}
@@ -390,7 +420,9 @@ export default function Dashboard() {
   const [tab, setTab] = useState('active');
   const [roi, setRoi] = useState('all');
   const [assignee, setAssignee] = useState('all');
-  const [sort, setSort] = useState('date_desc');
+  // Remembered, so "My order" (what dragging tasks sets) stays put.
+  const [sort, setSortState] = useState(() => localStorage.getItem('tf-dash-sort') || 'date_desc');
+  const setSort = (v) => { setSortState(v); try { localStorage.setItem('tf-dash-sort', v); } catch { /* blocked */ } };
   const bulk = useBulkSelect();
   const [view, setView] = useViewMode('dashboard');
   const filterMenu = useMenu();
@@ -512,6 +544,9 @@ export default function Dashboard() {
   const upNext = useMemo(() => queue.filter(q => !q.now)
     .map(q => ({ q, t: byId.get(q.task_id) }))
     .filter(x => x.t && x.t.status !== 'completed' && inThisProject(x.t)), [queue, byId, inThisProject]);
+  // The pictures their cards show, for tasks in your focus with none of their own.
+  const focusTasks = useMemo(() => [...inProgress, ...upNext.map(x => x.t)], [inProgress, upNext]);
+  const focusImages = useCommentImages(focusTasks);
   const month = new Date();
   // Completion stats count finished tasks and ticked subtasks alike.
   const finished = useMemo(() => completions(statTasks), [statTasks]);
@@ -528,6 +563,8 @@ export default function Dashboard() {
     tasksChanged();
   };
   const finish = async (t) => {
+    celebrate('task', t.id);
+    await leaveDone(t.id);
     taskPatched(t.id, { status: 'completed', date_completed: new Date().toISOString() });
     queuePatched(t.id, null);
     await completeTask({ task: t, completedBy: [myName || 'Someone'], userId: user?.id, teamId: activeTeamId, wasQueued: true });
@@ -544,8 +581,6 @@ export default function Dashboard() {
   };
 
   // Drag to reorder "Up next".
-  const [dragId, setDragId] = useState(null);
-  const [drop, setDrop] = useState(null);
   const reorder = async (fromId, toId, after) => {
     const ids = upNext.map(x => x.q.id);
     const from = ids.indexOf(fromId);
@@ -559,18 +594,10 @@ export default function Dashboard() {
     setQueue(list => [...list].map(q => (pos.has(q.id) ? { ...q, position: pos.get(q.id) } : q)).sort((a, b) => a.position - b.position));
     await reorderFocus(ids.filter(id => !String(id).startsWith('tmp-')));
   };
+  const upSort = useSortable({ ids: upNext.map(x => x.q.id), axis: 'y', onMove: (from, to, after) => reorder(from, to, after) });
   const dragProps = (q) => ({
-    isDragging: dragId === q.id,
-    dropClass: drop?.id === q.id ? (drop.after ? 'drop-after' : 'drop-before') : '',
-    onDragStart: (e) => { setDragId(q.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', q.id); },
-    onDragOver: (e) => {
-      if (!dragId || dragId === q.id) return;
-      e.preventDefault();
-      const r = e.currentTarget.getBoundingClientRect();
-      setDrop({ id: q.id, after: e.clientY > r.top + r.height / 2 });
-    },
-    onDrop: (e) => { e.preventDefault(); if (dragId && drop) reorder(dragId, drop.id, drop.after); setDragId(null); setDrop(null); },
-    onDragEnd: () => { setDragId(null); setDrop(null); },
+    className: upSort.ghost(q.id),
+    attrs: { ...upSort.item(q.id), ...upSort.handle(q.id) },
   });
 
   // ── All tasks: tabs, search, filters, sort, bulk select ──
@@ -586,6 +613,9 @@ export default function Dashboard() {
   const listTabs = secs ? [{ value: 'active', label: 'Active' }, ...secs.map(s => ({ value: s.key, label: s.label })), { value: 'review', label: 'Review' }] : TABS;
   const listTab = tabSection ? tabSection.key : (listTabs.some(x => x.value === tab) ? tab : 'active');
 
+  // Your drag order (lib/taskOrder): per project, or 'mine' for your own list.
+  const taskOrders = useTaskOrder(user?.id);
+  const orderPlace = isProject ? routeProject : 'mine';
   // ?day=YYYY-MM-DD (from a chart bar): just what was finished that day.
   const doneDay = doneView ? params.get('day') : null;
   const shown = useMemo(() => {
@@ -596,13 +626,14 @@ export default function Dashboard() {
       && (assignee === 'all' || (assignee === 'none' ? !assigneesOf(t).length : assigneesOf(t).includes(assignee)))
       && (!q || [taskTitle(t), t.page, t.noticed_by, t.feedback, t.completed_by].some(v => (v || '').toLowerCase().includes(q))));
     const when = (t) => new Date((doneView ? t.date_completed : null) || t.date_received || 0);
-    return [...list].sort((x, y) => {
+    const sorted = [...list].sort((x, y) => {
       if (sort === 'date_asc') return when(x) - when(y);
       if (sort === 'roi') return (ROI_RANK[x.roi] ?? 4) - (ROI_RANK[y.roi] ?? 4);
       if (sort === 'due') return (x.due_date || '9999').localeCompare(y.due_date || '9999');
       return when(y) - when(x);
     });
-  }, [projTasks, listTab, roi, assignee, search, sort, doneView, doneDay]);
+    return sort === 'manual' ? inTaskOrder(sorted, taskOrders[orderPlace]) : sorted;
+  }, [projTasks, listTab, roi, assignee, search, sort, doneView, doneDay, taskOrders, orderPlace]);
 
   // The Completed tab can hold thousands: draw a page at a time, and the next
   // page as you near the bottom (or with "Show more").
@@ -701,8 +732,9 @@ export default function Dashboard() {
             <>
               {inProgress.length > 0 ? (
                 <div className="db-now stagger">
-                  {inProgress.map(t => (
-                    <div key={t.id} className="db-now-item" onContextMenu={(e) => openTaskMenu(e, t)} onClick={(e) => openOnBlank(e, t)}>
+                  {inProgress.map(t => { const cover = taskImageOf(t, focusImages); return (
+                    <div key={t.id} data-task-id={t.id} className={`db-now-item ${cover ? 'has-cover' : ''}`} onContextMenu={(e) => openTaskMenu(e, t)} onClick={(e) => openOnBlank(e, t)}>
+                      {cover && <FocusCover t={t} src={cover} />}
                       <button type="button" className="db-headline db-headline-btn" onClick={() => openTask(t)}>{taskTitle(t)}</button>
                       <div className="db-now-foot">
                         <span className="db-now-hint t-3">Right-click for more</span>
@@ -718,7 +750,7 @@ export default function Dashboard() {
                       </div>
                       <FocusDetail t={t} users={users} onPatch={(patch) => taskPatched(t.id, patch)} />
                     </div>
-                  ))}
+                  ); })}
                 </div>
               ) : (
                 <>
@@ -732,7 +764,7 @@ export default function Dashboard() {
                   <div className="db-flist stagger">
                     {upNext.map(({ q, t }, i) => (
                       <FocusRow
-                        key={q.id} t={t} index={i + 1} drag={dragProps(q)}
+                        key={q.id} t={t} index={i + 1} drag={dragProps(q)} img={taskImageOf(t, focusImages)}
                         actions={<>
                           <button type="button" className="btn btn-ghost btn-sm btn-icon db-x" onClick={() => dequeue(q)} title="Remove from my focus" aria-label="Remove from my focus">
                             <Icon name="x" size={13} />
@@ -839,6 +871,8 @@ export default function Dashboard() {
           columns={doneView ? ['task', 'page', 'priority', 'assignee', 'doneby', 'done'] : ['task', 'page', 'status', 'priority', 'assignee', 'due', 'posted']}
           select={bulk.selectMode ? { ids: bulk.selectedIds, toggle: bulk.toggle } : null}
           view={view}
+          place={orderPlace}
+          onReordered={() => { if (sort !== 'manual') setSort('manual'); }}
           empty={search || filterCount ? 'Nothing matches those filters.' : doneView ? 'Nothing completed in this project yet.' : (listTab === 'active' ? (isProject ? 'No active tasks. Enjoy it.' : 'Nothing assigned to you right now.') : 'No tasks here yet.')}
         />
         {moreLeft > 0 && (

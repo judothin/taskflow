@@ -27,6 +27,7 @@ import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { CardImage } from '../components/TaskTable';
 import { warmImages } from '../lib/warmImages';
 import './Review.css';
+import { lift } from '../lib/sortable';
 
 // ══════════════════════════════════════════════════════════════
 // Ready for review (with Go Live folded in)
@@ -1367,6 +1368,7 @@ export default function Review({ projectId } = {}) {
     arm: () => setArmedId(post.id),
     disarm: () => setArmedId(null),
     onDragStart: (e) => {
+      lift(e, e.currentTarget);
       setDragId(post.id);
       const ids = shown.map(p => p.id);
       dragOrderRef.current = ids;

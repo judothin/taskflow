@@ -670,9 +670,51 @@
 }
 .grip:hover { color: var(--text-2); background: var(--hover); }
 .grip:active { cursor: grabbing; }
-.is-dragging { opacity: 0.45; }
-.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
-.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* ══ Drag and drop: one look everywhere ══════════════════════════
+   • What you're moving fades and turns into a dashed accent slot.
+   • Where it will land is a glowing accent line that starts at a ring,
+     sliding in as you move between spots.
+   Rows get a horizontal line, tabs and board columns a vertical one. */
+@keyframes tf-drop-x { from { opacity: 0; transform: scaleX(0.6); } }
+@keyframes tf-drop-y { from { opacity: 0; transform: scaleY(0.6); } }
+
+:is(.is-dragging:not(canvas):not(.tabs):not(.pb-card):not(.rv-row), .tab.is-drag, .pb-col.is-moving, .ph-sec-row.is-moving) {
+  opacity: 0.55;
+  outline: 1.5px dashed color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: -1px;
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 9%, transparent), color-mix(in srgb, var(--accent) 9%, transparent));
+  filter: saturate(0.5);
+  transition: opacity var(--dur-2) ease, filter var(--dur-2) ease;
+}
+
+[data-sub-row], .ph-sec-row { position: relative; }
+:is([data-sub-row], .ph-sec-row, .rail-block, .rail-spacer, .rail-item).drop-before::before,
+:is([data-sub-row], .ph-sec-row, .rail-block, .rail-spacer, .rail-item).drop-after::after,
+.db-frow.drop-before::before, .db-frow.drop-after::before {
+  content: ''; position: absolute; left: 0; right: 4px; height: 10px; z-index: 6;
+  pointer-events: none; transform-origin: left center;
+  background:
+    radial-gradient(circle at 5px 50%, var(--surface) 0 2px, var(--accent) 2.5px 4.5px, transparent 5px),
+    linear-gradient(var(--accent), var(--accent)) 9px 50% / calc(100% - 9px) 2px no-repeat;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent));
+  animation: tf-drop-x 0.18s var(--ease-out) both;
+}
+:is([data-sub-row], .ph-sec-row, .rail-block, .rail-spacer, .rail-item).drop-before::before { top: -6px; }
+:is([data-sub-row], .ph-sec-row, .rail-block, .rail-spacer, .rail-item).drop-after::after { bottom: -6px; }
+/* Dashboard rows draw their hover with ::after, so their line is a ::before. */
+.db-frow.drop-before::before { top: -6px; }
+.db-frow.drop-after::before { bottom: -6px; }
+
+:is(.tab, .pb-col).drop-before::before,
+:is(.tab, .pb-col).drop-after::after {
+  content: ''; position: absolute; width: 10px; z-index: 6;
+  pointer-events: none; transform-origin: center top;
+  background:
+    radial-gradient(circle at 50% 5px, var(--surface) 0 2px, var(--accent) 2.5px 4.5px, transparent 5px),
+    linear-gradient(var(--accent), var(--accent)) 50% 9px / 2px calc(100% - 9px) no-repeat;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent));
+  animation: tf-drop-y 0.18s var(--ease-out) both;
+}
 
 
 /* ═══ People ═══ */
@@ -1288,7 +1330,7 @@
 /* Subtask drag grip: shows on row hover. Rows mark themselves with data-sub-row. */
 .sub-grip { width: 18px; height: 22px; flex-shrink: 0; opacity: 0; transition: opacity var(--dur-1) ease; }
 [data-sub-row]:hover .sub-grip, .sub-grip:focus-visible { opacity: 1; }
-[data-sub-row].is-dragging { opacity: 0.45; }
+[data-sub-row].is-dragging { border-radius: var(--r-sm); }
 @media (hover: none) { .sub-grip { opacity: 1; } }
 
 /* Project dialog: icon grid and image (components/ProjectDialog.js) */
@@ -1337,10 +1379,116 @@
 /* Sortable tabs: drag a tab; a bar shows where it lands. */
 .tabs.is-sortable .tab { cursor: pointer; }
 .tabs.is-sortable .tab:active { cursor: grabbing; }
-.tab.is-drag { opacity: 0.4; }
-.tab.drop-before::before, .tab.drop-after::after {
-  content: ''; position: absolute; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--accent);
-}
-.tab.drop-before::before { left: -14px; }
-.tab.drop-after::after { right: -14px; }
+.tab.drop-before::before, .tab.drop-after::after { top: 5px; bottom: 5px; }
+.tab.drop-before::before { left: -18px; }
+.tab.drop-after::after { right: -18px; }
 .pd-import { margin-right: auto; }
+
+/* Section rows in the Customize tabs menu can be dragged to reorder. */
+.ph-sec-row { border-radius: var(--r-sm); cursor: grab; }
+.ph-sec-row > .menu-item { cursor: grab; }
+.ph-sec-row.drop-before::before, .ph-sec-row.drop-after::after { left: 6px; right: 8px; }
+
+/* ══ Drag to reorder (lib/sortable) ══════════════════════════════
+   The item you're moving becomes a soft grey slot; everything else
+   slides aside to make room for it. */
+.is-sort-ghost {
+  color: transparent !important;
+  background: color-mix(in srgb, var(--text) 8%, transparent) !important;
+  border-color: transparent !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent) !important;
+  outline: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+  background-image: none !important;
+  border-radius: var(--r-md);
+}
+.is-sort-ghost * { visibility: hidden; }
+/* Cards and Review rows mark themselves the instant you pick them up, before
+   the browser photographs them for the drag: turn grey a beat later. */
+@keyframes tf-ghost {
+  to {
+    color: transparent; border-color: transparent; opacity: 1; filter: none; outline-color: transparent;
+    background-color: color-mix(in srgb, var(--text) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+@keyframes tf-ghost-hide { to { visibility: hidden; } }
+.pb-card.is-dragging, .rv-row.is-dragging { animation: tf-ghost 0s 60ms forwards; background-image: none; }
+.pb-card.is-dragging *, .rv-row.is-dragging * { animation: tf-ghost-hide 0s 60ms forwards; }
+.is-sort-ghost::before, .is-sort-ghost::after { display: none !important; }
+.tab.is-sort-ghost { border-radius: 4px; box-shadow: 0 0 0 8px color-mix(in srgb, var(--text) 8%, transparent) !important; }
+.pb-col.is-sort-ghost { border-radius: var(--r-xl); }
+/* While something is being sorted, hovering the others shouldn't flash. */
+[data-sort-group] { will-change: auto; }
+.tabs.is-dragging .tab:not(.is-sort-ghost):hover { color: inherit; }
+
+/* The copy that follows the pointer while you drag (lib/sortable lift). */
+.tf-lift {
+  z-index: 10000 !important;
+  pointer-events: none !important;
+  box-sizing: border-box;
+  opacity: 0.96;
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent) !important;
+  outline-offset: 0;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  background-color: var(--surface-2, var(--surface, #1c1c22)) !important;
+  border-radius: var(--r-md);
+  cursor: grabbing;
+}
+.tf-lift, .tf-lift * { animation: none !important; }
+.tf-lift.is-settling { box-shadow: none !important; outline-color: transparent !important; }
+.tab.tf-lift { border-radius: 10px; box-sizing: content-box; padding: 0 12px !important; margin-left: -12px !important; }
+.pb-col.tf-lift { border-radius: var(--r-xl); overflow: hidden; }
+
+/* ══ Finishing something (lib/celebrate) ══ */
+.tf-celebrate {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 10050;
+  contain: strict;
+}
+
+/* The rubber "DONE" stamp (lib/celebrate). A worn-ink texture comes from
+   two masks: a soft blotch and fine diagonal grain. */
+.tf-stamp {
+  position: absolute; z-index: 5; pointer-events: none;
+  font: 900 26px/1 "Arial Black", "Inter", system-ui, sans-serif;
+  letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap;
+  color: #34d399;
+  padding: 0.24em 0.55em 0.2em;
+  border: 0.14em solid currentColor; border-radius: 0.32em;
+  background: color-mix(in srgb, #34d399 8%, transparent);
+  -webkit-mask:
+    radial-gradient(circle at 28% 38%, #000 58%, rgba(0, 0, 0, 0.55) 62%, #000 70%),
+    repeating-linear-gradient(115deg, #000 0 3px, rgba(0, 0, 0, 0.8) 3px 4px);
+  -webkit-mask-composite: source-in;
+          mask:
+    radial-gradient(circle at 28% 38%, #000 58%, rgba(0, 0, 0, 0.55) 62%, #000 70%),
+    repeating-linear-gradient(115deg, #000 0 3px, rgba(0, 0, 0, 0.8) 3px 4px);
+          mask-composite: intersect;
+  opacity: 0;
+}
+
+/* A ticked subtask's strike line (finishSubtask in lib/leaveDone). */
+.tf-sub-strike {
+  position: absolute;
+  height: 1.5px;
+  margin-top: -0.75px;
+  border-radius: 1px;
+  background: var(--text-3);
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Where a dragged task will land (lib/taskDrag). */
+.tf-drop-slot {
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--text) 18%, transparent);
+  pointer-events: none;
+}
+.table .tf-drop-slot { border-radius: var(--r-sm); margin: 2px 0; }
+[data-drag-scope][draggable="true"] { cursor: grab; }
+[data-drag-scope][draggable="true"]:active { cursor: grabbing; }

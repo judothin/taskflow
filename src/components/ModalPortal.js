@@ -115,15 +115,37 @@ const EXIT_MS = 280;
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+// What a DOM copy doesn't carry over: what's typed in fields (a property,
+// not an attribute), ticks, picked options and anything drawn on a canvas.
+function copyLiveState(from, to) {
+  const a = from.querySelectorAll('input, textarea, select, canvas');
+  const b = to.querySelectorAll('input, textarea, select, canvas');
+  a.forEach((src, i) => {
+    const dst = b[i];
+    if (!dst || dst.tagName !== src.tagName) return;
+    if (src.tagName === 'CANVAS') {
+      try { dst.getContext('2d')?.drawImage(src, 0, 0); } catch { /* tainted or empty */ }
+    } else if (src.type === 'checkbox' || src.type === 'radio') {
+      dst.checked = src.checked;
+    } else if (src.type !== 'file') {
+      dst.value = src.value;
+    }
+  });
+}
+
 function snapshot(el) {
   if (!el.firstChild || reducedMotion()) return null;
   const clone = el.cloneNode(true);
+  copyLiveState(el, clone);
   // A clone starts scrolled to the top. Note where long modals were, to put
   // them back once the clone is on the page (a detached node can't scroll).
   const scrolls = [];
   el.querySelectorAll('*').forEach((node, i) => { if (node.scrollTop) scrolls.push([i, node.scrollTop]); });
   return { clone, scrolls };
 }
+
+// The closing animations (tf-fade-out, tf-sheet-out, tf-sheet-down, …).
+const EXIT_NAME = /(out|down)$/i;
 
 function playExit(snap) {
   const { clone, scrolls } = snap;
@@ -134,6 +156,20 @@ function playExit(snap) {
   if (scrolls.length) {
     const nodes = clone.querySelectorAll('*');
     scrolls.forEach(([i, top]) => { if (nodes[i]) nodes[i].scrollTop = top; });
+  }
+  // A fresh copy replays every opening animation inside it (rows rising,
+  // ticks popping, the panel sliding in) over the closing one: jump those to
+  // where they'd finished, so only the close moves.
+  let closing = false;
+  clone.getAnimations({ subtree: true }).forEach((anim) => {
+    const name = anim.animationName || '';
+    if (EXIT_NAME.test(name)) { closing = true; return; }
+    try { anim.finish(); } catch { anim.cancel(); } // an endless one can't finish
+  });
+  // Something with no close of its own (a lightbox, a picker) fades instead
+  // of hanging there and then vanishing.
+  if (!closing) {
+    clone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
   }
   setTimeout(() => clone.remove(), EXIT_MS + 40);
 }

@@ -16,6 +16,7 @@ import SubtaskRename from './SubtaskRename';
 import DatePicker from './DatePicker';
 import { setTaskDue } from '../lib/dueDates';
 import './ReviewTask.css';
+import { finishSubtask } from '../lib/leaveDone';
 
 const isUrl = (s) => /^https?:\/\//i.test((s || '').trim());
 
@@ -94,7 +95,16 @@ export default function ReviewTask({ taskId }) {
     tasksChanged();
   };
   saveRef.current = save;
-  const toggle = (id) => save(sortSubtasks(subtasks.map(s => (s.id === id ? setSubtaskDone(s, !s.done) : s))));
+  const toggleNow = (id) => save(sortSubtasks(subtasks.map(s => (s.id === id ? setSubtaskDone(s, !s.done) : s))));
+  // Ticking one off plays it out first (finishSubtask), then saves from the
+  // latest list, since other ticks may have landed meanwhile.
+  const latestToggle = useRef(toggleNow);
+  latestToggle.current = toggleNow;
+  const toggle = (id, e) => {
+    const s = subtasks.find(x => x.id === id);
+    if (s && !s.done && !showDone && e) finishSubtask(e.currentTarget, () => latestToggle.current(id));
+    else toggleNow(id);
+  };
   const remove = (id) => save(subtasks.filter(s => s.id !== id));
   const assign = (id, ids) => save(subtasks.map(s => (s.id === id ? setSubtaskAssignees(s, ids) : s)));
   const draftPeople = draftWho ?? assigneesOf(task);
@@ -169,12 +179,12 @@ export default function ReviewTask({ taskId }) {
                   <span className="grip sub-grip rt-grip" {...subDrag.grip(s)}><Icon name="grip" size={13} stroke={2.4} /></span>
                   {renaming === s.id ? (
                     <span className="sub-rename-row">
-                      <input type="checkbox" className="check" checked={s.done} onChange={() => toggle(s.id)} />
+                      <input type="checkbox" className="check" checked={s.done} onChange={(e) => toggle(s.id, e)} />
                       <SubtaskRename text={s.text} onSave={(text) => save(subtasks.map(x => (x.id === s.id ? { ...x, text } : x)))} onDone={() => setRenaming(null)} />
                     </span>
                   ) : (
                     <label>
-                      <input type="checkbox" className="check" checked={s.done} onChange={() => toggle(s.id)} />
+                      <input type="checkbox" className="check" checked={s.done} onChange={(e) => toggle(s.id, e)} />
                       <span>{s.text}</span>
                     </label>
                   )}

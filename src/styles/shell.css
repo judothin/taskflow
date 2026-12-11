@@ -423,17 +423,8 @@ button.pill:active { transform: scale(0.95); }
 .rail-spacer { position: relative; flex: 1 1 auto; min-height: 16px; }
 .rail-block[draggable="true"], .rail-section[draggable="true"] { cursor: default; }
 .rail-section[draggable="true"]:active { cursor: grabbing; }
-.rail .is-dragging { opacity: 0.35; }
-.rail .drop-before, .rail .drop-after { box-shadow: none; }
-.rail-block.drop-before::before, .rail-block.drop-after::after,
-.rail-spacer.drop-before::before, .rail-spacer.drop-after::after,
-.rail-item.drop-before::before, .rail-item.drop-after::after {
-  content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px;
-  background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
-  pointer-events: none; animation: tf-fade-in 0.12s ease both;
-}
-.rail-block.drop-before::before, .rail-spacer.drop-before::before, .rail-item.drop-before::before { top: -2px; }
-.rail-block.drop-after::after, .rail-spacer.drop-after::after, .rail-item.drop-after::after { bottom: -2px; }
+.rail .is-dragging { border-radius: var(--r-sm); }
+.rail .drop-before::before, .rail .drop-after::after { left: 2px; right: 6px; }
 .rail-item { position: relative; }
 /* While dragging, the stretchy gap shows itself so you can drop above or below it. */
 .rail.is-reordering .rail-spacer { margin: 4px 6px; border-radius: var(--r); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--text) 5%, transparent) 6px 7px); }

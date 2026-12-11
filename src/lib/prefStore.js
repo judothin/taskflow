@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { saveUserPrefsDebounced } from './userPrefs';
+import { recordUndo } from './undo';
 
 export function makePrefStore(column) {
   const event = `tf-pref:${column}`;
@@ -54,6 +55,9 @@ export function makePrefStore(column) {
 
   function set(uid, next) {
     if (!uid) return;
+    // Ctrl+Z puts the previous value back (lib/undo; only for things you did).
+    const prev = owner === uid ? value : readCache(uid);
+    if (prev !== next) recordUndo(() => set(uid, prev));
     owner = uid;
     value = next;
     writeCache(uid);

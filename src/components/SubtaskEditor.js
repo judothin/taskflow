@@ -7,6 +7,7 @@ import useSubtaskDrag from '../lib/useSubtaskDrag';
 import DoneSubsToggle from './DoneSubsToggle';
 import { fetchSubtaskPresets, presetToSubtasks } from '../lib/subtaskPresets';
 import useFlipRows from '../lib/useFlipRows';
+import { finishSubtask } from '../lib/leaveDone';
 import { Icon, Menu, useMenu } from '../ui';
 import { useAuth } from '../context/AuthContext';
 import { subtaskMenu } from '../lib/subtaskMenu';
@@ -31,7 +32,15 @@ export default function SubtaskEditor({ value, onChange, users = [], defaultAssi
   const drag = useSubtaskDrag(list, (next) => { capture(); onChange(next); });
   const update = (id, patch) => commit(list.map(s => (s.id === id ? { ...s, ...patch } : s)));
   const remove = (id) => { capture(); commit(list.filter(s => s.id !== id)); };
-  const toggle = (s) => { capture(); commit(list.map(x => (x.id === s.id ? setSubtaskDone(x, !x.done) : x))); };
+  const toggleNow = (id) => { capture(); commit(list.map(x => (x.id === id ? setSubtaskDone(x, !x.done) : x))); };
+  // Ticking one off plays it out first (finishSubtask), then saves from the
+  // latest list, since other ticks may have landed meanwhile.
+  const latestToggle = useRef(toggleNow);
+  latestToggle.current = toggleNow;
+  const toggle = (s, e) => {
+    if (!s.done && !showDone && e) finishSubtask(e.currentTarget, () => latestToggle.current(s.id));
+    else toggleNow(s.id);
+  };
   const add = () => {
     const item = makeSubtask('', defaultAssignees);
     capture();
@@ -82,7 +91,7 @@ export default function SubtaskEditor({ value, onChange, users = [], defaultAssi
               })}
             >
               <span className="grip sub-grip" {...drag.grip(s)}><Icon name="grip" size={14} stroke={2.4} /></span>
-              <input type="checkbox" className="check" checked={s.done} onChange={() => toggle(s)} aria-label="Done" />
+              <input type="checkbox" className="check" checked={s.done} onChange={(e) => toggle(s, e)} aria-label="Done" />
               <input
                 ref={el => { inputs.current[s.id] = el; }}
                 className="stx-input"

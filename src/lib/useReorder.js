@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSortable } from './sortable';
+import { recordUndo } from './undo';
 
 /**
  * Keeps a saved order of ids in step with the ids that exist now: unknown
@@ -37,9 +39,18 @@ export function useSavedOrder(key, defaults) {
   const [saved, setSaved] = useState(read);
   useEffect(() => { setSaved(read()); }, [read]);
   const order = mergeOrder(saved, defaults);
-  const save = (next) => {
+  const apply = (next) => {
     setSaved(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage blocked */ }
+    try {
+      if (next == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(next));
+    } catch { /* storage blocked */ }
+  };
+  // Ctrl+Z puts the order back (lib/undo).
+  const save = (next) => {
+    const prev = saved;
+    recordUndo(() => apply(prev));
+    apply(next);
   };
   const reset = () => {
     setSaved(null);
@@ -49,52 +60,14 @@ export function useSavedOrder(key, defaults) {
 }
 
 /**
- * Drag-to-reorder for a vertical list. target(id) goes on each drop zone
- * (and adds drop-before / drop-after / is-dragging classes), handle(id) on
- * whatever you grab, often the same element. `fixed` ids are drop targets
- * that can't themselves be dragged.
+ * Drag-to-reorder for a vertical list (lib/sortable underneath). target(id)
+ * goes on each item (it moves aside, and becomes the slot while dragged),
+ * handle(id) on whatever you grab, often the same element. An item with a
+ * target but no handle (a spacer) makes room but can't be picked up.
  */
 export default function useReorder(order, onChange) {
-  const [dragId, setDragId] = useState(null);
-  const [drop, setDrop] = useState(null);
-  const finish = () => { setDragId(null); setDrop(null); };
-
-  const target = (id) => ({
-    className: [
-      dragId === id ? 'is-dragging' : '',
-      drop?.id === id ? (drop.after ? 'drop-after' : 'drop-before') : '',
-    ].filter(Boolean).join(' '),
-    onDragOver: (e) => {
-      if (!dragId) return;           // a drag from some other list
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragId === id) { if (drop) setDrop(null); return; }
-      const r = e.currentTarget.getBoundingClientRect();
-      const after = e.clientY > r.top + r.height / 2;
-      if (drop?.id !== id || drop.after !== after) setDrop({ id, after });
-    },
-    onDrop: (e) => {
-      if (!dragId) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (drop) onChange(moveId(order, dragId, drop.id, drop.after));
-      finish();
-    },
-  });
-
-  const handle = (id, dragImageFrom) => ({
-    draggable: true,
-    onDragStart: (e) => {
-      e.stopPropagation();           // nested lists: only the innermost drags
-      setDragId(id);
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', id);
-      const el = dragImageFrom ? e.currentTarget.closest(dragImageFrom) : null;
-      if (el) e.dataTransfer.setDragImage(el, 20, 16);
-    },
-    onDragEnd: finish,
-  });
-
-  return { target, handle, dragging: !!dragId };
+  const sort = useSortable({ ids: order, axis: 'y', onMove: (from, to, after) => onChange(moveId(order, from, to, after)) });
+  const target = (id) => ({ ...sort.item(id), className: sort.ghost(id) });
+  const handle = (id, dragImageFrom) => sort.handle(id, dragImageFrom);
+  return { target, handle, dragging: sort.dragging != null };
 }

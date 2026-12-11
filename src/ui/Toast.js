@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Icon from './Icon';
+import { noteToast, forget, ignoreThisAction } from '../lib/undo';
 
 // App-wide toasts, by event, so any module can raise one without a context:
 //   toast('Task created')
@@ -8,7 +9,10 @@ const EVENT = 'tf-toast';
 let seq = 0;
 
 export function toast(message, opts = {}) {
-  window.dispatchEvent(new CustomEvent(EVENT, { detail: { id: ++seq, message, ...opts } }));
+  const id = ++seq;
+  // Ctrl+Z (lib/undo) names your last action after its toast and uses its Undo.
+  const undoAction = noteToast(message, opts.action, id);
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: { id, message, ...opts, undoAction } }));
 }
 
 export function ToastHost() {
@@ -25,10 +29,13 @@ export function ToastHost() {
       setItems(list => [...list.slice(-2), t]);
       timers.set(t.id, setTimeout(() => dismiss(t.id), t.duration || (t.action ? 6000 : 3200)));
     };
+    const onDismiss = (e) => dismiss(e.detail);
     window.addEventListener(EVENT, onToast);
+    window.addEventListener('tf-toast-dismiss', onDismiss);
     ToastHost.dismiss = dismiss;
     return () => {
       window.removeEventListener(EVENT, onToast);
+      window.removeEventListener('tf-toast-dismiss', onDismiss);
       timers.forEach(clearTimeout);
     };
   }, []);
@@ -43,7 +50,13 @@ export function ToastHost() {
             <button
               type="button"
               className="toast-action"
-              onClick={() => { t.action.onClick?.(); ToastHost.dismiss?.(t.id); }}
+              onClick={() => {
+                // An undo by button: Ctrl+Z shouldn't undo it again, and what it
+                // writes isn't a new action.
+                if (/undo/i.test(t.action.label || '')) { ignoreThisAction(); forget(t.undoAction); }
+                t.action.onClick?.();
+                ToastHost.dismiss?.(t.id);
+              }}
             >
               {t.action.label}
             </button>

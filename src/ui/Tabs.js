@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { useSortable } from '../lib/sortable';
 
 /**
  * Underline tabs with a count chip. The underline slides between tabs.
@@ -11,8 +12,8 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 export default function Tabs({ items, value, onChange, onMove, onItemMenu, className = '' }) {
   const wrap = useRef(null);
   const [ink, setInk] = useState(null);
-  const [drag, setDrag] = useState(null); // value being dragged
-  const [drop, setDrop] = useState(null); // { value, after }
+  const sort = useSortable({ ids: items.map(it => it.value), axis: 'x', onMove: (from, to, after) => onMove?.(from, to, after) });
+  const drag = sort.dragging;
 
   useLayoutEffect(() => {
     const el = wrap.current?.querySelector('.tab.is-on');
@@ -24,41 +25,18 @@ export default function Tabs({ items, value, onChange, onMove, onItemMenu, class
     return () => ro.disconnect();
   }, [value, items]);
 
-  const end = () => { setDrag(null); setDrop(null); };
-  const dragProps = (it) => (!onMove ? {} : {
-    draggable: true,
-    onDragStart: (e) => {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', it.value);
-      setDrag(it.value);
-    },
-    onDragOver: (e) => {
-      if (!drag) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      const r = e.currentTarget.getBoundingClientRect();
-      const after = e.clientX > r.left + r.width / 2;
-      if (drop?.value !== it.value || drop?.after !== after) setDrop({ value: it.value, after });
-    },
-    onDrop: (e) => {
-      e.preventDefault();
-      if (drag && drop) onMove(drag, drop.value, drop.after);
-      end();
-    },
-    onDragEnd: end,
-  });
+  const dragProps = (it) => (!onMove ? {} : { ...sort.item(it.value), ...sort.handle(it.value) });
 
   return (
-    <div ref={wrap} className={`tabs ${onMove ? 'is-sortable' : ''} ${drag ? 'is-dragging' : ''} ${className}`} role="tablist">
+    <div ref={wrap} className={`tabs ${onMove ? 'is-sortable' : ''} ${drag != null ? 'is-dragging' : ''} ${className}`} role="tablist">
       {items.map(it => {
-        const mark = drag && drop?.value === it.value && drag !== it.value ? (drop.after ? 'drop-after' : 'drop-before') : '';
         return (
           <button
             key={it.value}
             type="button"
             role="tab"
             aria-selected={value === it.value}
-            className={`tab ${value === it.value ? 'is-on' : ''} ${drag === it.value ? 'is-drag' : ''} ${mark}`}
+            className={`tab ${value === it.value ? 'is-on' : ''} ${onMove ? sort.ghost(it.value) : ''}`}
             onClick={() => onChange(it.value)}
             onContextMenu={onItemMenu ? (e) => { e.preventDefault(); onItemMenu(it.value, e); } : undefined}
             {...dragProps(it)}
@@ -68,7 +46,7 @@ export default function Tabs({ items, value, onChange, onMove, onItemMenu, class
           </button>
         );
       })}
-      {ink && !drag && <span className="tabs-ink" style={{ width: ink.w, transform: `translateX(${ink.x}px)` }} />}
+      {ink && drag == null && <span className="tabs-ink" style={{ width: ink.w, transform: `translateX(${ink.x}px)` }} />}
     </div>
   );
 }

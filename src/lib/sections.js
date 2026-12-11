@@ -127,7 +127,9 @@ export function useProjectSections(projectId) {
   const project = projects.find(p => p.id === projectId) || null;
   const mine = orders[projectId];
   const sections = useMemo(() => inOrder(sectionsOf(project), mine), [project, mine]);
-  return { project, sections, canEdit: canEditSections(project, user?.id, isAdmin) };
+  // The board's columns: your sections plus Review, which you can place anywhere too.
+  const columns = useMemo(() => inOrder([...sectionsOf(project), REVIEW], mine), [project, mine]);
+  return { project, sections, columns, canEdit: canEditSections(project, user?.id, isAdmin) };
 }
 
 const friendly = (error) => {

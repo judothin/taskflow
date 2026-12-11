@@ -37,6 +37,16 @@
   transform: none;
   animation: tf-check 0.34s var(--ease-spring);
 }
+/* A finished task's check can be clicked to reopen it: hovering hints at
+   the empty circle it'll go back to. */
+.tt-check.is-reopenable { cursor: pointer; }
+.tt-check.is-reopenable:hover {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success);
+  transform: scale(1.08);
+}
+.tt-check.is-reopenable:active { transform: scale(0.92); }
 .table-row.is-done .tt-title,
 .tt-card.is-done .tt-card-title { text-decoration: line-through; color: var(--text-3); }
 .table-row.is-done, .tt-card.is-done { opacity: 0.6; transition: opacity var(--dur-3) ease; }

@@ -4,9 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { completeTask } from '../lib/completeTask';
 import { taskTitle, pageLabel } from '../lib/taskText';
-import { useCommentImages, taskImageOf } from '../lib/taskImages';
+import { useCommentImages, taskImageOf, isImageReady } from '../lib/taskImages';
+import useTaskDrag from '../lib/taskDrag';
+import { saveTaskOrder } from '../lib/taskOrder';
 import { subtaskProgress } from '../lib/subtasks';
-import { openTask, openTaskMenu, tasksChanged } from '../lib/events';
+import { openTask, openTaskMenu, tasksChanged, taskPatched } from '../lib/events';
+import { leaveDone } from '../lib/leaveDone';
 import { Avatar, Empty, Icon, StatusLabel, SkeletonRows, shortDate, cap, fullName, toast, STATUS_LABEL } from '../ui';
 import './TaskTable.css';
 import { OwnerSelect } from './AssigneeSelect';
@@ -44,14 +47,29 @@ const isLate = (t) => t.due_date && t.status !== 'completed' && new Date(`${t.du
 
 /**
  * The round check in front of every task: one click marks it done (credited
- * to you, with Undo in the toast). Completed tasks show it filled.
+ * to you, with Undo in the toast). Completed tasks show it filled; clicking
+ * it then reopens the task (Undo in the toast too).
  */
-function CompleteCheck({ t, done, onComplete }) {
+function CompleteCheck({ t, done, onComplete, onReopen }) {
   if (done) {
+    if (!onReopen || t.status !== 'completed') {
+      return (
+        <span className="tt-check is-done" title="Completed" aria-label="Completed">
+          <Icon name="check" size={12} stroke={3} />
+        </span>
+      );
+    }
     return (
-      <span className="tt-check is-done" title="Completed" aria-label="Completed">
+      <button
+        type="button"
+        className="tt-check is-done is-reopenable"
+        title="Mark not complete"
+        aria-label={`Mark “${taskTitle(t)}” not complete`}
+        onClick={(e) => { e.stopPropagation(); onReopen(t); }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
         <Icon name="check" size={12} stroke={3} />
-      </span>
+      </button>
     );
   }
   return (
@@ -108,7 +126,8 @@ function Cell({ col, t, users, lead }) {
 // they scroll in; each fades in once it's ready (cached ones show at once).
 export function CardImage({ src, eager, className = '' }) {
   const ref = useRef(null);
-  const [state, setState] = useState('loading'); // 'loading' | 'ready' | 'failed'
+  // Fetched ahead (lib/taskImages): shows with its card, no fade.
+  const [state, setState] = useState(() => (isImageReady(src) ? 'ready' : 'loading')); // 'loading' | 'ready' | 'failed'
   useLayoutEffect(() => {
     const im = ref.current;
     if (im?.complete) setState(im.naturalWidth ? 'ready' : 'failed');
@@ -126,11 +145,13 @@ export function CardImage({ src, eager, className = '' }) {
 }
 
 /** One task as a card (the Cards view). */
-function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img }) {
+function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img, dragProps }) {
   const { done: subDone, total } = subtaskProgress(t.subtasks);
   const page = pageLabel(t.page);
   return (
     <div
+      {...dragProps}
+      data-task-id={t.id}
       className={`tt-card ${selected ? 'is-selected' : ''} ${done ? 'is-done' : ''}`}
       role="button"
       tabIndex={0}
@@ -183,10 +204,13 @@ function groupKey(t, by, users) {
  *   select   — { ids:Set, toggle(id) } to show checkboxes
  *   view     — 'list' (default) | 'cards'
  *   sections — a project's sections, so grouping by status follows their order
+ *   place    — where your drag order is kept (lib/taskOrder): a project id or 'mine'
+ *   onReordered — after a drag, so the page can show tasks in your order
  */
 export default function TaskTable({
   tasks, users = [], columns = ['task', 'page', 'priority', 'noticed', 'posted'],
   groupBy = 'status', loading, empty = 'No tasks here.', select, onContextMenu, view = 'list', sections = null,
+  place = null, onReordered,
 }) {
   const { user, profile } = useAuth();
   const { activeTeamId } = useTeam();
@@ -219,6 +243,37 @@ export default function TaskTable({
     });
   };
 
+  // Untick a finished task: it leaves the Completed list and is open again.
+  const reopening = useRef(new Set());
+  const reopen = async (t) => {
+    if (t.status !== 'completed' || reopening.current.has(t.id)) return;
+    reopening.current.add(t.id);
+    const prev = { status: t.status, completed_by: t.completed_by ?? null, date_completed: t.date_completed ?? null };
+    const patch = { status: 'open', completed_by: null, date_completed: null };
+    await leaveDone(t.id);
+    taskPatched(t.id, patch);
+    const { error } = await supabase.from('tasks').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', t.id);
+    reopening.current.delete(t.id);
+    if (error) {
+      taskPatched(t.id, prev);
+      tasksChanged();
+      toast(error.message || 'Couldn’t reopen the task.', { icon: 'alert' });
+      return;
+    }
+    tasksChanged();
+    toast('Task reopened', {
+      icon: 'undo',
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          taskPatched(t.id, prev);
+          await supabase.from('tasks').update({ ...prev, updated_at: new Date().toISOString() }).eq('id', t.id);
+          tasksChanged();
+        },
+      },
+    });
+  };
+
   const groups = useMemo(() => {
     if (groupBy === 'none') return [{ key: 'all', tasks }];
     const map = new Map();
@@ -238,6 +293,32 @@ export default function TaskTable({
     return keys.map(k => ({ key: k, tasks: map.get(k), info: groupBy === 'status' ? statusInfo(map.get(k)[0]) : null }));
   }, [tasks, groupBy, users, sections]);
 
+  // Drag a task to put it where you want it, or into another section or
+  // priority group (not into Completed or Review: those have their own ways in).
+  const canDrag = !!place && !select;
+  const byId = useMemo(() => new Map(tasks.map(t => [t.id, t])), [tasks]);
+  const dragGroups = useMemo(() => groups.map(g => ({ key: g.key, ids: g.tasks.map(t => t.id) })), [groups]);
+  const crossable = (k) => k !== 'completed' && k !== 'review';
+  const drag = useTaskDrag({
+    groups: dragGroups,
+    canMove: (from, to) => from === to || ((groupBy === 'status' || groupBy === 'roi') && crossable(from) && crossable(to)),
+    onDrop: ({ id, from, to, order }) => {
+      const shown = dragGroups.flatMap(g => (g.key === to ? order : g.ids.filter(x => x !== id)));
+      saveTaskOrder(user?.id, place, shown);
+      onReordered?.();
+      if (from !== to) moveToGroup(byId.get(id), to);
+    },
+  });
+  const moveToGroup = async (t, key) => {
+    if (!t) return;
+    const field = groupBy === 'roi' ? 'roi' : 'status';
+    const prev = { [field]: t[field] };
+    const patch = { [field]: key };
+    taskPatched(t.id, patch);
+    const { error } = await supabase.from('tasks').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', t.id);
+    if (error) { taskPatched(t.id, prev); toast(error.message, { icon: 'alert' }); return; }
+    tasksChanged();
+  };
   const groupLabel = (k, info) => {
     if (groupBy === 'status') return info?.label || STATUS_LABEL[k] || cap(k);
     if (groupBy === 'roi') return cap(k);
@@ -254,7 +335,7 @@ export default function TaskTable({
       onChange={() => select.toggle(t.id)} onClick={(e) => e.stopPropagation()} aria-label="Select task"
     />
   ) : (
-    <CompleteCheck t={t} done={t.status === 'completed' || justDone.has(t.id)} onComplete={complete} />
+    <CompleteCheck t={t} done={t.status === 'completed' || justDone.has(t.id)} onComplete={complete} onReopen={reopen} />
   ));
 
   return (
@@ -270,7 +351,7 @@ export default function TaskTable({
       ) : !tasks.length ? (
         <Empty icon="tasks" title={empty} />
       ) : groups.map(g => (
-        <section key={g.key} className="tt-group">
+        <section key={g.key} className="tt-group" {...(canDrag ? drag.zone(g.key) : {})}>
           {groupBy !== 'none' && (
             <div className="table-group anim-rise">
               {groupBy === 'status' && <span className="dot dot-sec" style={{ '--c': g.info?.color }} />}
@@ -283,11 +364,12 @@ export default function TaskTable({
           )}
           {cards ? (
             <div className="tt-cards stagger">
-              {g.tasks.map((t, i) => (
+              {(canDrag ? drag.layout(g.key, g.tasks.map(x => x.id)) : g.tasks.map(x => ({ id: x.id }))).map((x, i) => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = byId.get(x.id); return (
                 <TaskCard
                   key={t.id}
                   t={t}
-                  eager={i < 12}
+                  dragProps={canDrag ? drag.item(t.id, g.key) : undefined}
+                  eager={i < 40}
                   img={taskImageOf(t, commentImages)}
                   users={users}
                   lead={lead(t)}
@@ -296,13 +378,15 @@ export default function TaskTable({
                   onOpen={() => (select ? select.toggle(t.id) : openTask(t))}
                   onContextMenu={(e) => (onContextMenu ? onContextMenu(e, t) : openTaskMenu(e, t))}
                 />
-              ))}
+              ); })}
             </div>
           ) : (
             <div className="stagger">
-              {g.tasks.map(t => (
+              {(canDrag ? drag.layout(g.key, g.tasks.map(x => x.id)) : g.tasks.map(x => ({ id: x.id }))).map(x => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = byId.get(x.id); return (
                 <div
                   key={t.id}
+                  {...(canDrag ? drag.item(t.id, g.key) : {})}
+                  data-task-id={t.id}
                   className={`table-row ${select?.ids.has(t.id) ? 'is-selected' : ''} ${justDone.has(t.id) ? 'is-done' : ''}`}
                   role="button"
                   tabIndex={0}
@@ -320,7 +404,7 @@ export default function TaskTable({
                     <Cell key={c} col={c} t={t} users={users} lead={c === 'task' && !select ? lead(t) : null} />
                   ))}
                 </div>
-              ))}
+              ); })}
             </div>
           )}
         </section>

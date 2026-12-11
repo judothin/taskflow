@@ -2,6 +2,8 @@ import { supabase } from './supabase';
 import { awardTaskCompletedXp } from './xp';
 import { myFocusRow, dropFromAllFocus, promoteNext } from './focus';
 import { taskPatched, queuePatched } from './events';
+import { celebrate } from './celebrate';
+import { leaveDone } from './leaveDone';
 
 // Marking a task done is more than a status write: it awards XP, drops the
 // task out of everyone's focus, and — if it was your Now — promotes your
@@ -14,6 +16,9 @@ import { taskPatched, queuePatched } from './events';
 export async function completeTask({ task, completedBy, userId, teamId, wasQueued = false }) {
   if (!task || !completedBy?.length) return;
   const now = new Date().toISOString();
+  if (task.status !== 'completed') celebrate('task', task.id);
+  // Let its card fade and fold away first, then it moves to Completed.
+  await leaveDone(task.id);
   // Lists show it done at once (lib/events).
   taskPatched(task.id, { status: 'completed', completed_by: completedBy.join(', '), date_completed: now });
   queuePatched(task.id, null);

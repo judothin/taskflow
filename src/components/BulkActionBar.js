@@ -7,6 +7,8 @@ import { useAuth } from '../context/AuthContext';
 import { awardTaskCompletedXp } from '../lib/xp';
 import { Avatar, Icon, Dialog, ConfirmDialog, fullName } from '../ui';
 import './BulkActionBar.css';
+import { celebrate } from '../lib/celebrate';
+import { leaveDone } from '../lib/leaveDone';
 
 const now = () => new Date().toISOString();
 
@@ -95,8 +97,9 @@ export default function BulkActionBar({ selectedTasks = [], users = [], onChange
     const completable = selectedTasks.filter(t => t.status !== 'completed');
     if (!completable.length) { setCompleteOpen(false); return; }
     setBusy(true);
-
     const ids = completable.map(t => t.id);
+    ids.forEach(id => celebrate('task', id));
+    await Promise.all(ids.map(id => leaveDone(id)));
     await supabase.from('tasks').update({
       status: 'completed',
       completed_by: completedBy.join(', '),

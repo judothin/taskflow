@@ -29,7 +29,7 @@
   animation-delay: calc(var(--i, 0) * 32ms);
 }
 .rv-row { outline-offset: -2px; }
-.rv-row.is-dragging { opacity: 0.45; }
+.rv-row.is-dragging { border-radius: var(--r-md); }
 .rv-row.flip-sliding { background: var(--surface-solid); z-index: 1; }
 
 .rv-c-post { gap: 18px; }
