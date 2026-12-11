@@ -190,7 +190,7 @@
   top: 0;
   z-index: 2;
   pointer-events: none;
-  transition: transform 0.22s var(--ease-out);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .db-tip {
   position: relative;
@@ -203,14 +203,14 @@
   font-size: 11px;
   white-space: nowrap;
   opacity: 0;
-  transform: translateY(4px) scale(0.92);
+  transform: translateY(2px) scale(0.97);
   transform-origin: var(--arrow, 50%) 100%;
-  transition: opacity 0.14s ease, transform 0.16s ease-in;
+  transition: opacity 0.26s ease, transform 0.3s cubic-bezier(0.4, 0, 0.6, 1);
 }
 .db-tip.is-on {
   opacity: 1;
   transform: none;
-  transition: opacity 0.16s ease, transform 0.32s var(--ease-spring);
+  transition: opacity 0.3s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .db-tip::after {
   content: '';
