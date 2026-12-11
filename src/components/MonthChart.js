@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTeam } from '../context/TeamContext';
 import { getCurrentProject } from '../lib/projects';
@@ -34,6 +34,12 @@ export function MonthChart({ completed, month, color }) {
   const max = Math.max(1, ...days.map(d => counts.get(format(d, 'yyyy-MM-dd')) || 0));
   const todayIdx = days.findIndex(d => isToday(d));
   const [hover, setHover] = useState(null);
+  // The tooltip keeps showing the last bar while it fades out.
+  const [tipAt, setTipAt] = useState(null);
+  const barsRef = useRef(null);
+  const tipRef = useRef(null);
+  const wasOpen = useRef(false);
+  const enter = (i) => { setHover(i); setTipAt(i); };
   const navigate = useNavigate();
   const doneLink = useDoneLink();
   const { colors: theme } = useThemeCustomization();
@@ -47,9 +53,32 @@ export function MonthChart({ completed, month, color }) {
     ],
   });
 
+  // Place the tooltip over the hovered bar's top, kept inside the chart.
+  // It glides from bar to bar; when it first opens it appears in place.
+  useLayoutEffect(() => {
+    const wrap = barsRef.current;
+    const tip = tipRef.current;
+    if (!wrap || !tip || tipAt == null) { wasOpen.current = false; return; }
+    if (hover == null) { wasOpen.current = false; return; }
+    const slot = wrap.children[tipAt];
+    if (!slot) return;
+    const bar = slot.firstElementChild;
+    const W = wrap.clientWidth;
+    const w = tip.offsetWidth;
+    const center = slot.offsetLeft + slot.offsetWidth / 2;
+    const x = Math.min(Math.max(center - w / 2, 0), Math.max(0, W - w));
+    const top = slot.offsetTop + (bar ? bar.offsetTop : slot.offsetHeight);
+    const y = top - tip.offsetHeight - 8;
+    tip.style.transition = wasOpen.current ? '' : 'none';
+    tip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    // Point the little arrow at the bar even when the tip is pushed in.
+    tip.style.setProperty('--arrow', `${Math.min(Math.max(center - x, 8), w - 8)}px`);
+    wasOpen.current = true;
+  }, [hover, tipAt]);
+
   return (
     <div className="db-chart" style={color ? { '--chart': color } : undefined} onMouseLeave={() => setHover(null)}>
-      <div className="db-bars">
+      <div className="db-bars" ref={barsRef}>
         {days.map((d, i) => {
           const n = counts.get(format(d, 'yyyy-MM-dd')) || 0;
           const future = isAfter(startOfDay(d), startOfDay(new Date()));
@@ -57,20 +86,24 @@ export function MonthChart({ completed, month, color }) {
             <div
               key={i}
               className={`db-bar-slot ${isToday(d) ? 'is-today' : ''} ${hover === i ? 'is-hover' : ''}`}
-              onMouseEnter={() => setHover(i)}
+              onMouseEnter={() => enter(i)}
               onContextMenu={(e) => dayMenu(e, d, n)}
             >
               {n > 0 ? (
-                <span className="db-bar" style={{ height: `${Math.max(8, (n / max) * 100)}%`, animationDelay: `${i * 14}ms` }} />
+                <span className="db-bar" style={{ height: `${Math.max(8, (n / max) * 100)}%`, animationDelay: `${i * 14}ms, 0ms` }} />
               ) : (
                 <span className={`db-bar-empty ${future ? 'is-future' : ''}`} />
-              )}
-              {hover === i && (
-                <span className="db-tip">{format(d, 'MMM d')} · {n} done</span>
               )}
             </div>
           );
         })}
+        {tipAt != null && (
+          <ChartTip
+            ref={tipRef}
+            open={hover != null}
+            text={`${format(days[tipAt], 'MMM d')} · ${counts.get(format(days[tipAt], 'yyyy-MM-dd')) || 0} done`}
+          />
+        )}
       </div>
       <div className="db-axis mono">
         <span>{format(days[0], 'MMM d')}</span>
@@ -171,3 +204,13 @@ export function MonthInsights({ completed, month, ready, doneToday }) {
     </dl>
   );
 }
+
+
+/** The chart's one tooltip: an outer box that moves, an inner that fades. */
+const ChartTip = React.forwardRef(function ChartTip({ open, text }, ref) {
+  return (
+    <span ref={ref} className="db-tip-pos" aria-hidden={!open}>
+      <span className={`db-tip ${open ? 'is-on' : ''}`}>{text}</span>
+    </span>
+  );
+});
