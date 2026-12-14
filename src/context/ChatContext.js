@@ -99,7 +99,9 @@ export function ChatProvider({ children }) {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_members', filter: `team_id=eq.${activeTeamId}` }, refresh)
       .subscribe();
-    const onFocus = () => refresh();
+    // Realtime keeps the list current; coming back re-reads it at most every 2 minutes.
+    let lastFocus = Date.now();
+    const onFocus = () => { if (Date.now() - lastFocus > 120000) { lastFocus = Date.now(); refresh(); } };
     window.addEventListener('focus', onFocus);
     return () => { supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); };
   }, [activeTeamId, uid, refresh]);

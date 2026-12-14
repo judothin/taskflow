@@ -40,6 +40,7 @@ import SubtaskRename from '../components/SubtaskRename';
 import { Icon, Menu, MenuItem, MenuSep, MenuLabel, useMenu, SearchInput, Tabs, Lightbox, shortDate, cap, toast, fullName } from '../ui';
 import './Dashboard.css';
 import { peek, keep } from '../lib/instant';
+import { isIdle, onIdleChange } from '../lib/idle';
 import { useReviewPosts } from '../lib/reviews';
 
 const CACHE = 'tf-dash-cache-v3';
@@ -462,9 +463,25 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchData();
+    // Someone else changed a task: reload all of them, but only for this
+    // team's changes (it used to react to every team's), a burst of changes
+    // makes one reload, and none happen while TaskFlow is in the background.
+    // You get one when you come back instead.
+    let missed = false;
+    let soon = 0;
+    const onRemote = () => {
+      if (isIdle()) { missed = true; return; }
+      clearTimeout(soon);
+      soon = setTimeout(refresh, 1500);
+    };
+    const offIdle = onIdleChange((idle) => { if (!idle && missed) { missed = false; refresh(); } });
+    const teamFilter = activeTeamId ? `team_id=eq.${activeTeamId}` : undefined;
     const channel = supabase.channel(`dashboard-${Math.random().toString(36).slice(2, 7)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'queue' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'queue', filter: teamFilter }, onRemote)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks', filter: teamFilter }, onRemote)
+      // Supabase can't filter deletes by team, so listen for those separately (rare, and tiny).
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tasks' }, onRemote)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'queue' }, onRemote)
       .subscribe();
     window.addEventListener(TASKS_CHANGED, refresh);
     window.addEventListener(QUEUE_CHANGED, refresh);
@@ -488,6 +505,8 @@ export default function Dashboard() {
     return () => {
       window.removeEventListener(TASK_PATCHED, onPatched);
       window.removeEventListener(QUEUE_PATCHED, onQueue);
+      clearTimeout(soon);
+      offIdle();
       supabase.removeChannel(channel);
       window.removeEventListener(TASKS_CHANGED, refresh);
       window.removeEventListener(QUEUE_CHANGED, refresh);

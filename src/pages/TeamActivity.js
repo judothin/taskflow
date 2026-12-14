@@ -266,7 +266,9 @@ export default function TeamActivity() {
     const h = () => load(true);
     window.addEventListener(TASKS_CHANGED, h);
     window.addEventListener(REVIEWS_CHANGED, h);
-    const onVis = () => { if (!document.hidden) load(true); };
+    // Coming back to the tab re-reads at most every 2 minutes.
+    let lastVis = Date.now();
+    const onVis = () => { if (!document.hidden && Date.now() - lastVis > 120000) { lastVis = Date.now(); load(true); } };
     document.addEventListener('visibilitychange', onVis);
     return () => {
       window.removeEventListener(TASKS_CHANGED, h);

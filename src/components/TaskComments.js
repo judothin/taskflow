@@ -10,8 +10,10 @@ import {
 import { peek, keep } from '../lib/instant';
 import { openContextMenu, copyText } from '../lib/events';
 import { noteCommentImages, forgetCommentImages } from '../lib/taskImages';
-import { Icon, Avatar, Lightbox, Menu, useMenu, toast, ago, fullName, longDate } from '../ui';
+import { Icon, Avatar, Menu, useMenu, toast, ago, fullName, longDate } from '../ui';
+import { pinOf, isPdf, isReviewable, realFiles, pinNumbers } from '../lib/filePins';
 import VideoPlayer, { isVideoAttachment } from './VideoPlayer';
+import FileReview from './FileReview';
 import './TaskComments.css';
 
 // ══════════════════════════════════════════════════════════════
@@ -39,7 +41,7 @@ export default function TaskComments({ task, users = [], dock = null }) {
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState('comments');
   const [editing, setEditing] = useState(null);
-  const [gallery, setGallery] = useState(null);
+  const [review, setReview] = useState(null); // { sourceId, files, index, focus }
 
   const byId = useMemo(() => Object.fromEntries(users.map(u => [u.id, u])), [users]);
   const nameOf = useCallback((id) => (byId[id] ? fullName(byId[id]) : ''), [byId]);
@@ -115,7 +117,7 @@ export default function TaskComments({ task, users = [], dock = null }) {
       const saved = await addComment({ id, taskId: task.id, teamId: task.team_id || activeTeamId, body, mentions, attachments });
       setComments(list => list.map(c => (c.id === id ? { ...saved, pending: false } : c)));
       noteCommentImages(task.id, attachments); // its card shows the new picture
-      return true;
+      return id;
     } catch (e) {
       setComments(list => list.map(c => (c.id === id ? { ...c, pending: false, failed: true } : c)));
       toast(e.message, { icon: 'alert' });
@@ -159,6 +161,39 @@ export default function TaskComments({ task, users = [], dock = null }) {
     });
   };
 
+  // ── Pinned replies sit under the comment whose file they're pinned on ──
+  const numbers = useMemo(() => pinNumbers(comments), [comments]);
+  const repliesOf = useMemo(() => {
+    const ids = new Set(comments.map(c => c.id));
+    const map = {};
+    comments.forEach(c => {
+      const p = pinOf(c);
+      if (p && p.of && p.of !== c.id && ids.has(p.of)) (map[p.of] = map[p.of] || []).push(c);
+    });
+    Object.values(map).forEach(l => l.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))));
+    return map;
+  }, [comments]);
+  const nested = useMemo(() => new Set(Object.values(repliesOf).flat().map(c => c.id)), [repliesOf]);
+  const pinCount = useMemo(() => {
+    const n = {};
+    comments.forEach(c => { const p = pinOf(c); if (p && !c.failed) n[p.url] = (n[p.url] || 0) + 1; });
+    return n;
+  }, [comments]);
+
+  // Open a comment's file; or, from a pin, the file it's pinned on.
+  const openFile = (c, url) => {
+    const files = realFiles(c).filter(isReviewable);
+    setReview({ sourceId: c.id, files, index: Math.max(0, files.findIndex(a => a.url === url)), focus: null });
+  };
+  const openPin = (c) => {
+    const p = pinOf(c);
+    const src = comments.find(x => x.id === p.of);
+    const files = src ? realFiles(src).filter(isReviewable) : [];
+    const at = files.findIndex(a => a.url === p.url);
+    if (at >= 0) setReview({ sourceId: src.id, files, index: at, focus: c.id });
+    else setReview({ sourceId: p.of, files: [{ url: p.url, name: p.name, type: p.type, kind: /^image/.test(p.type || '') ? 'image' : 'file' }], index: 0, focus: c.id });
+  };
+
   // ── Timeline ──
   const creator = byId[task.created_by];
   const events = useMemo(() => {
@@ -171,10 +206,27 @@ export default function TaskComments({ task, users = [], dock = null }) {
         list.push({ kind: 'event', key: 'done', at: task.date_completed, icon: 'done', whoName: task.completed_by || 'Someone', text: 'marked this task complete', ok: true });
       }
     }
-    comments.forEach(c => list.push({ kind: 'comment', key: c.id, at: c.created_at, c }));
+    comments.forEach(c => { if (!nested.has(c.id)) list.push({ kind: 'comment', key: c.id, at: c.created_at, c }); });
     list.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
     return list;
-  }, [task, creator, comments, tab]);
+  }, [task, creator, comments, tab, nested]);
+
+  const commentProps = (c) => ({
+    c,
+    author: byId[c.user_id],
+    byId, nameOf, uid, users,
+    editing: editing === c.id,
+    onCancelEdit: () => setEditing(null),
+    onSaveEdit: (text, picked) => saveEdit(c, text, picked),
+    onEdit: () => setEditing(c.id),
+    onLike: () => like(c),
+    onMenu: (e) => menu(e, c),
+    onRetry: () => retry(c),
+    onFile: (url) => openFile(c, url),
+    onPin: () => openPin(c),
+    pinNo: numbers[c.id],
+    pinCount,
+  });
 
   if (missing) {
     return <p className="tc-missing t-3">Comments need <code>supabase-task-comments-migration.sql</code> run in Supabase.</p>;
@@ -205,26 +257,13 @@ export default function TaskComments({ task, users = [], dock = null }) {
             </span>
           </li>
         ) : (
-          <Comment
-            key={ev.key}
-            c={ev.c}
-            author={byId[ev.c.user_id]}
-            byId={byId}
-            nameOf={nameOf}
-            uid={uid}
-            users={users}
-            editing={editing === ev.c.id}
-            onCancelEdit={() => setEditing(null)}
-            onSaveEdit={(text, picked) => saveEdit(ev.c, text, picked)}
-            onEdit={() => setEditing(ev.c.id)}
-            onLike={() => like(ev.c)}
-            onMenu={(e) => menu(e, ev.c)}
-            onRetry={() => retry(ev.c)}
-            onImage={(url) => {
-              const imgs = (ev.c.attachments || []).filter(a => a.kind === 'image').map(a => a.url);
-              setGallery({ images: imgs, index: Math.max(0, imgs.indexOf(url)) });
-            }}
-          />
+          <Comment key={ev.key} {...commentProps(ev.c)}>
+            {repliesOf[ev.c.id] && (
+              <ol className="tc-replies">
+                {repliesOf[ev.c.id].map(r => <Comment key={r.id} reply {...commentProps(r)} />)}
+              </ol>
+            )}
+          </Comment>
         )))}
         {/* Below the timeline, so nothing above it moves when comments arrive. */}
         {!loaded && <li className="tc-loading"><span className="spinner" /></li>}
@@ -233,7 +272,26 @@ export default function TaskComments({ task, users = [], dock = null }) {
       {dock
         ? createPortal(<Composer taskId={task.id} users={users} uid={uid} onPost={post} />, dock)
         : <div className="tc-dock"><Composer taskId={task.id} users={users} uid={uid} onPost={post} /></div>}
-      {gallery && <Lightbox images={gallery.images} index={gallery.index} onIndex={(i) => setGallery(g => ({ ...g, index: i }))} onClose={() => setGallery(null)} />}
+      {review && (
+        <FileReview
+          files={review.files}
+          index={review.index}
+          onIndex={(i) => setReview(r => ({ ...r, index: i, focus: null }))}
+          sourceId={review.sourceId}
+          focus={review.focus}
+          comments={comments}
+          numbers={numbers}
+          byId={byId}
+          uid={uid}
+          onPost={post}
+          onMenu={menu}
+          onClose={() => setReview(null)}
+          renderBody={(body) => <Body body={body} byId={byId} nameOf={nameOf} />}
+          renderComposer={({ onPost, onCancel }) => (
+            <Composer compact taskId={task.id} users={users} uid={uid} onPost={onPost} onCancel={onCancel} placeholder="Comment on this spot" />
+          )}
+        />
+      )}
     </section>
   );
 }
@@ -255,16 +313,19 @@ function Body({ body, byId, nameOf }) {
   });
 }
 
-function Comment({ c, author, byId, nameOf, uid, users, editing, onCancelEdit, onSaveEdit, onEdit, onLike, onMenu, onRetry, onImage }) {
+function Comment({ c, author, byId, nameOf, uid, users, editing, onCancelEdit, onSaveEdit, onEdit, onLike, onMenu, onRetry, onFile, onPin, pinNo, pinCount, reply = false, children }) {
   const mine = c.user_id === uid;
   const liked = (c.likes || []).includes(uid);
-  const images = (c.attachments || []).filter(a => a.kind === 'image');
-  const videos = (c.attachments || []).filter(a => a.kind !== 'image' && isVideoAttachment(a));
-  const files = (c.attachments || []).filter(a => a.kind !== 'image' && !isVideoAttachment(a));
+  const all = realFiles(c);
+  const pin = pinOf(c);
+  const images = all.filter(a => a.kind === 'image');
+  const videos = all.filter(a => a.kind !== 'image' && isVideoAttachment(a));
+  const files = all.filter(a => a.kind !== 'image' && !isVideoAttachment(a));
+  const pinsOn = (url) => (pinCount[url] ? <span className="tc-pins" title={`${pinCount[url]} pinned comment${pinCount[url] === 1 ? '' : 's'}`}><Icon name="pin" size={11} stroke={2.2} />{pinCount[url]}</span> : null);
   const likers = (c.likes || []).map(id => (id === uid ? 'You' : nameOf(id) || 'Someone'));
   return (
-    <li className={`tc-comment ${c.pending ? 'is-pending' : ''} ${c.failed ? 'is-failed' : ''}`} onContextMenu={onMenu}>
-      <Avatar person={author || null} name={author ? fullName(author) : 'Someone'} size={28} />
+    <li className={`tc-comment ${reply ? 'is-reply' : ''} ${c.pending ? 'is-pending' : ''} ${c.failed ? 'is-failed' : ''}`} onContextMenu={(e) => { e.stopPropagation(); onMenu(e); }}>
+      <Avatar person={author || null} name={author ? fullName(author) : 'Someone'} size={reply ? 24 : 28} />
       <div className="tc-comment-main">
         <div className="tc-comment-head">
           <b>{author ? fullName(author) : 'Someone'}</b>
@@ -289,21 +350,41 @@ function Comment({ c, author, byId, nameOf, uid, users, editing, onCancelEdit, o
           />
         ) : (
           <>
+            {pin && (
+              <button type="button" className="tc-pin-chip" onClick={onPin} title="Show this pin on the file">
+                <span className="tc-pin-no">{pinNo || <Icon name="pin" size={10} stroke={2.4} />}</span>
+                <span className="tc-pin-on">Pinned on</span>
+                <b className="truncate">{pin.name || 'a file'}</b>
+                {/pdf/i.test(pin.type || pin.name || '') ? <span className="t-3">· p.{pin.page || 1}</span> : null}
+              </button>
+            )}
             {c.body && <div className="tc-body"><Body body={c.body} byId={byId} nameOf={nameOf} /></div>}
             {images.length > 0 && (
               <div className="tc-imgs">
                 {images.map(a => (
-                  <button key={a.url} type="button" className="tc-img" onClick={() => onImage(a.url)}><img src={a.url} alt={a.name} loading="lazy" /></button>
+                  <button key={a.url} type="button" className="tc-img" onClick={() => onFile(a.url)} title="Open to view and pin comments">
+                    <img src={a.url} alt={a.name} loading="lazy" />
+                    {pinsOn(a.url)}
+                  </button>
                 ))}
               </div>
             )}
             {videos.map(v => <VideoPlayer key={v.url} src={v.url} name={v.name} className="tc-video" />)}
-            {files.map(f => (
+            {files.map(f => (isPdf(f) ? (
+              <div key={f.url} className="tc-file is-pdf">
+                <button type="button" className="tc-file-open" onClick={() => onFile(f.url)} title="Open to view and pin comments">
+                  <span className="tc-file-ico is-pdf">PDF</span>
+                  <span className="tc-file-text"><b className="truncate">{f.name}</b><span className="t-3">{fileSize(f.size)} · Open to comment</span></span>
+                </button>
+                {pinsOn(f.url)}
+                <a className="tc-file-dl" href={f.url} target="_blank" rel="noopener noreferrer" download={f.name} title="Download" aria-label={`Download ${f.name}`}><Icon name="download" size={14} /></a>
+              </div>
+            ) : (
               <a key={f.url} className="tc-file" href={f.url} target="_blank" rel="noopener noreferrer" download={f.name}>
                 <span className="tc-file-ico"><Icon name="file" size={15} /></span>
                 <span className="tc-file-text"><b className="truncate">{f.name}</b><span className="t-3">{fileSize(f.size)}</span></span>
               </a>
-            ))}
+            )))}
           </>
         )}
         {(likers.length > 0 || c.failed) && (
@@ -316,28 +397,31 @@ function Comment({ c, author, byId, nameOf, uid, users, editing, onCancelEdit, o
             {c.failed && <button type="button" className="tc-failed" onClick={onRetry}><Icon name="alert" size={12} />Didn’t post · Retry</button>}
           </div>
         )}
+        {children}
       </div>
     </li>
   );
 }
 
 // ── Composer (also used to edit) ──────────────────────────
-function Composer({ taskId, users, uid, onPost, editing = false, initial, onCancel }) {
+// compact: the small box on a pin (no files, no saved draft, opens focused).
+function Composer({ taskId, users, uid, onPost, editing = false, compact = false, placeholder, initial, onCancel }) {
   const draftKey = `tf-comment-draft:${taskId}`;
   const [text, setText] = useState(() => {
     if (editing) return initial?.text || '';
+    if (compact) return '';
     try { return sessionStorage.getItem(draftKey) || ''; } catch { return ''; }
   });
   const [picked, setPicked] = useState(() => (editing ? initial?.picked || [] : []));
   const [files, setFiles] = useState([]);
-  const [focused, setFocused] = useState(editing);
+  const [focused, setFocused] = useState(editing || compact);
   const [mention, setMention] = useState(null); // { start, query, index }
   const area = useRef(null);
   const pick = useRef(null);
   const addRef = useRef(null);
   // Files dropped or pasted elsewhere on the task land here, ready to send.
   useEffect(() => {
-    if (editing) return undefined;
+    if (editing || compact) return undefined;
     const on = (e) => {
       if (e.detail?.taskId !== taskId) return;
       addRef.current?.(e.detail.files || []);
@@ -345,13 +429,13 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
     };
     window.addEventListener(COMMENT_FILES, on);
     return () => window.removeEventListener(COMMENT_FILES, on);
-  }, [editing, taskId]);
+  }, [editing, compact, taskId]);
   const emojiMenu = useMenu();
 
   useEffect(() => {
-    if (editing) return;
+    if (editing || compact) return;
     try { if (text) sessionStorage.setItem(draftKey, text); else sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
-  }, [text, draftKey, editing]);
+  }, [text, draftKey, editing, compact]);
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -361,8 +445,8 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
   }, [text, focused]);
 
   useEffect(() => {
-    if (editing && area.current) { const el = area.current; el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-  }, [editing]);
+    if ((editing || compact) && area.current) { const el = area.current; el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); }
+  }, [editing, compact]);
 
   const people = useMemo(() => users.map(u => ({ id: u.id, name: fullName(u), person: u })).filter(p => p.name), [users]);
   const matches = useMemo(() => {
@@ -421,7 +505,7 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
 
   const uploading = files.some(f => f.status === 'up');
   const ready = files.filter(f => f.status === 'done').map(f => f.att);
-  const canSend = !uploading && (text.trim() || ready.length);
+  const canSend = !uploading && (text.trim() || (!compact && ready.length));
 
   const submit = async () => {
     if (!canSend) return;
@@ -434,13 +518,13 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
     else f.forEach(x => x.preview && URL.revokeObjectURL(x.preview));
   };
 
-  const open = focused || text || files.length;
+  const open = compact || focused || text || files.length;
 
   return (
     <div
-      className={`tc-composer ${open ? 'is-open' : ''} ${editing ? 'is-edit' : ''}`}
-      onDragOver={(e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); }}
-      onDrop={(e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } }}
+      className={`tc-composer ${open ? 'is-open' : ''} ${editing ? 'is-edit' : ''} ${compact ? 'is-compact' : ''}`}
+      onDragOver={(e) => { if (!compact && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); }}
+      onDrop={(e) => { if (!compact && e.dataTransfer?.files?.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } }}
     >
       {mention && matches.length > 0 && (
         <ul className="tc-suggest" role="listbox">
@@ -464,12 +548,12 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
         className="tc-input"
         rows={1}
         value={text}
-        placeholder={editing ? 'Edit your comment' : 'Add a comment or @mention a teammate'}
+        placeholder={placeholder || (editing ? 'Edit your comment' : 'Add a comment or @mention a teammate')}
         onChange={onChange}
         onFocus={() => setFocused(true)}
-        onBlur={() => { setTimeout(() => setMention(null), 120); if (!text && !files.length && !editing) setFocused(false); }}
+        onBlur={() => { setTimeout(() => setMention(null), 120); if (!text && !files.length && !editing && !compact) setFocused(false); }}
         onClick={(e) => setMention(findMention(e.target.value, e.target.selectionStart))}
-        onPaste={(e) => { const p = [...(e.clipboardData?.files || [])]; if (p.length && !editing) { e.preventDefault(); addFiles(p); } }}
+        onPaste={(e) => { const p = [...(e.clipboardData?.files || [])]; if (p.length && !editing && !compact) { e.preventDefault(); addFiles(p); } }}
         onKeyDown={(e) => {
           e.stopPropagation(); // keep the sheet's own shortcuts (⌘↵ saves the task) out of here
           if (mention && matches.length) {
@@ -479,7 +563,7 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
             if (e.key === 'Escape') { e.preventDefault(); setMention(null); return; }
           }
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
-          else if (e.key === 'Escape' && editing) { e.preventDefault(); onCancel?.(); }
+          else if (e.key === 'Escape' && (editing || compact)) { e.preventDefault(); onCancel?.(); }
           else if (e.key === 'Escape' && text) { e.preventDefault(); area.current?.blur(); }
         }}
       />
@@ -496,7 +580,7 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
         </div>
       )}
       <div className="tc-tools">
-          {!editing && (
+          {!editing && !compact && (
             <>
               <button type="button" className="tc-tool" onMouseDown={e => e.preventDefault()} onClick={() => pick.current?.click()} title="Attach files" aria-label="Attach files"><Icon name="plus" size={17} /></button>
               <input ref={pick} type="file" multiple hidden onChange={(e) => { addFiles([...e.target.files]); e.target.value = ''; }} />
@@ -505,7 +589,7 @@ function Composer({ taskId, users, uid, onPost, editing = false, initial, onCanc
           <button ref={emojiMenu.anchorRef} type="button" className="tc-tool" onMouseDown={e => e.preventDefault()} onClick={emojiMenu.toggle} title="Emoji" aria-label="Emoji"><Icon name="smile" size={17} /></button>
           <button type="button" className="tc-tool" onMouseDown={e => e.preventDefault()} onClick={() => insert(text && !/\s$/.test(text.slice(0, area.current?.selectionStart ?? text.length)) ? ' @' : '@')} title="Mention someone" aria-label="Mention someone"><Icon name="at" size={17} /></button>
           <span className="spacer" />
-          {editing && <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Cancel</button>}
+          {(editing || compact) && <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Cancel</button>}
           {editing ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={!text.trim()}>Save</button>
           ) : (

@@ -36,6 +36,7 @@ export function TeamProvider({ children }) {
     let cancelled = false;
     setLoading(true);
     let retry = 0;
+    let wait = 2000;
     (async function loadTeams() {
       let list;
       let prefs;
@@ -43,8 +44,10 @@ export function TeamProvider({ children }) {
         [list, prefs] = await Promise.all([fetchMyTeams(uid), fetchUserPrefs(uid).catch(() => null)]);
       } catch {
         // A failed request mustn't read as "no teams" (that would send you
-        // to onboarding) or leave the spinner up: try again shortly.
-        if (!cancelled) retry = setTimeout(loadTeams, 2000);
+        // to onboarding) or leave the spinner up: try again, waiting longer
+        // each time (2s, 4s, 8s… up to a minute) so an outage or a blocked
+        // Supabase project isn't hammered by every open tab.
+        if (!cancelled) { retry = setTimeout(loadTeams, wait); wait = Math.min(wait * 2, 60000); }
         return;
       }
       if (cancelled) return;

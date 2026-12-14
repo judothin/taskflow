@@ -62,6 +62,8 @@ const DEFAULT_SETTINGS = {
 
 const WINDOW_DAYS = 30;
 const MAX_ITEMS = 120;
+// The feed re-reads itself at most this often (realtime keeps it live between).
+const SAFETY_REFRESH_MS = 5 * 60 * 1000;
 
 const NotificationContext = createContext({});
 export const useNotifications = () => useContext(NotificationContext);
@@ -283,8 +285,10 @@ export function NotificationProvider({ children }) {
   }, []);
 
   // ── Initial backfill ─────────────────────────────────────
+  const lastBackfill = useRef(0);
   const backfill = useCallback(async () => {
     if (!activeTeamId) return;
+    lastBackfill.current = Date.now();
     const since = new Date(Date.now() - WINDOW_DAYS * 864e5).toISOString();
 
     const results = await Promise.allSettled([
@@ -306,7 +310,7 @@ export function NotificationProvider({ children }) {
         .order('updated_at', { ascending: false }).limit(60) : Promise.resolve({ data: [] }),
       // Task comments (supabase-task-comments-migration.sql), oldest first so
       // "has commented before" builds up in order.
-      supabase.from('task_comments').select('*, task:tasks(*)').eq('team_id', activeTeamId)
+      supabase.from('task_comments').select('*').eq('team_id', activeTeamId)
         .gte('created_at', since).order('created_at', { ascending: true }).limit(200),
     ]);
     const val = (i) => (results[i].status === 'fulfilled' ? results[i].value.data : null) || [];
@@ -337,8 +341,18 @@ export function NotificationProvider({ children }) {
     myReviewsRef.current = new Set(val(5).map(r => r.post_id));
     val(6).forEach(e => { const n = buildReviewEventNotif(e); if (n) out.push(n); });
     val(7).forEach(c => out.push(buildReviewCommentNotif(c)));
+    // Each comment's task, downloaded once: most are already in the lists
+    // above, so only fetch the rest.
+    const comments = val(9);
+    const tasksById = {};
+    [...val(1), ...val(8)].forEach(t => { tasksById[t.id] = t; });
+    const missing = [...new Set(comments.map(c => c.task_id))].filter(id => id && !tasksById[id]);
+    if (missing.length) {
+      const { data: more } = await supabase.from('tasks').select('*').in('id', missing);
+      (more || []).forEach(t => { tasksById[t.id] = t; });
+    }
     commentersRef.current = {};
-    val(9).forEach(({ task, ...c }) => { const n = buildTaskCommentNotif(c, task); if (n) out.push(n); });
+    comments.forEach(c => { const n = buildTaskCommentNotif(c, tasksById[c.task_id] || null); if (n) out.push(n); });
 
     out.forEach(n => seenRef.current.add(n.id));
     addItems(out);
@@ -401,25 +415,25 @@ export function NotificationProvider({ children }) {
         (p) => { if (p.new.user_id === uid) myReviewsRef.current = new Set([...myReviewsRef.current, p.new.post_id]); })
       .subscribe();
 
-    // Fallbacks so the feed stays live even if realtime replication isn't
-    // enabled for a table: poll periodically, refresh when the tab regains
-    // focus, and re-read on the app's own mutation events.
-    const poll = setInterval(backfill, 30000);
-    const onVisible = () => { if (document.visibilityState === 'visible') backfill(); };
+    // Realtime (above) keeps the feed live. As a safety net, re-read it when
+    // you come back to the app or change something, but at most once every
+    // few minutes. This used to also poll every 30 seconds in every open tab,
+    // which ran ten queries each time and used most of the Supabase quota.
+    const soft = () => { if (Date.now() - lastBackfill.current > SAFETY_REFRESH_MS) backfill(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') soft(); };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', backfill);
-    window.addEventListener('tasks-changed', backfill);
-    window.addEventListener('queue-changed', backfill);
-    window.addEventListener('reviews-changed', backfill);
+    window.addEventListener('focus', soft);
+    window.addEventListener('tasks-changed', soft);
+    window.addEventListener('queue-changed', soft);
+    window.addEventListener('reviews-changed', soft);
 
     return () => {
       supabase.removeChannel(channel);
-      clearInterval(poll);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', backfill);
-      window.removeEventListener('tasks-changed', backfill);
-      window.removeEventListener('queue-changed', backfill);
-      window.removeEventListener('reviews-changed', backfill);
+      window.removeEventListener('focus', soft);
+      window.removeEventListener('tasks-changed', soft);
+      window.removeEventListener('queue-changed', soft);
+      window.removeEventListener('reviews-changed', soft);
     };
   }, [uid, activeTeamId, backfill, addItems, buildTaskNotifs, buildReviewEventNotif, buildReviewCommentNotif, buildTaskCommentNotif, ensureReviewPost]);
 

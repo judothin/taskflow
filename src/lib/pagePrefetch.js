@@ -39,10 +39,11 @@ export function prefetchRoute(path, ctx) {
   const name = path.startsWith('/projects/') || path === '/dashboard' ? 'dashboard' : path.replace(/^\//, '').split(/[/?]/)[0];
   const fn = loaders[name];
   if (!fn) return;
-  // Hovering back and forth shouldn't refetch every time.
+  // Hovering back and forth shouldn't refetch every time: at most every
+  // 2 minutes (the task list is the biggest download in the app).
   const k = `${name}:${ctx.teamId}`;
   const now = Date.now();
-  if (prefetchRoute.recent[k] && now - prefetchRoute.recent[k] < 15000) return;
+  if (prefetchRoute.recent[k] && now - prefetchRoute.recent[k] < 120000) return;
   prefetchRoute.recent[k] = now;
   fn(ctx);
 }
