@@ -245,6 +245,7 @@ button.pill:active { transform: scale(0.95); }
 .pill svg { width: 13px; height: 13px; }
 .pill-mono { font-family: var(--mono); font-weight: 400; font-size: 12px; }
 .pill-level .ring { width: 18px; height: 18px; }
+.pill-done { animation: tf-bump 0.5s var(--ease-spring); }
 .pill-level.is-pulsing { animation: tf-bump 0.5s var(--ease-spring); }
 
 .ring circle { fill: none; }
@@ -421,8 +422,8 @@ button.pill:active { transform: scale(0.95); }
 /* ── Reordering the rail: every block drags; drop lines show where. ── */
 .rail-block { position: relative; display: flex; flex-direction: column; align-items: stretch; margin-bottom: 2px; flex-shrink: 0; }
 .rail-spacer { position: relative; flex: 1 1 auto; min-height: 16px; }
-.rail-block[draggable="true"], .rail-section[draggable="true"] { cursor: default; }
-.rail-section[draggable="true"]:active { cursor: grabbing; }
+.rail-block[data-drag-handle], .rail-section[data-drag-handle] { cursor: default; }
+.rail-section[data-drag-handle]:active { cursor: grabbing; }
 .rail .is-dragging { border-radius: var(--r-sm); }
 .rail .drop-before::before, .rail .drop-after::after { left: 2px; right: 6px; }
 .rail-item { position: relative; }

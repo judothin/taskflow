@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { format, formatDistanceToNowStrict } from 'date-fns';
+import { supabase, ON_NEON } from '../lib/supabase';
+import { copyText } from '../lib/events';
 import { useTeam } from '../context/TeamContext';
 import { fetchTeamMembers, cachedTeamMembers } from '../lib/teams';
 import { useProjects, PROJECT_COLORS } from '../lib/projects';
@@ -20,6 +23,8 @@ const TABS = [
   { value: 'activity', label: 'Activity' },
   { value: 'access', label: 'Project access' },
   { value: 'settings', label: 'Members & invites' },
+  // Only while people are still moving from the old sign-in.
+  ...(ON_NEON ? [{ value: 'moves', label: 'Sign-in move' }] : []),
 ];
 
 const oops = (err) => toast(err.message || 'Something went wrong', { icon: 'alert' });
@@ -223,6 +228,71 @@ function AccessPanel({ teams, projectTeams }) {
   );
 }
 
+const REMINDER = 'Hi! Ellva has moved to a new sign-in. Just sign in once with your usual email and password at https://ellva.vercel.app and your projects and tasks come with you.';
+
+/**
+ * Who has signed in since the move to Neon (their account moves over the
+ * first time they do), and who still needs to. Once everyone has, the old
+ * Supabase project can be shut off.
+ */
+function MovesPanel({ teamId, people }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    supabase.rpc('account_moves', { p_team: teamId }).then(({ data, error: err }) => {
+      if (!live) return;
+      if (err) setError(err.message); else setRows(data || []);
+    });
+    return () => { live = false; };
+  }, [teamId]);
+
+  if (error) return <p className="notice notice-error"><Icon name="alert" size={15} />{error}</p>;
+  if (!rows) return <div className="org-panel"><span className="spinner" /></div>;
+  const byId = new Map(people.map(p => [p.id, p]));
+  const list = rows
+    .map(r => ({ ...r, person: byId.get(r.user_id) }))
+    .sort((a, b) => (a.moved - b.moved) || fullName(a.person || {}).localeCompare(fullName(b.person || {})));
+  const done = list.filter(r => r.moved).length;
+  const left = list.length - done;
+  const when = (iso) => (iso ? formatDistanceToNowStrict(new Date(iso), { addSuffix: true }) : '');
+
+  return (
+    <div className="org-panel">
+      <div className="org-moves-head">
+        <div className="org-moves-count"><span className="num">{done}</span> of {list.length} moved</div>
+        <div className="org-moves-bar"><span style={{ width: `${list.length ? (done / list.length) * 100 : 0}%` }} /></div>
+      </div>
+      <p className="org-lede t-3">
+        {left
+          ? <>Everyone’s account moves over the first time they sign in to the new Ellva. <b>{left} still {left === 1 ? 'needs' : 'need'} to sign in once.</b> Keep the old Supabase project running until they have.</>
+          : <>Everyone has signed in since the move. <b>The old Supabase project can be shut off.</b></>}
+      </p>
+      {left > 0 && (
+        <button type="button" className="btn btn-sm org-moves-copy" onClick={() => copyText(REMINDER, 'Reminder copied')}>
+          <Icon name="copy" size={14} />Copy a reminder to send them
+        </button>
+      )}
+      <div className="org-access">
+        {list.map((r, i) => (
+          <div key={r.user_id} className="org-access-row org-move-row" style={{ animationDelay: `${i * 25}ms` }}>
+            <span className="org-access-proj">
+              {r.person ? <Avatar person={r.person} size={22} /> : <Icon name="user" size={16} />}
+              <span className="truncate">{r.person ? fullName(r.person) : 'Someone'}</span>
+            </span>
+            <span className="org-move-state">
+              {r.moved
+                ? <span className="tag tag-green"><Icon name="check" size={12} />Moved {r.moved_at ? format(new Date(r.moved_at), 'MMM d') : ''}</span>
+                : <span className="tag tag-gray">Not signed in yet</span>}
+              {r.moved && r.last_sign_in && <span className="t-3 org-move-seen">Last signed in {when(r.last_sign_in)}</span>}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Organization & team settings: owners and admins only (sidebar, above Settings). */
 export default function Organization() {
   const { activeTeam, activeTeamId, isAdmin } = useTeam();
@@ -254,7 +324,7 @@ export default function Organization() {
     <div className="page org">
       <PageHeader eyebrow="Organization" title={activeTeam?.name || 'Organization'} sub="Its teams, who’s on them, what everyone’s been doing, and which projects each team can see." />
       <Tabs className="org-tabs" value={tab} onChange={(v) => setParams(v === 'teams' ? {} : { tab: v }, { replace: true })} items={items} />
-      {missing && tab !== 'settings' && tab !== 'activity' && (
+      {missing && tab !== 'settings' && tab !== 'activity' && tab !== 'moves' && (
         <p className="notice notice-error"><Icon name="alert" size={15} />Teams aren’t set up in the database yet (run supabase-org-teams-migration.sql).</p>
       )}
       <div key={tab} className="org-body">
@@ -262,6 +332,7 @@ export default function Organization() {
         {tab === 'activity' && <TeamActivity />}
         {tab === 'access' && <AccessPanel teams={teams} projectTeams={projectTeams} />}
         {tab === 'settings' && <TeamSettings />}
+        {tab === 'moves' && <MovesPanel teamId={activeTeamId} people={people} />}
       </div>
     </div>
   );

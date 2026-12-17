@@ -14,13 +14,13 @@
 //        ? <div key="slot" {...drag.slot()} />
 //        : <Row key={x.id} {...drag.item(x.id)} />)}
 //
-// Unlike lib/sortable (one straight list, moved with transforms), the list
-// really re-renders in the new order while you drag, so it works for grids
-// and across groups. The task you picked up stays where it was, hidden, so
-// the browser's drag isn't cut off by its element moving.
+// Unlike lib/sortable's useSortable (one straight list, moved with
+// transforms), the list really re-renders in the new order while you drag,
+// so it works for grids and across groups. It follows the pointer itself
+// (pointerDrag), so a quick flick still lands.
 // ============================================================
 import { useLayoutEffect, useRef, useState } from 'react';
-import { lift } from './sortable';
+import { pointerDrag, noNativeDrag } from './sortable';
 
 let scopes = 0;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -43,6 +43,7 @@ export default function useTaskDrag({ groups, canMove = (a, b) => a === b, onDro
   const [drag, setDrag] = useState(null);      // { id, from, h }
   const [spot, setSpot] = useState(null);      // { group, index } among the others in that group
   const before = useRef(null);                 // rects before a reorder, for the glide
+  const moved = useRef(new Set());             // ids dragged here: they don't replay their entrance
   const live = useRef({});
   live.current = { drag, spot, groups, canMove, onDrop };
 
@@ -62,7 +63,7 @@ export default function useTaskDrag({ groups, canMove = (a, b) => a === b, onDro
     const z = zoomOf();
     nodes().forEach(el => {
       const a = was.get(el.getAttribute('data-drag-key'));
-      if (!a || el.style.display === 'none') return;
+      if (!a || el.hasAttribute('data-drag-hidden')) return;
       const b = el.getBoundingClientRect();
       const dx = (a.left - b.left) / z, dy = (a.top - b.top) / z;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
@@ -76,6 +77,7 @@ export default function useTaskDrag({ groups, canMove = (a, b) => a === b, onDro
     const cur = live.current.spot;
     if (cur && next && cur.group === next.group && cur.index === next.index) return;
     capture();
+    live.current.spot = next; // read straight away by a drop
     setSpot(next);
   };
 
@@ -86,69 +88,90 @@ export default function useTaskDrag({ groups, canMove = (a, b) => a === b, onDro
     setSpot(null);
   };
 
+  // The pointer is over a group: where among its tasks would this one go?
+  // Counts the tasks that come before the pointer, in reading order: rows
+  // above it, or to its left on its own row.
+  const zones = useRef(new Map()); // zone element id → group key
+  const over = (x, y) => {
+    const { drag: d, canMove: ok } = live.current;
+    if (!d) return;
+    const prefix = `${scope.current}:`;
+    const zoneEl = document.elementsFromPoint(x, y)
+      .map(n => n.closest?.('[data-drag-zone]'))
+      .find(z => z && z.getAttribute('data-drag-zone').startsWith(prefix));
+    if (!zoneEl) return;
+    const key = zones.current.get(zoneEl.getAttribute('data-drag-zone'));
+    if (key === undefined || !ok(d.from, key)) return;
+    const zr = zoneEl.getBoundingClientRect();
+    const els = [...zoneEl.querySelectorAll(`[data-drag-scope="${scope.current}"]`)]
+      .filter(el => el.getAttribute('data-drag-key') !== String(d.id) && el.getAttribute('data-drag-key') !== 'slot' && el.closest('[data-drag-zone]') === zoneEl);
+    let index = 0;
+    els.forEach(el => {
+      const r = layoutRect(el);
+      const list = r.width > zr.width * 0.6;
+      const beforePointer = y > r.bottom || (y >= r.top && (list ? y > r.top + r.height / 2 : x > r.left + r.width / 2));
+      if (beforePointer) index += 1;
+    });
+    move({ group: key, index });
+  };
+
+  const drop = () => {
+    const { drag: d, spot: s, groups: gs, onDrop: done } = live.current;
+    if (!d || !s) { end(); return; }
+    const others = (gs.find(g => g.key === s.group)?.ids || []).filter(x => x !== d.id);
+    const order = [...others.slice(0, s.index), d.id, ...others.slice(s.index)];
+    capture();
+    done?.({ id: d.id, from: d.from, to: s.group, order });
+    setDrag(null);
+    setSpot(null);
+  };
+
+  // Attributes, not a style: the row's own style prop would replace it.
+  // Hidden: the one being dragged (the slot stands in for it). Moved: once
+  // dropped it just appears under the settling copy, no fade-in again.
   const item = (id, group) => ({
     'data-drag-scope': scope.current,
     'data-drag-key': String(id),
-    draggable: true,
-    style: drag?.id === id ? { display: 'none' } : undefined,
-    onDragStart: (e) => {
-      if (e.target.closest?.('input, textarea, [contenteditable="true"]')) { e.preventDefault(); return; }
-      e.stopPropagation();
+    'data-drag-handle': '',
+    ...(drag?.id === id ? { 'data-drag-hidden': '' } : {}),
+    ...(moved.current.has(id) ? { 'data-drag-moved': '' } : {}),
+    onDragStart: noNativeDrag,
+    onPointerDown: (e) => {
       const el = e.currentTarget;
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', String(id));
-      lift(e, el, () => document.querySelector(`[data-drag-scope="${scope.current}"][data-drag-key="${CSS.escape(String(id))}"]`));
-      const r = el.getBoundingClientRect();
-      const ids = live.current.groups.find(g => g.key === group)?.ids || [];
-      const index = ids.filter(x => x !== id).length ? ids.indexOf(id) : 0;
-      // Hide it (and open its slot) just after: hiding the element in the
-      // dragstart itself makes the browser cancel the drag.
-      setTimeout(() => {
-        capture();
-        setDrag({ id, from: group, h: r.height / zoomOf(), w: r.width / zoomOf() });
-        setSpot({ group, index });
-      }, 0);
+      let frame = 0;
+      pointerDrag(e, {
+        el,
+        resolve: () => document.querySelector(`[data-drag-scope="${scope.current}"][data-drag-key="${CSS.escape(String(id))}"]`),
+        onStart: () => {
+          const r = el.getBoundingClientRect();
+          const ids = live.current.groups.find(g => g.key === group)?.ids || [];
+          const index = ids.filter(x => x !== id).length ? ids.indexOf(id) : 0;
+          const d = { id, from: group, h: r.height / zoomOf(), w: r.width / zoomOf() };
+          moved.current.add(id);
+          capture();
+          live.current.drag = d; live.current.spot = { group, index };
+          setDrag(d);
+          setSpot({ group, index });
+        },
+        onMove: (x, y) => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => over(x, y));
+        },
+        onEnd: (x, y, cancel) => {
+          cancelAnimationFrame(frame);
+          if (cancel) { end(); return; }
+          over(x, y);
+          drop();
+        },
+      });
     },
-    onDragEnd: end,
   });
 
-  const zone = (key) => ({
-    'data-drag-zone': `${scope.current}:${key}`,
-    onDragOver: (e) => {
-      const { drag: d, canMove: ok } = live.current;
-      if (!d || !ok(d.from, key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
-      // Count the tasks in this group that come before the pointer, in
-      // reading order: rows above it, or to its left on its own row.
-      const zoneEl = e.currentTarget;
-      const zr = zoneEl.getBoundingClientRect();
-      const els = [...zoneEl.querySelectorAll(`[data-drag-scope="${scope.current}"]`)]
-        .filter(el => el.getAttribute('data-drag-key') !== String(d.id) && el.getAttribute('data-drag-key') !== 'slot' && el.closest('[data-drag-zone]') === zoneEl);
-      const x = e.clientX, y = e.clientY;
-      let index = 0;
-      els.forEach(el => {
-        const r = layoutRect(el);
-        const list = r.width > zr.width * 0.6;
-        const beforePointer = y > r.bottom || (y >= r.top && (list ? y > r.top + r.height / 2 : x > r.left + r.width / 2));
-        if (beforePointer) index += 1;
-      });
-      move({ group: key, index });
-    },
-    onDrop: (e) => {
-      const { drag: d, spot: s, groups: gs, onDrop: done } = live.current;
-      if (!d || !s) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const others = (gs.find(g => g.key === s.group)?.ids || []).filter(x => x !== d.id);
-      const order = [...others.slice(0, s.index), d.id, ...others.slice(s.index)];
-      capture();
-      done?.({ id: d.id, from: d.from, to: s.group, order });
-      setDrag(null);
-      setSpot(null);
-    },
-  });
+  const zone = (key) => {
+    const id = `${scope.current}:${key}`;
+    zones.current.set(id, key);
+    return { 'data-drag-zone': id };
+  };
 
   /**
    * What a group shows: its tasks, the one being dragged hidden in place,

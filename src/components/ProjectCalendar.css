@@ -138,7 +138,7 @@
 }
 .pc-tray-item .truncate { flex: 1; min-width: 0; }
 .pc-tray-item:hover { background: var(--hover); }
-.pc-tray-item[draggable] { cursor: grab; }
+.pc-tray-item[data-drag-handle] { cursor: grab; }
 .pc-tray-item.is-done { opacity: 0.6; }
 .pc-tray-item.is-done .truncate { text-decoration: line-through; }
 .pc-tray-empty { padding: 18px 8px; font-size: 13px; color: var(--text-3); text-align: center; }

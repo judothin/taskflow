@@ -1,9 +1,11 @@
 // ============================================================
-// The three database changes that were written for Supabase but never run
+// The database changes that were written for Supabase but never run
 // there, applied to Neon instead:
 //   supabase-project-team-access-migration.sql   (creators pick a project's teams)
 //   supabase-asana-comment-authors-migration.sql (Asana comments keep their authors)
 //   supabase-custom-fields-migration.sql         (custom fields)
+//   supabase-task-order-migration.sql            (your own task order)
+//   supabase-section-order-migration.sql         (your own section order and project tabs)
 //
 // The Asana one is adjusted for Neon: imported_by links to Neon Auth's users
 // (neon_auth."user"), and its "filled in with you" default is added after
@@ -39,6 +41,8 @@ const steps = [
   ['Project team access', read('supabase-project-team-access-migration.sql')],
   ['Asana comment authors', asana.replace(asanaFrom, asanaTo)],
   ['Custom fields', read('supabase-custom-fields-migration.sql')],
+  ['Task order', read('supabase-task-order-migration.sql')],
+  ['Section order and project tabs', read('supabase-section-order-migration.sql')],
 ];
 
 const c = await db('dst');
@@ -47,7 +51,7 @@ try {
   for (const [name, sql] of steps) { await c.query(sql); console.log(`  ✓ ${name}`); }
   const has = async (t, col) => (await c.query('select 1 from information_schema.columns where table_schema = $1 and table_name = $2 and column_name = $3', ['public', t, col])).rowCount === 1;
   const missing = [];
-  for (const [t, col] of [['task_comments', 'imported_by'], ['projects', 'custom_fields'], ['tasks', 'custom']]) if (!(await has(t, col))) missing.push(`${t}.${col}`);
+  for (const [t, col] of [['task_comments', 'imported_by'], ['projects', 'custom_fields'], ['tasks', 'custom'], ['user_preferences', 'task_order'], ['user_preferences', 'section_order'], ['user_preferences', 'project_tabs']]) if (!(await has(t, col))) missing.push(`${t}.${col}`);
   if (missing.length) throw new Error(`missing after applying: ${missing.join(', ')}`);
   if (APPLY) { await c.query('commit'); console.log('Applied the three changes to Neon.'); }
   else { await c.query('rollback'); console.log('Trial run: all three apply cleanly. Undone; run with --apply for real.'); }

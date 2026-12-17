@@ -1502,6 +1502,8 @@
   border: 1px dashed color-mix(in srgb, var(--text) 18%, transparent);
   pointer-events: none;
 }
-.table .tf-drop-slot { border-radius: var(--r-sm); margin: 2px 0; }
-[data-drag-scope][draggable="true"] { cursor: grab; }
-[data-drag-scope][draggable="true"]:active { cursor: grabbing; }
+.table .tf-drop-slot { border-radius: var(--r-sm); margin: 0; } /* same height as the row it stands in for: nothing jumps on pick-up */
+[data-drag-scope][data-drag-hidden] { display: none !important; }
+[data-drag-scope][data-drag-moved] { animation: none !important; }
+[data-drag-scope][data-drag-handle] { cursor: grab; }
+[data-drag-scope][data-drag-handle]:active { cursor: grabbing; }

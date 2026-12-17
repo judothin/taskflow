@@ -7,7 +7,7 @@
 // Without it they go to Supabase Storage, as before. Files already in
 // Supabase keep working either way, and can still be deleted.
 // ============================================================
-import { supabase } from './supabase';
+import { supabase, ON_NEON } from './supabase';
 
 const BUCKET = 'task-images';
 const SUPABASE_MARK = `/storage/v1/object/public/${BUCKET}/`;
@@ -25,9 +25,23 @@ export function fileRefOf(url) {
   return null;
 }
 
+// On Neon the file server checks a signed token (a JWT) against Neon
+// Auth's keys. The client's session may only hold its plain session id, so
+// when it isn't a JWT, ask Neon Auth for one (it signs it for this session).
+const NEON_AUTH_URL = (process.env.REACT_APP_NEON_AUTH_URL || '').replace(/\/+$/, '');
+const isJwt = (t) => typeof t === 'string' && t.split('.').length === 3;
+async function neonJwt() {
+  try {
+    const r = await fetch(`${NEON_AUTH_URL}/token`, { credentials: 'include' });
+    const j = r.ok ? await r.json() : null;
+    return isJwt(j?.token) ? j.token : null;
+  } catch { return null; }
+}
+
 async function authHeader() {
   const { data } = await supabase.auth.getSession();
-  const token = data?.session?.access_token;
+  let token = data?.session?.access_token;
+  if (ON_NEON && token && !isJwt(token)) token = (await neonJwt()) || token;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 

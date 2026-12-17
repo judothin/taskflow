@@ -83,6 +83,8 @@
 .tt-group-head { animation: tt-in 0.36s var(--ease-out) backwards; }
 .tt-intro .tt-rows > .table-row { animation-delay: calc(var(--i, 0) * 22ms + 30ms); }
 .tt-intro .tt-cards > .tt-card { animation-name: tt-card-in; animation-duration: 0.46s; animation-delay: calc(var(--i, 0) * 32ms + 30ms); }
+.tt-rows > .table-row[data-still],
+.tt-cards > .tt-card[data-still] { animation: none; }
 @keyframes tt-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes tt-card-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
 /* Hover: the row's title nudges along a touch. */

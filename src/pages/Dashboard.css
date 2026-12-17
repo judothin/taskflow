@@ -8,6 +8,12 @@
 }
 .db-focus { padding: 50px var(--page-pad) 52px; border-right: 1px solid var(--border); min-width: 0; }
 .db-month { padding: 52px var(--page-pad) 44px 46px; min-width: 0; }
+/* On Home the month column is as tall as your focus beside it: the bar
+   chart takes whatever height is spare, so there's never a gap under the
+   tiles. (The Dashboard tab's chart keeps its fixed height.) */
+.db-top .db-month { display: flex; flex-direction: column; }
+.db-top .db-chart { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 150px; }
+.db-top .db-bars { flex: 1 1 auto; height: auto; min-height: 116px; max-height: 340px; }
 
 /* ── Focus ── */
 .db-headline {
@@ -61,6 +67,17 @@
 .db-x { opacity: 0; transition: opacity var(--dur-1) ease, background-color var(--dur-1) ease; }
 .db-frow:hover .db-x, .db-x:focus-visible { opacity: 1; }
 @media (hover: none) { .db-x, .db-grip { opacity: 1; } }
+/* Home's Up next is a compact list under your Now. */
+.db-top .db-sub-head { margin: 26px 0 8px; }
+.db-top .db-frow { gap: 10px; padding: 7px 0; }
+.db-top .db-fnum { width: 14px; font-size: 11px; }
+.db-top .db-fmain { gap: 1px; padding: 0; }
+.db-top .db-ftitle { font-size: 14px; }
+.db-top .db-frow .db-meta { font-size: 12px; }
+.db-top .db-frow .db-thumb { width: 34px; height: 24px; }
+.db-top .db-factions .btn { height: 28px; padding: 0 11px; font-size: 12.5px; }
+.db-top .db-factions .btn:not(.btn-ghost) { min-width: 54px; }
+.db-top .db-factions .btn-icon { width: 28px; padding: 0; }
 
 .db-now { display: flex; flex-direction: column; gap: 28px; margin-top: 18px; }
 .db-now-item { animation: tf-rise 0.5s var(--ease-out) both; }
@@ -229,20 +246,7 @@ button.db-fadd:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(-
   animation: tf-grow-y 0.6s var(--ease-spring) both;
   transition: filter var(--dur-1) ease, transform var(--dur-2) var(--ease-spring);
 }
-/* Hover: a quick, soft jelly wobble from the bar's base. The grow
-   animation stays first in the list so it isn't replayed. */
-.db-bar-slot.is-hover .db-bar {
-  filter: brightness(1.12);
-  animation: tf-grow-y 0.6s var(--ease-spring) both, db-jelly 0.6s linear;
-}
-@keyframes db-jelly {
-  0%   { transform: scale(1, 1); }
-  22%  { transform: scale(1.14, 0.9); }
-  42%  { transform: scale(0.92, 1.08); }
-  60%  { transform: scale(1.05, 0.97); }
-  78%  { transform: scale(0.98, 1.015); }
-  100% { transform: scale(1, 1); }
-}
+.db-bar-slot.is-hover .db-bar { filter: brightness(1.12); }
 .db-bar-empty { width: 100%; height: 2px; border-radius: 1px; background: var(--border-strong); }
 .db-bar-empty.is-future { background: var(--border); }
 .db-bar-slot.is-today .db-bar-empty { background: var(--text); height: 2px; }
@@ -286,12 +290,52 @@ button.db-fadd:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(-
   border-top-color: var(--ink);
 }
 @media (prefers-reduced-motion: reduce) {
-  .db-bar-slot.is-hover .db-bar { animation: tf-grow-y 0.6s var(--ease-spring) both; }
   .db-tip-pos { transition: none; }
   .db-tip, .db-tip.is-on { transition: opacity 0.12s ease; transform: none; }
 }
 .db-axis { position: relative; display: flex; justify-content: space-between; margin-top: 10px; font-size: 11px; color: var(--text-3); }
 .db-axis-today { position: absolute; transform: translateX(-50%); }
+
+/* ── Under the month chart: done today, total, daily average ── */
+.db-stats { margin-top: 30px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.db-stat {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 16px 16px 14px; border-radius: var(--r-lg, 14px);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  animation: tf-rise-sm var(--dur-3) var(--ease-out) both;
+}
+.db-stat-n { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; color: var(--text); animation: tf-bump 0.5s var(--ease-spring); }
+.db-stat svg, .db-week { margin-top: auto; }
+/* Done today: a 24-hour ring. */
+.db-ring { width: 72px; height: 72px; align-self: flex-end; margin-top: -6px; overflow: visible; }
+.db-ring-track { fill: none; stroke: color-mix(in srgb, var(--text) 9%, transparent); stroke-width: 7; }
+.db-ring-seg { fill: none; stroke: var(--chart); stroke-width: 7; animation: db-ring-in 0.5s var(--ease-out) both; }
+@keyframes db-ring-in { from { opacity: 0; } }
+.db-ring-hand { stroke: var(--text-2); stroke-width: 1.6; stroke-linecap: round; }
+.db-ring-pin { fill: var(--text); }
+/* Total: the running total, climbing. */
+.db-climb { width: 100%; height: 56px; overflow: visible; animation: db-wipe 1.1s var(--ease-out) both; }
+@keyframes db-wipe { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px -10px -10px 0); } }
+.db-climb-line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.db-climb-dot { fill: var(--chart); stroke: var(--bg, #000); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* Daily average: your week. */
+.db-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; height: 64px; }
+.db-week-day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.db-week-bar { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.db-week-bar > span { width: 100%; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--chart) 45%, transparent); transform-origin: bottom; animation: tf-grow-y 0.6s var(--ease-spring) both; }
+.db-week-day.is-today .db-week-bar > span { background: var(--chart); }
+.db-week-l { font-size: 10px; color: var(--text-3); }
+.db-week-day.is-today .db-week-l { color: var(--text); }
+/* Hovering the tiles' charts (tooltip: .db-tip, shared with the month chart). */
+.db-stat { position: relative; }
+.db-ring, .db-climb, .db-week { cursor: default; }
+.db-ring-seg.is-on { opacity: 1 !important; stroke-width: 9; }
+.db-climb-rule { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.db-week-day.is-on .db-week-bar > span { filter: brightness(1.25); }
+.db-week-day.is-on .db-week-l { color: var(--text); }
+@media (max-width: 600px) { .db-stats { gap: 8px; } .db-stat { padding: 12px 10px 10px; } .db-stat-n { font-size: 23px; } .db-ring { width: 58px; height: 58px; } }
+@media (prefers-reduced-motion: reduce) { .db-stat, .db-ring-seg, .db-climb, .db-week-bar > span { animation: none; } }
 
 .db-ins {
   display: grid;

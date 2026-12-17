@@ -117,3 +117,14 @@
 .tpg-team .tpg-name { flex: 1; min-width: 0; text-align: left; }
 /* "5 people →" stays on one line. */
 .tpg-team .tpg-count { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; font-size: 13px; font-weight: 400; }
+
+/* Sign-in move */
+.org-moves-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.org-moves-count { font-size: 15px; color: var(--text-2); white-space: nowrap; }
+.org-moves-count .num { font-size: 26px; font-weight: 600; color: var(--text); margin-right: 4px; }
+.org-moves-bar { flex: 1; max-width: 320px; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.org-moves-bar span { display: block; height: 100%; border-radius: inherit; background: var(--success); transform-origin: left; animation: tf-grow-x 0.7s var(--ease-spring) both; }
+.org-moves-copy { margin: 4px 0 18px; }
+.org-move-state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.org-move-state .tag { display: inline-flex; align-items: center; gap: 4px; }
+.org-move-seen { font-size: 13px; }

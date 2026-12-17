@@ -28,7 +28,7 @@ function neonClient() {
   });
   // Live updates: polled from a change log (lib/neonLive), not Supabase Realtime.
   const channels = new Set();
-  client.channel = (name) => { const ch = liveChannel(client, name); channels.add(ch); return ch; };
+  client.channel = (name, opts) => { const ch = liveChannel(client, name, opts); channels.add(ch); return ch; };
   client.removeChannel = (ch) => { channels.delete(ch); return ch?.unsubscribe?.() || Promise.resolve('ok'); };
   client.removeAllChannels = () => Promise.all([...channels].map(ch => client.removeChannel(ch)));
   client.getChannels = () => [...channels];

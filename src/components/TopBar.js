@@ -9,6 +9,7 @@ import { useThemeCustomization } from '../context/ThemeCustomizationContext';
 import { useHeaderActions } from '../context/HeaderActionsContext';
 import { useNotifications } from '../context/NotificationContext';
 import { userXpToNext } from '../lib/xp';
+import { useDoneToday } from '../lib/doneToday';
 import { openSearch, OPEN_NOTIFICATIONS } from '../lib/events';
 import NotificationPopout from './NotificationCenter';
 import { hotkeyLabel } from '../lib/hotkeys';
@@ -85,6 +86,19 @@ export function LevelPill() {
       </svg>
       Lv {level}
       {gain && <span key={gain.k} className="xp-float" onAnimationEnd={() => setGain(null)}>+{gain.n} XP</span>}
+    </span>
+  );
+}
+
+/** "12 today": the tasks and subtasks you finished today. */
+export function DoneTodayPill() {
+  const { user, profile } = useAuth();
+  const { activeTeamId } = useTeam();
+  const n = useDoneToday(user?.id, fullName(profile), activeTeamId);
+  if (n == null) return null;
+  return (
+    <span key={n} className="pill pill-mono pill-done" title={`You finished ${n} task${n === 1 ? '' : 's'} and subtasks today`}>
+      <Icon name="check" size={13} />{n} today
     </span>
   );
 }
@@ -262,6 +276,7 @@ export default function TopBar() {
         <span className="topbar-date">{format(new Date(), 'EEE d MMM')}</span>
         {actions && <div className="topbar-actions">{actions}</div>}
         <span className="topbar-sep" />
+        <DoneTodayPill />
         <LevelPill />
         <span className="hide-phone"><TenurePill /></span>
         <button type="button" className="topbar-icon hide-phone" onClick={openSearch} aria-label="Search" title="Search (/)">

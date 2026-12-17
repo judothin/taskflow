@@ -22,8 +22,19 @@ const ANON = process.env.REACT_APP_SUPABASE_ANON_KEY;
 
 // info: { count, teamId, sample: [first few lines] }
 export async function announceScan(uid, info) {
-  // Supabase's realtime only; Neon has none of its own (see lib/supabase).
-  if (!uid || !SB_URL || !ANON || ON_NEON) return;
+  if (!uid) return;
+  // On Neon: a signal only you can read (scripts/neon-copy/signals.mjs),
+  // which your other open Ellvas pick up on their next live poll.
+  if (ON_NEON) {
+    try {
+      await supabase.from('live_signals').insert({
+        topic: scanTopic(uid), event: SCAN_EVENT,
+        payload: { ...info, from: TAB_ID, at: new Date().toISOString() },
+      });
+    } catch { /* a missed notice is harmless */ }
+    return;
+  }
+  if (!SB_URL || !ANON) return;
   try {
     const { data: { session } } = await supabase.auth.getSession();
     await fetch(`${SB_URL}/realtime/v1/api/broadcast`, {

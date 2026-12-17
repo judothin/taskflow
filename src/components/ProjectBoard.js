@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useStillOnSwap from '../lib/useStillOnSwap';
 import useAutoFlip from '../lib/useAutoFlip';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -41,13 +42,14 @@ function Cover({ url }) {
   );
 }
 
-function Card({ t, users, dragProps, onPatch, locked = false, img = null, index = 0, col = 0 }) {
+function Card({ t, users, dragProps, onPatch, locked = false, img = null, still, index = 0, col = 0 }) {
   const { done, total } = subtaskProgress(asSubtasks(t.subtasks));
   const page = pageLabel(t.page);
   const isDone = t.status === 'completed';
   return (
     <div
       {...(locked ? {} : dragProps)}
+      {...still}
       data-task-id={t.id}
       className={`pb-card ${img ? 'has-cover' : ''} ${isDone ? 'is-done' : ''}`}
       style={{ '--i': Math.min(index, 10), '--ci': col }}
@@ -191,6 +193,8 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
   // cards that change place (a move, someone else's edit) glide there.
   const flipRef = useRef(null);
   const setBoard = useCallback((el) => { boardRef(el); flipRef.current = el; }, [boardRef]);
+  // Another project's cards show at once rather than all flashing in again.
+  const still = useStillOnSwap(open.map(t => t.id));
   useAutoFlip(flipRef, COLUMNS.map(c => `${c.key}=${(byCol[c.key] || []).map(t => t.id).join(',')}`).join('|'));
   const [intro, setIntro] = useState(true);
   useEffect(() => { const id = setTimeout(() => setIntro(false), 1400); return () => clearTimeout(id); }, []);
@@ -242,6 +246,7 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
               {drag.layout(c.key, list.map(t => t.id)).map((x, i) => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = list.find(y => y.id === x.id); return (
                 <Card
                   key={t.id}
+                  still={still(t.id)}
                   t={t}
                   users={users}
                   dragProps={drag.item(t.id, c.key)}

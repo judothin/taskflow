@@ -90,6 +90,7 @@
    column by column (--ci) and down each column (--i). Cards that change
    place glide (lib/useAutoFlip). Hover lifts a card a little. */
 .pb-card { animation: pb-card-in 0.34s var(--ease-out) backwards; }
+.pb-card[data-still] { animation: none; }
 .pb-intro .pb-card { animation-duration: 0.48s; animation-delay: calc(var(--ci, 0) * 55ms + var(--i, 0) * 38ms + 90ms); }
 @keyframes pb-card-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
 .pb-card:hover { transform: translateY(-2px); }

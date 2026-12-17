@@ -207,7 +207,7 @@ export function MonthInsights({ completed, month, ready, doneToday }) {
 
 
 /** The chart's one tooltip: an outer box that moves, an inner that fades. */
-const ChartTip = React.forwardRef(function ChartTip({ open, text }, ref) {
+export const ChartTip = React.forwardRef(function ChartTip({ open, text }, ref) {
   return (
     <span ref={ref} className="db-tip-pos" aria-hidden={!open}>
       <span className={`db-tip ${open ? 'is-on' : ''}`}>{text}</span>

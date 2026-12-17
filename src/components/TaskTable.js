@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import useStillOnSwap from '../lib/useStillOnSwap';
 import useAutoFlip from '../lib/useAutoFlip';
 import { FieldDisplay } from './CustomFields';
 import { fieldValue } from '../lib/customFields';
@@ -154,12 +155,13 @@ export function CardImage({ src, eager, className = '' }) {
 }
 
 /** One task as a card (the Cards view). */
-function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img, dragProps, index = 0 }) {
+function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img, dragProps, still, index = 0 }) {
   const { done: subDone, total } = subtaskProgress(t.subtasks);
   const page = pageLabel(t.page);
   return (
     <div
       {...dragProps}
+      {...still}
       data-task-id={t.id}
       className={`tt-card ${selected ? 'is-selected' : ''} ${done ? 'is-done' : ''}`}
       style={{ '--i': Math.min(index, 16) }}
@@ -351,6 +353,8 @@ export default function TaskTable({
   useAutoFlip(rootRef, `${groupBy}:${view}:` + groups.map(g => `${g.key}=${g.tasks.map(t => t.id).join(',')}`).join('|'));
   const [intro, setIntro] = useState(true);
   useEffect(() => { const id = setTimeout(() => setIntro(false), 1200); return () => clearTimeout(id); }, []);
+  // A whole new list (another project) shows at once, not row by row.
+  const still = useStillOnSwap(groups.flatMap(g => g.tasks.map(t => t.id)));
 
   const lead = (t) => (select ? (
     <input
@@ -390,6 +394,7 @@ export default function TaskTable({
               {(canDrag ? drag.layout(g.key, g.tasks.map(x => x.id)) : g.tasks.map(x => ({ id: x.id }))).map((x, i) => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = byId.get(x.id); return (
                 <TaskCard
                   key={t.id}
+                  still={still(t.id)}
                   t={t}
                   dragProps={canDrag ? drag.item(t.id, g.key) : undefined}
                   eager={i < 40}
@@ -411,6 +416,7 @@ export default function TaskTable({
                   key={t.id}
                   {...(canDrag ? drag.item(t.id, g.key) : {})}
                   data-task-id={t.id}
+                  {...still(t.id)}
                   className={`table-row ${select?.ids.has(t.id) ? 'is-selected' : ''} ${justDone.has(t.id) ? 'is-done' : ''}`}
                   style={{ '--i': Math.min(i, 16) }}
                   role="button"

@@ -9,6 +9,7 @@ import { statusInfo } from '../lib/sections';
 import { setTaskDue } from '../lib/dueDates';
 import { assigneesOf } from '../lib/assignees';
 import { Avatar, Icon } from '../ui';
+import { pointerDrag, noNativeDrag } from '../lib/sortable';
 import './ProjectCalendar.css';
 
 // ============================================================
@@ -55,20 +56,20 @@ function layWeek(tasks, days) {
   return items;
 }
 
-function Chip({ it, onDragStart, onDragEnd, dragging }) {
+function Chip({ it, onGrab, dragging }) {
   const { t } = it;
   const s = statusInfo(t);
   const done = t.status === 'completed';
   return (
     <button
       type="button"
-      draggable
+      data-drag-handle=""
       className={`pc-chip ${it.to > it.from ? 'is-range' : ''} ${done ? 'is-done' : ''} ${it.cutStart ? 'cut-start' : ''} ${it.cutEnd ? 'cut-end' : ''} ${dragging ? 'is-dragging' : ''}`}
       style={{ gridColumn: `${it.from + 1} / ${it.to + 2}`, gridRow: it.lane + 2, '--sec': s.color }}
       onClick={() => openTask(t)}
       onContextMenu={(e) => openTaskMenu(e, t)}
-      onDragStart={(e) => onDragStart(e, t)}
-      onDragEnd={onDragEnd}
+      onPointerDown={(e) => onGrab(e, t)}
+      onDragStart={noNativeDrag}
       title={`${taskTitle(t)} · ${s.label}`}
     >
       <i className="pc-dot" aria-hidden="true" />
@@ -112,31 +113,23 @@ export default function ProjectCalendar({ tasks, users = [], projectId, loading 
     const el = document.elementsFromPoint(x, y).find(n => n.dataset && n.dataset.pcDay);
     return el ? el.dataset.pcDay : null;
   };
-  const onDragStart = (e, t) => {
+  // Press and move a task (lib/sortable's pointerDrag), let go on a day.
+  const onGrab = (e, t) => {
     const s = spanOf(t);
     const grabbed = dayAt(e.clientX, e.clientY);
     // A range keeps its length, and the day you grabbed it by follows the pointer.
     const offset = s && grabbed ? Math.max(0, differenceInCalendarDays(parseISO(grabbed), parseISO(s.start))) : 0;
     const len = s ? differenceInCalendarDays(parseISO(s.end), parseISO(s.start)) : 0;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(t.id));
-    setMore(null);
-    requestAnimationFrame(() => setDrag({ id: t.id, offset, len }));
+    pointerDrag(e, {
+      el: e.currentTarget,
+      onStart: () => { setMore(null); const d = { id: t.id, offset, len }; dragRef.current = d; setDrag(d); },
+      onMove: (x, y) => { const d = dayAt(x, y); setOver(o => (o === d ? o : d)); },
+      onEnd: (x, y, cancel) => { if (!cancel) dropOn(dayAt(x, y)); dragRef.current = null; setDrag(null); setOver(null); },
+    });
   };
-  const onDragEnd = () => { setDrag(null); setOver(null); };
-  const onDragOver = (e) => {
-    if (!dragRef.current) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    const d = dayAt(e.clientX, e.clientY);
-    if (d !== over) setOver(d);
-  };
-  const onDrop = (e) => {
+  const dropOn = (target) => {
     const d = dragRef.current;
     if (!d) return;
-    e.preventDefault();
-    const target = dayAt(e.clientX, e.clientY);
-    setDrag(null); setOver(null);
     const t = tasks.find(x => x.id === d.id);
     if (!t || !target) return;
     const start = addDays(parseISO(target), -d.offset);
@@ -155,7 +148,7 @@ export default function ProjectCalendar({ tasks, users = [], projectId, loading 
   const dayTasks = (key) => shown.filter(t => { const s = spanOf(t); return s && s.start <= key && s.end >= key; });
 
   return (
-    <div className={`pc ${drag ? 'is-dragging' : ''}`} onDragOver={onDragOver} onDrop={onDrop}>
+    <div className={`pc ${drag ? 'is-dragging' : ''}`}>
       <div className="pc-head">
         <h2 className="pc-month">{format(month, 'MMMM')} <span>{format(month, 'yyyy')}</span></h2>
         <div className="pc-nav">
@@ -205,7 +198,7 @@ export default function ProjectCalendar({ tasks, users = [], projectId, loading 
                   );
                 })}
                 {items.filter(it => it.lane < LANES).map(it => (
-                  <Chip key={it.t.id} it={it} onDragStart={onDragStart} onDragEnd={onDragEnd} dragging={drag?.id === it.t.id} />
+                  <Chip key={it.t.id} it={it} onGrab={onGrab} dragging={drag?.id === it.t.id} />
                 ))}
                 {hidden.map((n, i) => n > 0 && (
                   <button
@@ -227,10 +220,10 @@ export default function ProjectCalendar({ tasks, users = [], projectId, loading 
             <div className="pc-tray-list">
               {undated.map(t => (
                 <button
-                  key={t.id} type="button" draggable className={`pc-tray-item ${drag?.id === t.id ? 'is-dragging' : ''}`}
+                  key={t.id} type="button" data-drag-handle="" className={`pc-tray-item ${drag?.id === t.id ? 'is-dragging' : ''}`}
                   style={{ '--sec': statusInfo(t).color }}
                   onClick={() => openTask(t)} onContextMenu={(e) => openTaskMenu(e, t)}
-                  onDragStart={(e) => onDragStart(e, t)} onDragEnd={onDragEnd}
+                  onPointerDown={(e) => onGrab(e, t)} onDragStart={noNativeDrag}
                 >
                   <i className="pc-dot" aria-hidden="true" />
                   <span className="truncate">{taskTitle(t)}</span>

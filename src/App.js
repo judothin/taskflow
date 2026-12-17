@@ -6,7 +6,6 @@ import { PetProvider } from './context/PetContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ThemeCustomizationProvider } from './context/ThemeCustomizationContext';
-import WeatherLayer from './components/WeatherLayer';
 import { openTask } from './lib/events';
 import './styles';
 
@@ -177,7 +176,6 @@ export default function App() {
                 <NotificationProvider>
                   <TabFirstLoadRedirect />
                   <AppRoutes />
-                  <WeatherLayer />
                 </NotificationProvider>
               </ThemeCustomizationProvider>
             </PetProvider>

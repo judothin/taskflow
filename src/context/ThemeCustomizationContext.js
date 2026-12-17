@@ -8,7 +8,7 @@ import {
   cacheBackgroundImage, clearBgCache,
 } from '../lib/themeColors';
 import { fetchUserPrefs, saveUserPrefs, saveUserPrefsDebounced } from '../lib/userPrefs';
-import { THEME_KEYS, THEME_PRESETS, pickLook } from '../lib/themePresets';
+import { THEME_KEYS, THEME_PRESETS, DEFAULT_PRESET, pickLook } from '../lib/themePresets';
 import themeTransition from '../lib/themeTransition';
 
 // Sets light/dark on <html> straight away, so a transition's snapshot of
@@ -24,6 +24,8 @@ const MAX_BACKGROUNDS = 10;
 // light or dark setting, wallpaper and all, following it as it changes.
 // Shown only; nothing is saved.
 const systemDark = () => !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+// Signed in but never picked a look: the default preset (shown, not saved).
+const defaultLook = () => pickLook(THEME_PRESETS.find(p => p.id === DEFAULT_PRESET)?.look);
 const signedOutLook = () => pickLook(THEME_PRESETS.find(p => p.id === (systemDark() ? 'dark' : 'light'))?.look);
 
 const Ctx = createContext({});
@@ -64,15 +66,25 @@ export function ThemeCustomizationProvider({ children }) {
       return () => { mq?.removeEventListener('change', show); clearThemeColors(); };
     }
     let cancelled = false;
-    const cached = clean(loadThemeCache(uid));
+    const cachedRaw = clean(loadThemeCache(uid));
+    const cached = Object.keys(cachedRaw).length ? cachedRaw : defaultLook();
     setColors(cached);
     applyThemeColors(cached);
+    if (cached.background) cacheBackgroundImage(cached.background);
     // Your own light/dark straight away (signed out followed the device).
     if (cached.mode) setMode(normalizeMode(cached.mode));
     (async () => {
       const prefs = await fetchUserPrefs(uid);
       if (cancelled) return;
-      if (prefs && prefs.theme_colors && typeof prefs.theme_colors === 'object') {
+      const has = prefs && prefs.theme_colors && typeof prefs.theme_colors === 'object' && Object.keys(clean(prefs.theme_colors)).length;
+      if (!has && prefs) {
+        // Never picked one: Forest, until they do.
+        const look = defaultLook();
+        setColors(look);
+        applyThemeColors(look);
+        if (look.mode) setMode(normalizeMode(look.mode));
+        if (look.background) cacheBackgroundImage(look.background);
+      } else if (has) {
         const remote = clean(prefs.theme_colors);
         setColors(remote);
         applyThemeColors(remote);

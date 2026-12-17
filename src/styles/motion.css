@@ -147,6 +147,16 @@
 
 /* Page entrance — the outlet replays this on each navigation (Layout). */
 .page-enter { animation: tf-page-in 0.38s var(--ease-out) both; }
+/* Project to project (Layout): a short fade from most of the way there, and
+   none of the view's or its rows' and cards' own entrances. */
+.page-swap { animation: tf-page-swap 0.16s ease-out both; }
+@keyframes tf-page-swap { from { opacity: 0.6; } }
+.page-swap .ph-view, .page-swap .stagger > *, .page-swap .anim-rise,
+.page-swap .table-row, .page-swap .tt-card, .page-swap .tt-group-head,
+.page-swap .pb-col, .page-swap .pb-card, .page-swap .pg-sec,
+.page-swap .pc-cal, .page-swap .pc-chip, .page-swap .pc-tray,
+.page-swap .db-now-item, .page-swap .db-detail { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .page-swap { animation: none; } }
 
 /* ── Theme switching (lib/themeTransition) ── */
 /* The new look is revealed in a growing circle over a still of the old one. */

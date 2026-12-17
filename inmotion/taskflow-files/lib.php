@@ -71,11 +71,12 @@ function neon_keys($fresh = false) {
 // null if it isn't one (so the Supabase check gets it).
 function neon_user($token) {
   global $CONFIG;
-  if (empty($CONFIG['neon_auth_url']) || !function_exists('sodium_crypto_sign_verify_detached')) return null;
+  if (empty($CONFIG['neon_auth_url'])) return null;
   $parts = explode('.', $token);
   if (count($parts) !== 3) return null;
   $head = json_decode(b64url_decode($parts[0]), true);
   if (!is_array($head) || ($head['alg'] ?? '') !== 'EdDSA') return null;
+  if (!function_exists('sodium_crypto_sign_verify_detached')) return neon_user_via_api($token, $parts);
   $find = function ($keys) use ($head) {
     foreach ($keys as $k) if (($k['kty'] ?? '') === 'OKP' && ($k['crv'] ?? '') === 'Ed25519' && (!isset($head['kid']) || ($k['kid'] ?? null) === $head['kid'])) return $k;
     return null;
@@ -89,6 +90,30 @@ function neon_user($token) {
   return ['id' => $claims['sub'], 'email' => $claims['email'] ?? null];
 }
 
+// Without PHP's sodium extension (some hosts don't offer it), Neon checks
+// the token: its Data API verifies the signature and expiry on every request
+// and answers 401 to anything forged, altered or expired. Its address sits
+// next to Neon Auth's (…neonauth…/db/auth → …apirest…/db/rest/v1), or set
+// neon_data_api_url in config.php. A yes is remembered for five minutes.
+function neon_user_via_api($token, $parts) {
+  global $CONFIG;
+  $claims = json_decode(b64url_decode($parts[1]), true);
+  if (!is_array($claims) || empty($claims['sub']) || (isset($claims['exp']) && $claims['exp'] < time())) return false;
+  $user = ['id' => $claims['sub'], 'email' => $claims['email'] ?? null];
+  $cache = sys_get_temp_dir() . '/ellva-neon-ok-' . hash('sha256', $token);
+  if (is_file($cache) && filemtime($cache) > time() - 300) return $user;
+  $api = $CONFIG['neon_data_api_url'] ?? '';
+  if (!$api) $api = preg_replace(['~\.neonauth\.~', '~/auth/?$~'], ['.apirest.', '/rest/v1'], rtrim($CONFIG['neon_auth_url'], '/'));
+  $ch = curl_init(rtrim($api, '/') . '/profiles?select=id&limit=1');
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token]]);
+  curl_exec($ch);
+  $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  curl_close($ch);
+  if ($code === 200) { @touch($cache); return $user; }
+  if ($code === 401 || $code === 403) return false;
+  reply(502, ['error' => "Couldn't reach Neon to check your sign-in. Try again in a moment."]);
+}
+
 // The signed-in Ellva user, from a Neon Auth token or asked of Supabase
 // itself, or null for a guest. A token that is present but not accepted is
 // refused outright.
@@ -98,6 +123,13 @@ function current_user() {
   if (!preg_match('/^Bearer\s+(\S+)$/', $auth, $m)) return null;
   $neon = neon_user($m[1]);
   if (is_array($neon)) return $neon;
+  // A Neon sign-in this server can't check yet: say why, not "expired".
+  if ($neon === null) {
+    $head = json_decode(b64url_decode(explode('.', $m[1])[0] ?? ''), true);
+    if (is_array($head) && ($head['alg'] ?? '') === 'EdDSA') {
+      reply(500, ['error' => "The file server can't check Neon sign-ins yet: set neon_auth_url in its config.php."]);
+    }
+  }
   if ($neon === false || empty($CONFIG['supabase_url'])) reply(401, ['error' => 'Your session has expired. Sign in again.']);
   $ch = curl_init(rtrim($CONFIG['supabase_url'], '/') . '/auth/v1/user');
   curl_setopt_array($ch, [

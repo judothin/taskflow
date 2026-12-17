@@ -10,6 +10,7 @@ import { thumbUrl, thumbWidth, thumbFailed, useThumbsWorking } from '../lib/thum
 import { assigneesOf } from '../lib/assignees';
 import { Avatar, Icon, shortDate } from '../ui';
 import { useMoveTask } from './ProjectBoard';
+import { pointerDrag, noNativeDrag } from '../lib/sortable';
 import './ProjectGallery.css';
 
 // ============================================================
@@ -55,7 +56,7 @@ function TileImage({ url }) {
   );
 }
 
-function Tile({ t, img, users, onDragStart, onDragEnd, dragging }) {
+function Tile({ t, img, users, onGrab, dragging }) {
   const { done, total } = subtaskProgress(asSubtasks(t.subtasks));
   const people = assigneesOf(t).map(id => users.find(u => u.id === id)).filter(Boolean);
   return (
@@ -64,9 +65,9 @@ function Tile({ t, img, users, onDragStart, onDragEnd, dragging }) {
       data-task-id={t.id}
       role="button"
       tabIndex={0}
-      draggable
-      onDragStart={(e) => onDragStart(e, t)}
-      onDragEnd={onDragEnd}
+      data-drag-handle=""
+      onPointerDown={(e) => onGrab(e, t)}
+      onDragStart={noNativeDrag}
       onClick={() => openTask(t)}
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
       onContextMenu={(e) => openTaskMenu(e, t)}
@@ -106,27 +107,20 @@ export default function ProjectGallery({ tasks, users, loading, onPatch, project
   const open = useMemo(() => tasks.filter(t => t.status !== 'completed'), [tasks]);
   const commentImages = useCommentImages(open);
 
-  const onDragStart = (e, t) => {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/x-task-id', t.id);
-    setDragId(t.id);
-  };
-  const onDragEnd = () => { setDragId(null); setOver(null); };
-  const zone = (key) => ({
-    onDragOver: (e) => {
-      if (!dragId) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      if (over !== key) setOver(key);
-    },
-    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => (o === key ? null : o)); },
-    onDrop: (e) => {
-      e.preventDefault();
-      const id = e.dataTransfer.getData('text/x-task-id') || dragId;
+  // Press and move a tile (lib/sortable's pointerDrag), let go on a section.
+  const sectionAt = (x, y) => document.elementsFromPoint(x, y)
+    .map(n => n.closest?.('[data-pg-zone]')).find(Boolean)?.getAttribute('data-pg-zone') ?? null;
+  const onGrab = (e, t) => pointerDrag(e, {
+    el: e.currentTarget,
+    onStart: () => setDragId(t.id),
+    onMove: (x, y) => { const k = sectionAt(x, y); setOver(o => (o === k ? o : k)); },
+    onEnd: (x, y, cancel) => {
+      const k = cancel ? null : sectionAt(x, y);
       setDragId(null); setOver(null);
-      if (id) move(id, key);
+      if (k != null) move(t.id, k);
     },
   });
+  const zone = (key) => ({ 'data-pg-zone': key });
 
   if (loading) {
     return (
@@ -180,7 +174,7 @@ export default function ProjectGallery({ tasks, users, loading, onPatch, project
                 {list.map(t => (
                   <Tile
                     key={t.id} t={t} users={users} img={taskImageOf(t, commentImages)}
-                    onDragStart={onDragStart} onDragEnd={onDragEnd} dragging={dragId === t.id}
+                    onGrab={onGrab} dragging={dragId === t.id}
                   />
                 ))}
                 {!list.length && <p className="pg-empty t-4">{over === c.key ? `Drop to move it to ${c.label}` : 'Nothing here yet.'}</p>}

@@ -27,7 +27,7 @@ import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { CardImage } from '../components/TaskTable';
 import { warmImages } from '../lib/warmImages';
 import './Review.css';
-import { lift } from '../lib/sortable';
+import { pointerDrag, noNativeDrag } from '../lib/sortable';
 
 // ══════════════════════════════════════════════════════════════
 // Ready for review (with Go Live folded in)
@@ -1122,10 +1122,7 @@ function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast
       onClick={() => onOpen(post.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(post.id); }}
       onContextMenu={(e) => postMenu(e, post, st, tab, canGoLive, onOpen, onMarkLive, canConvert)}
-      draggable={!!drag && drag.armed}
-      onDragStart={drag?.onDragStart}
-      onDragOver={drag?.onDragOver}
-      onDragEnd={drag?.onDragEnd}
+      data-rv-id={post.id}
     >
       <div className="table-cell rv-c-post">
         {drag && (
@@ -1136,8 +1133,9 @@ function PostRow({ post, index, members, uid, tab, drag, rowRef, isFirst, isLast
             aria-label="Reorder: drag, or Alt + arrow keys"
             disabled={!drag.enabled}
             onClick={stop}
-            onPointerDown={drag.arm}
-            onPointerUp={drag.disarm}
+            data-drag-handle=""
+            onPointerDown={drag.grab}
+            onDragStart={noNativeDrag}
             onKeyDown={drag.onKey}
           >
             <Icon name="grip" size={14} stroke={2.6} />
@@ -1349,52 +1347,52 @@ export default function Review({ projectId } = {}) {
   const [dragOrder, setDragOrder] = useState(null);
   const dragOrderRef = useRef(null);
   const [dragId, setDragId] = useState(null);
-  const [armedId, setArmedId] = useState(null);
   // A search hides posts in between, so "move above this one" would be
   // ambiguous — reordering waits until the search is cleared.
   const canReorder = !search.trim();
   const reorderable = isAdmin && tab !== 'live';
-  useEffect(() => {
-    const disarm = () => setArmedId(null);
-    window.addEventListener('pointerup', disarm);
-    return () => window.removeEventListener('pointerup', disarm);
-  }, []);
   const setDragIds = (ids) => { capture(); dragOrderRef.current = ids; setDragOrder(ids); };
+  // Dragging `id` with the pointer at x, y: above or below the post there.
+  const dragOver = (id, x, y) => {
+    const row = document.elementsFromPoint(x, y).map(n => n.closest?.('.rv-row[data-rv-id]')).find(Boolean);
+    const over = row?.getAttribute('data-rv-id');
+    if (!over || over === String(id)) return;
+    const r = row.getBoundingClientRect();
+    const after = y > r.top + r.height / 2;
+    const current = dragOrderRef.current || [];
+    const ids = current.filter(x2 => x2 !== id);
+    const at = ids.findIndex(x2 => String(x2) === over);
+    if (at < 0) return;
+    ids.splice(at + (after ? 1 : 0), 0, id);
+    if (ids.join() !== current.join()) setDragIds(ids);
+  };
 
   const dragFor = (post) => (!reorderable ? null : {
     enabled: canReorder,
-    armed: armedId === post.id,
     dragging: dragId === post.id,
-    arm: () => setArmedId(post.id),
-    disarm: () => setArmedId(null),
-    onDragStart: (e) => {
-      lift(e, e.currentTarget);
-      setDragId(post.id);
-      const ids = shown.map(p => p.id);
-      dragOrderRef.current = ids;
-      setDragOrder(ids);
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', post.id);
-    },
-    onDragOver: (e) => {
-      if (!dragId) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      if (dragId === post.id) return;
-      const r = e.currentTarget.getBoundingClientRect();
-      const after = e.clientY > r.top + r.height / 2;
-      const current = dragOrderRef.current || [];
-      const ids = current.filter(id => id !== dragId);
-      ids.splice(ids.indexOf(post.id) + (after ? 1 : 0), 0, dragId);
-      if (ids.join() !== current.join()) setDragIds(ids);
-    },
-    onDragEnd: () => {
-      const ids = dragOrderRef.current;
-      dragOrderRef.current = null;
-      setDragId(null);
-      setArmedId(null);
-      setDragOrder(null);
-      if (ids) saveOrder(ids);
+    // Press the grip and move (lib/sortable's pointerDrag); let go to drop.
+    grab: (e) => {
+      if (!canReorder) return;
+      const row = e.currentTarget.closest('.rv-row');
+      pointerDrag(e, {
+        el: row,
+        resolve: () => document.querySelector(`.rv-row[data-rv-id="${CSS.escape(String(post.id))}"]`),
+        onStart: () => {
+          setDragId(post.id);
+          const ids = shown.map(p => p.id);
+          dragOrderRef.current = ids;
+          setDragOrder(ids);
+        },
+        onMove: (x, y) => dragOver(post.id, x, y),
+        onEnd: (x, y, cancel) => {
+          if (!cancel) dragOver(post.id, x, y);
+          const ids = dragOrderRef.current;
+          dragOrderRef.current = null;
+          setDragId(null);
+          setDragOrder(null);
+          if (ids && !cancel) saveOrder(ids);
+        },
+      });
     },
     // One place up or down: the phone's arrows, and Alt+↑/↓ on the handle.
     move: (delta) => {

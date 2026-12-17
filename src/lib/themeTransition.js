@@ -13,7 +13,18 @@ const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(pre
 
 const DURATION = 820;
 const FEATHER = 140; // px of soft edge on the circle
-const EASE = 'cubic-bezier(0.45, 0.05, 0.25, 1)';
+const CURVE = [0.45, 0.05, 0.25, 1];
+const EASE = `cubic-bezier(${CURVE.join(', ')})`;
+
+// When an eased animation reaches a given progress (0–1), as a fraction of
+// its duration: the inverse of the cubic-bezier CURVE.
+function timeAt(progress) {
+  const [x1, y1, x2, y2] = CURVE;
+  const at = (a, b, s) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (at(y1, y2, mid) < progress) lo = mid; else hi = mid; }
+  return at(x1, x2, (lo + hi) / 2);
+}
 
 /** Waits (briefly) until a background is ready, so it's there as the reveal starts. */
 function preload(url) {
@@ -78,9 +89,18 @@ export default async function themeTransition(apply, { background } = {}) {
   const mask = `radial-gradient(circle at ${x}px ${y}px, #000 calc(var(--tf-reveal) - ${FEATHER}px), transparent var(--tf-reveal))`;
   style.textContent = `::view-transition-new(root) { -webkit-mask-image: ${mask}; mask-image: ${mask}; }`;
 
+  // The page's own scrollbar isn't in the snapshot, so it would change the
+  // moment you click. Hold the old colour until the circle gets to it.
+  const oldBar = getComputedStyle(root).scrollbarColor;
+  if (oldBar && oldBar !== 'auto') root.style.scrollbarColor = oldBar;
+  const reach = Math.max(0, Math.hypot(vw - x, vh / 2 - y) - FEATHER / 2);
+  let barTimer = 0;
+  const releaseBar = () => { clearTimeout(barTimer); root.style.scrollbarColor = ''; };
+
   root.classList.add('theme-revealing');
   const t = document.startViewTransition(() => { flushSync(apply); });
   t.ready.then(() => {
+    barTimer = setTimeout(releaseBar, DURATION * timeAt(Math.min(1, reach / r)));
     root.animate(
       { '--tf-reveal': ['0px', `${r}px`] },
       { duration: DURATION, easing: EASE, fill: 'forwards', pseudoElement: '::view-transition-new(root)' },
@@ -91,7 +111,9 @@ export default async function themeTransition(apply, { background } = {}) {
       { duration: DURATION, easing: EASE, fill: 'forwards', pseudoElement: '::view-transition-old(root)' },
     );
   }).catch(() => {});
+  t.ready.catch(releaseBar);
   t.finished.finally(() => {
+    releaseBar();
     root.classList.remove('theme-revealing');
     style.textContent = '';
   });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -471,8 +471,16 @@ function PageOutlet() {
   // Inside a project the tabs animate themselves; only a different project remounts the page.
   const [, seg1 = 'dashboard', seg2] = pathname.split('/');
   const section = seg1 === 'projects' ? `projects/${seg2}` : seg1;
+  // From one project straight to another: one quick fade for the whole
+  // page, not the page, its view and every row each easing in (a flash).
+  const prev = useRef(section);
+  const swap = useRef(false);
+  if (prev.current !== section) {
+    swap.current = prev.current.startsWith('projects/') && section.startsWith('projects/');
+    prev.current = section;
+  }
   return (
-    <div key={section} className="app-page page-enter">
+    <div key={section} className={`app-page ${swap.current ? 'page-swap' : 'page-enter'}`}>
       <ErrorBoundary><Outlet /></ErrorBoundary>
     </div>
   );

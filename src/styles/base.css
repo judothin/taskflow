@@ -195,3 +195,6 @@ html:has(body.has-bg-image) { background: var(--bg); }
 html.tf-idle *, html.tf-idle *::before, html.tf-idle *::after {
   animation-play-state: paused !important;
 }
+
+/* Dragging to reorder (lib/sortable, pointer mode): no text selection, grab cursor. */
+html.tf-sorting, html.tf-sorting * { cursor: grabbing !important; user-select: none !important; }

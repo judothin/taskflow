@@ -10,18 +10,21 @@ export const thumbFor = (url) => {
   return m ? `/themes/thumbs/${m[1]}.jpg` : url;
 };
 
+// Forest is everyone's look until they pick their own (ThemeCustomizationContext).
+export const DEFAULT_PRESET = 'forest';
+
 export const THEME_PRESETS = [
   // Violet silk (light) and iridescent glass (dark) behind heavily frosted glass.
   { id: 'light', name: 'Classic light', look: { mode: 'light', chart: 'accent', background: bg('classic-light'), glassOpacity: 0.55, glassBlur: 40, bgTint: '#ffffff', bgTintOpacity: 0.5 } },
-  { id: 'dark', name: 'Classic dark', look: { mode: 'dark', accent: '#c8a9fe', chart: '#ffffff', background: bg('classic-dark'), glassOpacity: 0.55, glassBlur: 22, bgTint: '#000000', bgTintOpacity: 0.5 } },
-  { id: 'midnight', name: 'Midnight', look: { mode: 'dark', chart: 'accent', accent: '#818cf8' } },
-  { id: 'ocean', name: 'Ocean', look: { mode: 'dark', chart: 'accent', accent: '#38bdf8', background: bg('ocean'), glassOpacity: 0.7, glassBlur: 16 } },
-  { id: 'forest', name: 'Forest', look: { mode: 'dark', chart: 'accent', accent: '#4ade80', background: bg('forest'), glassOpacity: 0.72, glassBlur: 16 } },
-  { id: 'sunset', name: 'Sunset', look: { mode: 'dark', chart: 'accent', accent: '#fb923c', background: bg('sunset'), glassOpacity: 0.7, glassBlur: 18 } },
-  { id: 'aurora', name: 'Aurora', look: { mode: 'dark', chart: 'accent', accent: '#2dd4bf', background: bg('aurora'), glassOpacity: 0.7, glassBlur: 16 } },
-  { id: 'blossom', name: 'Blossom', look: { mode: 'light', chart: 'accent', accent: '#db2777', background: bg('blossom'), glassOpacity: 0.78, glassBlur: 14 } },
-  { id: 'dune', name: 'Dune', look: { mode: 'light', chart: 'accent', accent: '#c2410c', background: bg('dune'), glassOpacity: 0.78, glassBlur: 14 } },
-  { id: 'mist', name: 'Mist', look: { mode: 'light', chart: 'accent', accent: '#2563eb', background: bg('mist'), glassOpacity: 0.78, glassBlur: 14 } },
+  { id: 'dark', name: 'Classic dark', look: { mode: 'dark', accent: '#c8a9fe', chart: '#ffffff', background: 'https://files.palmerindustries.com/files/backgrounds/cd2917b4-0035-4c03-94a4-c5418f195094/1797541218560.jpg', glassOpacity: 0.55, glassBlur: 40, bgTint: '#050505', bgTintOpacity: 0.79 } },
+  // Ellva's default: a green-to-amber glow under solid dark glass.
+  { id: 'forest', name: 'Forest', look: { mode: 'dark', accent: '#9fea76', chart: '#ffffff', background: 'https://files.palmerindustries.com/files/backgrounds/8ef55260-c8a3-436e-8329-3eff2b8b7326/1797517704732.png', glassOpacity: 0.73, glassBlur: 0, bgTint: '#000000', bgTintOpacity: 0.51 } },
+  // Light: blue and orange light streaks under frosted white glass.
+  { id: 'flare', name: 'Flare', look: { mode: 'light', accent: '#2563eb', chart: '#ee6d11', background: 'https://files.palmerindustries.com/files/backgrounds/cd2917b4-0035-4c03-94a4-c5418f195094/1797540825963.jpg', glassOpacity: 0.55, glassBlur: 22, bgTint: '#ffffff', bgTintOpacity: 0.69 } },
+  // Light: a blue-to-teal wave behind heavily frosted white glass.
+  { id: 'tide', name: 'Tide', look: { mode: 'light', accent: '#3b0269', chart: 'accent', background: 'https://files.palmerindustries.com/files/backgrounds/cd2917b4-0035-4c03-94a4-c5418f195094/1797541483988.jpg', glassOpacity: 0.55, glassBlur: 100, bgTint: '#ffffff', bgTintOpacity: 0.74 } },
+  // Dark: deep water behind lightly tinted glass.
+  { id: 'ocean', name: 'Ocean', look: { mode: 'dark', accent: '#a9cafe', chart: '#ffffff', background: 'https://files.palmerindustries.com/files/backgrounds/cd2917b4-0035-4c03-94a4-c5418f195094/1797541688256.jpg', glassOpacity: 0.55, glassBlur: 35, bgTint: '#050505', bgTintOpacity: 0.21 } },
 ];
 
 /** Just the look keys of a colors object (drops unset ones). */

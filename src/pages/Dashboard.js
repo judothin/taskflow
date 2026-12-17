@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { format, isToday, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay, subMonths, getDate, getDaysInMonth } from 'date-fns';
+import { format, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay, subMonths, getDate, getDaysInMonth } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -11,10 +11,12 @@ import { celebrate } from '../lib/celebrate';
 import useRefresh from '../lib/useRefresh';
 import { taskTitle, pageLabel, taskBodyHtml, htmlToText, isUrl } from '../lib/taskText';
 import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, setSubtaskDue, completions } from '../lib/subtasks';
+import { MonthChart } from '../components/MonthChart';
+import MonthStats from '../components/MonthStats';
 import { assigneesOf, creatorName, isAssignedTo, setTaskAssignees } from '../lib/assignees';
 import AssigneeSelect, { OwnerSelect } from '../components/AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
-import { useSortable, lift } from '../lib/sortable';
+import { useSortable, pointerDrag, noNativeDrag } from '../lib/sortable';
 import DoneSubsToggle from '../components/DoneSubsToggle';
 import { openSections, openFields, openAsanaImport, openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
 import TaskTable, { GROUPS, CardImage } from '../components/TaskTable';
@@ -36,7 +38,6 @@ import ProjectGallery from '../components/ProjectGallery';
 import ProjectCalendar from '../components/ProjectCalendar';
 import ProjectStats from '../components/ProjectStats';
 import Review from './Review';
-import { MonthChart, MonthInsights } from '../components/MonthChart';
 import { warmImages } from '../lib/warmImages';
 import { subtaskMenu } from '../lib/subtaskMenu';
 import DatePicker from '../components/DatePicker';
@@ -634,6 +635,10 @@ export default function Dashboard() {
     return mine.map(t => (notInReview(t) ? t : { ...t, _review: true, _reviewManual: !t._inReview && !inReview.has(t.id) }));
   }, [tasks, isProject, routeProject, user?.id, myName, notInReview]);
   const projTasks = statTasks;
+  // The month's chart: finished tasks and ticked subtasks alike.
+  const month = new Date();
+  const finished = useMemo(() => completions(statTasks), [statTasks]);
+  const monthDone = finished.filter(c => c.date_completed && isSameMonth(new Date(c.date_completed), month));
   const active = useMemo(() => projTasks.filter(t => t.status !== 'completed'), [projTasks]);
   const completed = useMemo(() => projTasks.filter(t => t.status === 'completed'), [projTasks]);
   const byId = useMemo(() => new Map(shownTasks.map(t => [t.id, t])), [shownTasks]);
@@ -655,7 +660,6 @@ export default function Dashboard() {
   const [fdrag, setFdrag] = useState(null); // { id, index }
   const fdragRef = useRef(null);
   fdragRef.current = fdrag;
-  const fdropped = useRef(false);
   const focusItems = useMemo(() => {
     let list = queue
       .map(q => ({ q, t: byId.get(q.task_id) }))
@@ -672,11 +676,6 @@ export default function Dashboard() {
     const inFocus = new Set(queue.map(q => q.task_id));
     return projTasks.filter(t => t.status !== 'completed' && !inFocus.has(t.id));
   }, [queue, projTasks]);
-  const month = new Date();
-  // Completion stats count finished tasks and ticked subtasks alike.
-  const finished = useMemo(() => completions(statTasks), [statTasks]);
-  const monthDone = finished.filter(c => c.date_completed && isSameMonth(new Date(c.date_completed), month));
-  const doneToday = finished.filter(c => c.date_completed && isToday(new Date(c.date_completed))).length;
 
 
   // ── Focus actions ──
@@ -712,55 +711,71 @@ export default function Dashboard() {
     await removeFromFocus({ taskIds: [q.task_id], userId: user?.id });
   };
 
+  // The latest list, for a drag that started a few renders ago.
+  const focusRef = useRef(focusItems);
+  focusRef.current = focusItems;
   const fMoveTo = (index) => {
     const d = fdragRef.current;
     if (!d || d.index === index) return;
     flip.capture();
-    setFdrag({ ...d, index });
+    const next = { ...d, index };
+    fdragRef.current = next;
+    setFdrag(next);
   };
-  const fOverCard = (e, id) => {
+  // The pointer is at x, y: over a card, land before or after it; over the
+  // empty part of the grid, at the end.
+  const fOverAt = (x, y) => {
     const d = fdragRef.current;
     if (!d) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (id === d.id) return;
-    const list = focusItems.filter(x => x.t.id !== d.id);
-    const i = list.findIndex(x => x.t.id === id);
-    if (i < 0) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const g = e.currentTarget.parentElement.getBoundingClientRect();
-    // Side by side in two columns: left or right half. One column: top or bottom.
-    const after = r.width < g.width * 0.7 ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
-    fMoveTo(i + (after ? 1 : 0));
+    const hits = document.elementsFromPoint(x, y);
+    const card = hits.map(n => n.closest?.('.db-focus-tab [data-focus-id]')).find(Boolean);
+    if (card) {
+      const id = card.getAttribute('data-focus-id');
+      if (id === String(d.id)) return;
+      const list = focusRef.current.filter(it => it.t.id !== d.id);
+      const i = list.findIndex(it => String(it.t.id) === id);
+      if (i < 0) return;
+      const r = card.getBoundingClientRect();
+      const g = card.parentElement.getBoundingClientRect();
+      // Side by side in two columns: left or right half. One column: top or bottom.
+      const after = r.width < g.width * 0.7 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+      fMoveTo(i + (after ? 1 : 0));
+      return;
+    }
+    if (hits[0]?.classList?.contains('db-fgrid')) fMoveTo(focusRef.current.length - 1);
   };
-  // Over the empty part of the grid: to the end.
-  const fOverList = (e) => {
-    const d = fdragRef.current;
-    if (!d) return;
-    e.preventDefault();
-    if (e.target === e.currentTarget) fMoveTo(focusItems.length - 1);
-  };
+  // Press the grip and move (lib/sortable's pointerDrag); let go to drop.
   const fStart = (e, t) => {
     const el = e.currentTarget.closest('.db-now-item');
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(t.id));
-    lift(e, el, () => document.querySelector(`.db-focus-tab [data-focus-id="${CSS.escape(String(t.id))}"]`));
-    fdropped.current = false;
-    const index = focusItems.findIndex(x => x.t.id === t.id);
-    requestAnimationFrame(() => setFdrag({ id: t.id, index }));
+    let frame = 0;
+    pointerDrag(e, {
+      el,
+      resolve: () => document.querySelector(`.db-focus-tab [data-focus-id="${CSS.escape(String(t.id))}"]`),
+      onStart: () => {
+        const d = { id: t.id, index: focusRef.current.findIndex(x => x.t.id === t.id) };
+        fdragRef.current = d;
+        setFdrag(d);
+      },
+      onMove: (x, y) => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => fOverAt(x, y)); },
+      onEnd: (x, y, cancel) => {
+        cancelAnimationFrame(frame);
+        if (cancel) { flip.capture(); fdragRef.current = null; setFdrag(null); return; }
+        fOverAt(x, y);
+        fDrop();
+      },
+    });
   };
-  const fEnd = () => {
-    if (fdropped.current) { fdropped.current = false; return; }
-    if (!fdragRef.current) return;
+  const fDrop = async () => {
+    const d = fdragRef.current;
+    if (!d) return;
+    // The order with the card where it was let go (the list may not have
+    // re-rendered with the very last spot yet).
+    const others = focusRef.current.filter(x => x.t.id !== d.id);
+    const mine = focusRef.current.find(x => x.t.id === d.id);
+    if (mine) others.splice(Math.min(d.index, others.length), 0, mine);
+    const rows = others.map(x => x.q);
     flip.capture();
-    setFdrag(null);
-  };
-  const fDrop = async (e) => {
-    if (!fdragRef.current) return;
-    e.preventDefault();
-    fdropped.current = true;
-    const rows = focusItems.map(x => x.q);
-    flip.capture();
+    fdragRef.current = null;
     setFdrag(null);
     const pos = new Map(rows.map((r, i) => [r.id, i + 1]));
     setQueue(list => list.map(r => (pos.has(r.id) ? { ...r, position: pos.get(r.id) } : r)));
@@ -784,15 +799,13 @@ export default function Dashboard() {
         className={`db-now-item ${cover ? 'has-cover' : ''} ${q ? 'is-next' : ''} ${ghost ? 'is-sort-ghost' : ''}`}
         onContextMenu={(e) => openTaskMenu(e, t)}
         onClick={(e) => openOnBlank(e, t)}
-        onDragOver={section ? (e) => fOverCard(e, t.id) : undefined}
-        onDrop={section ? fDrop : undefined}
       >
         {cover && <FocusCover t={t} src={cover} />}
         <button type="button" className="db-headline db-headline-btn" onClick={() => openTask(t)}>{taskTitle(t)}</button>
         <div className="db-now-foot">
           {section ? (
             <span className="db-fgrip-wrap">
-              <span className="grip db-fgrip" draggable onDragStart={(e) => fStart(e, t)} onDragEnd={fEnd} title="Drag to move" aria-label="Drag to move">
+              <span className="grip db-fgrip" data-drag-handle="" onPointerDown={(e) => fStart(e, t)} onDragStart={noNativeDrag} title="Drag to move" aria-label="Drag to move">
                 <Icon name="grip" size={14} stroke={2.4} />
               </span>
               {!q && <span className="db-fnow"><i aria-hidden="true" />Now</span>}
@@ -975,7 +988,7 @@ export default function Dashboard() {
             <p>Add tasks below, or right-click any task and choose Add to my focus. You can have as many as you like, and your focus is only yours.</p>
           </div>
         ) : (
-          <div className="db-now db-fgrid" onDragOver={fOverList} onDrop={fDrop}>
+          <div className="db-now db-fgrid">
             {focusItems.map(({ q, t }) => focusCard(t, q.now ? null : q, 'focus'))}
           </div>
         )}
@@ -1026,14 +1039,14 @@ export default function Dashboard() {
           )}
         </section>
 
+        {/* The bars and three simple tiles; the full stats are on the Dashboard tab. */}
         <section className="db-month anim-rise" style={{ animationDelay: '60ms' }}>
           <div className="eyebrow">{isProject ? 'Completed' : 'You completed'} in {format(month, 'MMMM')}</div>
           <div className="db-month-row">
             <span key={monthDone.length} className="db-big num">{monthDone.length}</span>
-            <span className="db-alltime">{finished.length} all-time</span>
           </div>
           <MonthChart completed={monthDone} month={month} color={profile?.color} />
-          <MonthInsights completed={finished} month={month} ready={fresh} doneToday={doneToday} />
+          <MonthStats finished={finished} monthDone={monthDone} />
         </section>
       </div>
       )}
