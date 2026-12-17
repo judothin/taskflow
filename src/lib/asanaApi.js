@@ -52,6 +52,15 @@ async function pool(items, size, fn) {
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, run));
 }
 
+/**
+ * A file's download link, asked for just before it's copied: the links read
+ * with the project expire after a few minutes. Null if Asana has none.
+ */
+export async function asanaFileUrl(token, attachmentGid) {
+  const { data } = await call(token, `/attachments/${attachmentGid}`, { opt_fields: 'download_url,host' });
+  return data?.host === 'asana' ? data.download_url || null : null;
+}
+
 export async function asanaMe(token) {
   const { data } = await call(token, '/users/me', { opt_fields: 'name,email,workspaces.name' });
   return data;
@@ -66,13 +75,35 @@ const TASK_FIELDS = [
   'name', 'notes', 'completed', 'completed_at', 'created_at', 'due_on', 'start_on',
   'assignee.name', 'assignee.email', 'memberships.section.name', 'memberships.project.gid',
   'tags.name', 'num_subtasks', 'custom_fields.name', 'custom_fields.display_value',
+  'custom_fields.gid', 'custom_fields.resource_subtype', 'custom_fields.enum_value.name', 'custom_fields.enum_value.color',
+  'custom_fields.number_value', 'custom_fields.date_value.date', 'custom_fields.text_value',
+  'custom_fields.people_value.name', 'custom_fields.people_value.email',
 ].join(',');
+
+// A task's custom fields (but Priority, which has its own place), each as
+// { gid, name, kind, value }: kind is Asana's (enum, number, date, people,
+// text, …); an enum's value is { label, color }, a person's { name, email }.
+function customFieldsOf(t) {
+  return (t.custom_fields || [])
+    .filter(f => f && f.gid && f.name && !/priority/i.test(f.name))
+    .map(f => {
+      const kind = f.resource_subtype || 'text';
+      let value = null;
+      if (kind === 'enum') value = f.enum_value ? { label: f.enum_value.name, color: f.enum_value.color } : null;
+      else if (kind === 'number') value = typeof f.number_value === 'number' ? f.number_value : null;
+      else if (kind === 'date') value = f.date_value?.date || null;
+      else if (kind === 'people') value = f.people_value?.[0] ? { name: f.people_value[0].name, email: f.people_value[0].email } : null;
+      else if (kind === 'text') value = f.text_value || null;
+      else value = f.display_value || null;
+      return { gid: f.gid, name: f.name, kind, value };
+    });
+}
 
 const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
 
 /**
  * One project: its sections in order, its tasks and every level of
- * subtasks, each with its comments and files. onProgress(text).
+ * subtasks, each with its comments and files. onProgress(text, done?, total?).
  */
 export async function readAsanaProject(token, projectGid, onProgress) {
   const [{ data: project }, sections] = await Promise.all([
@@ -104,6 +135,7 @@ export async function readAsanaProject(token, projectGid, onProgress) {
       parent: '',
       parentId: parentId || null,
       priority,
+      fields: customFieldsOf(t),
       comments: [],
       files: [],
       _subs: t.num_subtasks || 0,
@@ -124,23 +156,27 @@ export async function readAsanaProject(token, projectGid, onProgress) {
   let read = 0;
   await pool(items, 4, async (it) => {
     const [stories, attachments] = await Promise.all([
-      all(token, `/tasks/${it.asanaId}/stories`, { opt_fields: 'resource_subtype,text,created_at,created_by.name' }),
+      all(token, `/tasks/${it.asanaId}/stories`, { opt_fields: 'resource_subtype,text,created_at,created_by.name,created_by.email' }),
       all(token, '/attachments', { parent: it.asanaId, opt_fields: 'name,download_url,permanent_url,view_url,host,created_at' }),
     ]);
     it.comments = stories
       .filter(s => s.resource_subtype === 'comment_added' && (s.text || '').trim())
-      .map(s => ({ at: s.created_at, author: s.created_by?.name || 'Someone', text: s.text.trim() }));
+      .map(s => ({ at: s.created_at, author: s.created_by?.name || 'Someone', authorEmail: s.created_by?.email || '', text: s.text.trim() }));
     // Who attached what isn't on the file itself; Asana's activity says it.
     const attachedBy = stories.filter(s => s.resource_subtype === 'attachment_added');
     it.files = attachments.map(a => ({
+      gid: a.gid,
       name: a.name,
       at: a.created_at,
       download: a.host === 'asana' ? a.download_url : null,
       link: a.permanent_url || a.view_url || a.download_url || '',
-      by: attachedBy.find(s => (s.text || '').includes(a.name))?.created_by?.name || '',
+      ...(() => {
+        const s = attachedBy.find(x => (x.text || '').includes(a.name));
+        return { by: s?.created_by?.name || '', byEmail: s?.created_by?.email || '' };
+      })(),
     }));
     read += 1;
-    onProgress?.(`Reading comments and files ${read}/${items.length}…`);
+    onProgress?.('Reading comments and files', read, items.length);
   });
 
   // Asana's placeholder first section only comes across if something is in it.

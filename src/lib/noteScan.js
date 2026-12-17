@@ -60,7 +60,7 @@ export function scanStamp(day, time) {
 // items in the order they're written on the page; date is the page's own
 // written date (YYYY-MM-DD) or ''.
 // pages: page names the team already uses, so one written on the paper comes
-// back spelled the way TaskFlow already has it.
+// back spelled the way Ellva already has it.
 export async function scanNotebookPage(file, onProgress, { pages = [] } = {}) {
   onProgress?.({ stage: 'Preparing the photo…', progress: 0.15 });
   const image = await toJpegBase64(file);

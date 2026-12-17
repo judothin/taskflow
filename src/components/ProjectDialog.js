@@ -1,11 +1,52 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTeam } from '../context/TeamContext';
+import { useAuth } from '../context/AuthContext';
+import { useOrgTeams, setProjectTeams } from '../lib/orgTeams';
 import { OPEN_PROJECT_DIALOG, openContextMenu, copyText, openSections, openAsanaImport, tasksChanged } from '../lib/events';
 import {
   PROJECT_COLORS, PROJECT_ICONS, uploadProjectImage, createProject, updateProject, deleteProject, projectContents, setCurrentProject, projectPath,
 } from '../lib/projects';
 import { Dialog, ConfirmDialog, Icon, toast } from '../ui';
 import { ProjectSwatch, ProjectGlyph, isCustomIcon } from './ProjectSelect';
+
+/**
+ * Which teams see the project: Everyone, or the teams picked. `value` is
+ * null until you change something (then the saved choice is shown).
+ * Its own component so the teams load only while the dialog is open.
+ */
+function TeamsField({ orgId, projectId, value, onChange, disabled }) {
+  const { teams, projectTeams, loading, missing } = useOrgTeams(orgId);
+  if (missing || (!loading && !teams.length)) return null;
+  const on = value ?? (projectId ? projectTeams.get(projectId) || [] : []);
+  const toggle = (id) => onChange(on.includes(id) ? on.filter(x => x !== id) : [...on, id]);
+  return (
+    <div className="field">
+      <span className="field-label">Who can see it</span>
+      <div className="pd-teams" role="group" aria-label="Teams that can see this project">
+        <button
+          type="button" className={`chip-toggle ${!on.length ? 'is-on' : ''}`} aria-pressed={!on.length}
+          onClick={() => onChange([])} disabled={disabled}
+        >
+          <Icon name="globe" size={13} />Everyone
+        </button>
+        {teams.map(t => (
+          <button
+            key={t.id} type="button" className={`chip-toggle pd-team ${on.includes(t.id) ? 'is-on' : ''}`} aria-pressed={on.includes(t.id)}
+            style={{ '--c': t.color }} onClick={() => toggle(t.id)} disabled={disabled}
+          >
+            <span className="pd-team-dot" />{t.name}
+          </button>
+        ))}
+        {loading && !teams.length && <span className="spinner" />}
+      </div>
+      <span className="t-4 pd-teams-note">
+        {on.length
+          ? 'Only people on these teams see it and its tasks. You, owners and admins always do.'
+          : 'The whole organization sees it.'}
+      </span>
+    </div>
+  );
+}
 
 const openDialog = (detail) => window.dispatchEvent(new CustomEvent(OPEN_PROJECT_DIALOG, { detail }));
 
@@ -28,8 +69,10 @@ export function projectMenu(e, project, { navigate, extra = [] }) {
 
 /** Mounted once in the shell; opened with openProjectDialog() from lib/events. */
 export default function ProjectDialogHost() {
-  const { activeTeamId } = useTeam();
+  const { activeTeamId, isAdmin } = useTeam();
+  const { user } = useAuth();
   const [open, setOpen] = useState(null); // { project, del }
+  const [teamIds, setTeamIds] = useState(null); // null = unchanged
   const [name, setName] = useState('');
   const [color, setColor] = useState(PROJECT_COLORS[0]);
   const [icon, setIcon] = useState(null);
@@ -52,6 +95,7 @@ export default function ProjectDialogHost() {
       setIcon(p?.icon || null);
       setCustomIcon(isCustomIcon(p?.icon) ? p.icon : null);
       setImage(p?.image_url || null);
+      setTeamIds(null);
       setError('');
     };
     window.addEventListener(OPEN_PROJECT_DIALOG, on);
@@ -103,15 +147,27 @@ export default function ProjectDialogHost() {
     const res = editing
       ? await updateProject(editing.id, { name: n, color, icon, image_url: image })
       : await createProject({ teamId: activeTeamId, name: n, color, icon, image_url: image });
-    setBusy(false);
     if (res.error) {
+      setBusy(false);
       setError(/relation|does not exist|schema cache/i.test(res.error.message)
         ? 'Projects aren’t set up in the database yet (run supabase-projects-migration.sql).'
         : res.error.message);
       return;
     }
+    const projectId = editing ? editing.id : res.project?.id;
+    let teamsFailed = null;
+    if (projectId && teamIds !== null) {
+      try { await setProjectTeams(projectId, teamIds); } catch (err) { teamsFailed = err.message; }
+    }
+    setBusy(false);
     if (!editing && res.project) setCurrentProject(activeTeamId, res.project.id);
-    toast(editing ? 'Project updated' : `${n} created`);
+    if (teamsFailed) {
+      toast(`${editing ? 'Saved' : `${n} created`}, but who can see it wasn’t saved (${
+        /row-level security|policy/i.test(teamsFailed) ? 'run supabase-project-team-access-migration.sql' : teamsFailed
+      })`, { icon: 'alert' });
+    } else {
+      toast(editing ? 'Project updated' : `${n} created`);
+    }
     setOpen(null);
   };
 
@@ -239,6 +295,9 @@ export default function ProjectDialogHost() {
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
         </div>
+        {(!editing || isAdmin || editing.created_by === user?.id) && (
+          <TeamsField orgId={activeTeamId} projectId={editing?.id} value={teamIds} onChange={setTeamIds} disabled={busy} />
+        )}
         {error && <p className="notice notice-error"><Icon name="alert" size={15} />{error}</p>}
       </form>
     </Dialog>

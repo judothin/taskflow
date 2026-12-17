@@ -4,9 +4,42 @@
     {
       "name": "taskflow",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["start"],
-      "env": { "BROWSER": "none", "PORT": "3000" },
+      "runtimeArgs": [
+        "start"
+      ],
+      "env": {
+        "BROWSER": "none",
+        "PORT": "3000"
+      },
       "port": 3000
+    },
+    {
+      "name": "taskflow-neon",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "start"
+      ],
+      "env": {
+        "BROWSER": "none",
+        "PORT": "3001",
+        "REACT_APP_BACKEND": "neon",
+        "REACT_APP_NEON_AUTH_URL": "https://ep-lingering-fire-avv5fsri.neonauth.c-11.us-east-1.aws.neon.tech/taskflowdb/auth",
+        "REACT_APP_NEON_DATA_API_URL": "https://ep-lingering-fire-avv5fsri.apirest.c-11.us-east-1.aws.neon.tech/taskflowdb/rest/v1",
+        "REACT_APP_API_BASE": "http://localhost:3002"
+      },
+      "port": 3001
+    },
+    {
+      "name": "taskflow-api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-api.mjs"
+      ],
+      "env": {
+        "NEON_AUTH_URL": "https://ep-lingering-fire-avv5fsri.neonauth.c-11.us-east-1.aws.neon.tech/taskflowdb/auth",
+        "API_PORT": "3002"
+      },
+      "port": 3002
     }
   ]
 }

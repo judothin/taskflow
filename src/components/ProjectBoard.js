@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useAutoFlip from '../lib/useAutoFlip';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -20,8 +21,27 @@ import DatePicker from './DatePicker';
 import { setTaskDue } from '../lib/dueDates';
 import { assigneesOf, setTaskAssignees } from '../lib/assignees';
 import { useCommentImages, taskImageOf } from '../lib/taskImages';
+import { thumbUrl, thumbWidth, thumbFailed, useThumbsWorking } from '../lib/thumbs';
 
-function Card({ t, users, dragProps, onPatch, locked = false, img = null }) {
+/** A card's cover: a copy sized for the card (the original if that fails). */
+function Cover({ url }) {
+  useThumbsWorking();
+  const [failed, setFailed] = useState(false);
+  const src = failed ? url : thumbUrl(url, thumbWidth(300));
+  return (
+    <span className="pb-cover">
+      <img
+        src={src} alt="" loading="lazy" decoding="async" draggable={false}
+        onError={e => {
+          if (src !== url && !failed) { setFailed(true); thumbFailed(); return; }
+          e.currentTarget.parentElement.hidden = true;
+        }}
+      />
+    </span>
+  );
+}
+
+function Card({ t, users, dragProps, onPatch, locked = false, img = null, index = 0, col = 0 }) {
   const { done, total } = subtaskProgress(asSubtasks(t.subtasks));
   const page = pageLabel(t.page);
   const isDone = t.status === 'completed';
@@ -30,13 +50,14 @@ function Card({ t, users, dragProps, onPatch, locked = false, img = null }) {
       {...(locked ? {} : dragProps)}
       data-task-id={t.id}
       className={`pb-card ${img ? 'has-cover' : ''} ${isDone ? 'is-done' : ''}`}
+      style={{ '--i': Math.min(index, 10), '--ci': col }}
       onClick={() => openTask(t)}
       onContextMenu={(e) => openTaskMenu(e, t)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
     >
-      {img && <span className="pb-cover"><img src={img} alt="" decoding="async" draggable={false} onError={e => { e.currentTarget.parentElement.hidden = true; }} /></span>}
+      {img && <Cover url={img} />}
       {page && <span className="pb-page truncate">{page}</span>}
       <span className="pb-title">
         <Icon name={isDone ? 'done' : 'circle'} size={15} className={`pb-check ${isDone ? 'is-done' : ''}`} />
@@ -85,6 +106,46 @@ function useWheelOnScrollbar() {
   }, []);
 }
 
+/**
+ * Move a task into another section (status) of its project: dropping on
+ * Review sends it for review, on Completed completes it (with Undo).
+ * Shared by the Board and Gallery views.
+ */
+export function useMoveTask(tasks, onPatch) {
+  const { user, profile } = useAuth();
+  const { activeTeamId } = useTeam();
+  return async (id, status) => {
+    const t = tasks.find(x => x.id === id);
+    if (!t || t.status === status || (t._review && !t._reviewManual)) return;
+    // Review is locked: dropping a card there sends it for review.
+    if (status === 'review') { sendForReview(t); return; }
+    const before = t.status;
+    if (status === 'completed') {
+      const me = fullName(profile) || 'Someone';
+      celebrate('task', id);
+      await leaveDone(id);
+      onPatch(id, { status, date_completed: new Date().toISOString(), completed_by: me });
+      await completeTask({ task: t, completedBy: [me], userId: user?.id, teamId: activeTeamId });
+      toast('Task completed', {
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            await supabase.from('tasks').update({ status: before, date_completed: null, completed_by: null, updated_at: new Date().toISOString() }).eq('id', id);
+            tasksChanged();
+          },
+        },
+      });
+      return;
+    }
+    const patch = { status, updated_at: new Date().toISOString() };
+    if (before === 'completed') Object.assign(patch, { date_completed: null, completed_by: null });
+    onPatch(id, patch);
+    const { error } = await supabase.from('tasks').update(patch).eq('id', id);
+    if (error) { toast(error.message, { icon: 'alert' }); onPatch(id, { status: before }); return; }
+    tasksChanged();
+  };
+}
+
 export default function ProjectBoard({ tasks, users, loading, onPatch, projectId }) {
   const { sections, columns: COLUMNS, canEdit } = useProjectSections(projectId);
   const { user, profile } = useAuth();
@@ -124,36 +185,15 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
   const open = useMemo(() => tasks.filter(t => t.status !== 'completed'), [tasks]);
   const commentImages = useCommentImages(open);
 
-  const move = async (id, status) => {
-    const t = tasks.find(x => x.id === id);
-    if (!t || t.status === status || (t._review && !t._reviewManual)) return;
-    // Review is locked: dropping a card there sends it for review.
-    if (status === 'review') { sendForReview(t); return; }
-    const before = t.status;
-    if (status === 'completed') {
-      const me = fullName(profile) || 'Someone';
-      celebrate('task', id);
-      await leaveDone(id);
-      onPatch(id, { status, date_completed: new Date().toISOString(), completed_by: me });
-      await completeTask({ task: t, completedBy: [me], userId: user?.id, teamId: activeTeamId });
-      toast('Task completed', {
-        action: {
-          label: 'Undo',
-          onClick: async () => {
-            await supabase.from('tasks').update({ status: before, date_completed: null, completed_by: null, updated_at: new Date().toISOString() }).eq('id', id);
-            tasksChanged();
-          },
-        },
-      });
-      return;
-    }
-    const patch = { status, updated_at: new Date().toISOString() };
-    if (before === 'completed') Object.assign(patch, { date_completed: null, completed_by: null });
-    onPatch(id, patch);
-    const { error } = await supabase.from('tasks').update(patch).eq('id', id);
-    if (error) { toast(error.message, { icon: 'alert' }); onPatch(id, { status: before }); return; }
-    tasksChanged();
-  };
+  const move = useMoveTask(tasks, onPatch);
+
+  // Motion: cards cascade in column by column on first show; after that
+  // cards that change place (a move, someone else's edit) glide there.
+  const flipRef = useRef(null);
+  const setBoard = useCallback((el) => { boardRef(el); flipRef.current = el; }, [boardRef]);
+  useAutoFlip(flipRef, COLUMNS.map(c => `${c.key}=${(byCol[c.key] || []).map(t => t.id).join(',')}`).join('|'));
+  const [intro, setIntro] = useState(true);
+  useEffect(() => { const id = setTimeout(() => setIntro(false), 1400); return () => clearTimeout(id); }, []);
 
   if (loading) {
     return (
@@ -168,7 +208,7 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
   }
 
   return (
-    <div className={`pb ${drag.dragging ? 'is-card-drag' : ''}`} ref={boardRef}>
+    <div className={`pb ${drag.dragging ? 'is-card-drag' : ''} ${intro ? 'pb-intro' : ''}`} ref={setBoard}>
       {cols.map((c, ci) => {
         const list = byCol[c.key];
         const locked = c.key === 'review';
@@ -178,7 +218,7 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
             className={`pb-col ${locked ? 'is-review' : ''} ${drag.over === c.key ? 'is-over' : ''} ${colSort.ghost(c.key)}`}
             {...colSort.item(c.key)}
             {...drag.zone(c.key)}
-            style={{ animationDelay: `${ci * 40}ms` }}
+            style={{ animationDelay: `${ci * 40}ms`, '--ci': ci }}
           >
             <header
               className="pb-head is-grab"
@@ -199,7 +239,7 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
               </button>}
             </header>
             <div className="pb-cards">
-              {drag.layout(c.key, list.map(t => t.id)).map(x => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = list.find(y => y.id === x.id); return (
+              {drag.layout(c.key, list.map(t => t.id)).map((x, i) => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = list.find(y => y.id === x.id); return (
                 <Card
                   key={t.id}
                   t={t}
@@ -208,6 +248,8 @@ export default function ProjectBoard({ tasks, users, loading, onPatch, projectId
                   onPatch={onPatch}
                   locked={locked && !t._reviewManual}
                   img={taskImageOf(t, commentImages)}
+                  index={i}
+                  col={ci}
                 />
               ); })}
               {locked ? (

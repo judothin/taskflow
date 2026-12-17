@@ -21,9 +21,11 @@
 //                      quotas per model change often.
 // Free-tier requests may be used by Google to improve its products.
 //
-// Only signed-in TaskFlow users can call it (the token is checked against
+// Only signed-in Ellva users can call it (the token is checked against
 // Supabase), so nobody else can spend the quota.
 // ============================================================
+
+import { neonClaims, supabaseUser } from './_lib/neonAuth.mjs';
 
 const MAX_BASE64 = 4 * 1024 * 1024; // ~3 MB image; Vercel caps bodies at 4.5 MB
 // The whole scan has to finish inside the function's 60s (vercel.json). Messy
@@ -94,14 +96,12 @@ const cleanDate = (v) => {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? '' : s;
 };
 
+// Signed in? A Neon Auth token (checked against its public keys) or,
+// failing that, a Supabase one (asked of Supabase).
 async function isSignedIn(token) {
-  const url = process.env.SUPABASE_URL || process.env.REACT_APP_SUPABASE_URL;
-  const anon = process.env.SUPABASE_ANON_KEY || process.env.REACT_APP_SUPABASE_ANON_KEY;
-  if (!url || !anon || !token) return false;
-  try {
-    const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } });
-    return res.ok;
-  } catch { return false; }
+  const neon = await neonClaims(token);
+  if (neon !== null) return !!neon;
+  return !!(await supabaseUser(token));
 }
 
 // When the answer is cut off (the output cap, mid-loop), the JSON is

@@ -30,7 +30,7 @@ export const routeTitle = (pathname) => {
   return TITLES[seg] || seg.charAt(0).toUpperCase() + seg.slice(1);
 };
 
-/** "6 mo" — how long you've been on TaskFlow (profile start date, else signup). */
+/** "6 mo" — how long you've been on Ellva (profile start date, else signup). */
 export function tenureLabel(since) {
   if (!since) return null;
   const d = new Date(since);
@@ -94,7 +94,7 @@ export function TenurePill() {
   const label = tenureLabel(profile?.start_date || user?.created_at);
   if (!label) return null;
   return (
-    <span className="pill pill-mono" title="Time on TaskFlow">
+    <span className="pill pill-mono" title="Time on Ellva">
       <Icon name="clock" size={13} />{label}
     </span>
   );
@@ -223,7 +223,7 @@ function Breadcrumbs() {
             <span className="crumb-team-dot" aria-hidden="true" />
             <span className="truncate">{t.name}</span>
           </span>
-        )) : <span className="truncate">{activeTeam?.name || 'TaskFlow'}</span>}
+        )) : <span className="truncate">{activeTeam?.name || 'Ellva'}</span>}
       </button>
       {steps.map((s, i) => {
         const last = i === steps.length - 1;

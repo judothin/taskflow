@@ -63,7 +63,7 @@
 .ms-none p { margin: 0 0 10px; }
 .ms-none-icon {
   width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center;
-  background: var(--accent-soft); color: var(--accent-text);
+  background: var(--accent-soft); color: var(--accent-on-soft);
 }
 
 .ms-thread { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -147,7 +147,7 @@
   transition: border-color var(--dur-1), background var(--dur-1);
 }
 .ms-file:hover { border-color: var(--border-strong); background: var(--surface-2); }
-.ms-file-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent-text); }
+.ms-file-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent-on-soft); }
 .ms-file-text { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: var(--fs-sm); }
 .ms-file-text .t-3 { font-size: var(--fs-xs); }
 .ms-file-dl { transform: rotate(180deg); color: var(--text-3); flex: none; }
@@ -308,7 +308,7 @@
 .ms-new-picked { display: flex; flex-wrap: wrap; gap: 6px; }
 .ms-new-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 4px;
-  border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text);
+  border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-on-soft);
   font-size: var(--fs-sm); font-weight: 550; cursor: pointer; animation: ms-pop var(--dur-3) var(--ease-spring);
 }
 .ms-new-name { width: 100%; }

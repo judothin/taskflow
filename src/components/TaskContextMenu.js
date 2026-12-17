@@ -9,6 +9,8 @@ import { taskTitle, pageLabel } from '../lib/taskText';
 import { OPEN_TASK_MENU, openTask, tasksChanged, queueChanged, sendForReview, taskPatched, queuePatched } from '../lib/events';
 import { Avatar, Icon, Menu, MenuSep, ConfirmDialog, toast, fullName, cap } from '../ui';
 import { statusInfo } from '../lib/sections';
+import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress } from '../lib/subtasks';
+import { assigneesOf } from '../lib/assignees';
 
 const now = () => new Date().toISOString();
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -28,6 +30,46 @@ function Item({ icon, children, hint, danger, disabled, onClick }) {
       <span className="truncate" style={{ flex: 1 }}>{children}</span>
       {hint && <span className="tcm-hint">{hint}</span>}
     </button>
+  );
+}
+
+// Type a subtask and press Enter: it's added and the field clears for the
+// next one, so you can add a run without the menu closing.
+function AddSubtask({ task, onAdded }) {
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { total } = subtaskProgress(task?.subtasks);
+  const add = async (e) => {
+    e.preventDefault();
+    const value = text.trim();
+    if (!value || !task || saving) return;
+    setSaving(true);
+    // Read the latest list first, so a subtask someone else just added survives.
+    const { data } = await supabase.from('tasks').select('subtasks').eq('id', task.id).maybeSingle();
+    const list = sortSubtasks([...asSubtasks(data ? data.subtasks : task.subtasks), makeSubtask(value, assigneesOf(task))]);
+    const { error } = await supabase.from('tasks').update({ subtasks: list, updated_at: now() }).eq('id', task.id);
+    setSaving(false);
+    if (error) { toast(error.message, { icon: 'alert' }); return; }
+    setText('');
+    taskPatched(task.id, { subtasks: list });
+    onAdded(list);
+    tasksChanged();
+  };
+  return (
+    <form className="tcm-sub" onSubmit={add}>
+      <Icon name="plus" size={16} />
+      <input
+        className="tcm-sub-input"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Add a subtask…"
+        aria-label="Add a subtask"
+        disabled={!task}
+      />
+      {text.trim()
+        ? <span className="tcm-hint">↵</span>
+        : total > 0 && <span className="tcm-hint">{total}</span>}
+    </form>
   );
 }
 
@@ -178,6 +220,7 @@ export default function TaskContextMenu() {
     const onKey = (e) => {
       const a = actions.current;
       if (!a.t) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]')) return;
       const k = e.key.toLowerCase();
       const run = (fn) => { e.preventDefault(); e.stopPropagation(); a.close(); fn(); };
       if ((e.metaKey || e.ctrlKey) && k === 'l') run(a.copyLink);
@@ -205,6 +248,7 @@ export default function TaskContextMenu() {
         </div>
         <MenuSep />
         <Item icon="arrowUpRight" hint="↵" disabled={!t} onClick={() => openTask(t)}>Open</Item>
+        {!done && <AddSubtask task={t} onAdded={(list) => setTask(prev => (prev ? { ...prev, subtasks: list } : prev))} />}
         {canStart && <Item icon="play" hint="S" onClick={start}>Start now</Item>}
         {canStart && (
           <Item icon="queue" hint="Q" disabled={queued === null} onClick={toggleQueue}>

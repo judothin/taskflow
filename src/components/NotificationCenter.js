@@ -335,10 +335,10 @@ export function NotifSettings() {
             <span className="nc-set-label">
               Desktop alerts
               <span className="nc-set-hint">
-                {inApp ? 'A notification from your computer when something new comes in while TaskFlow isn’t the window you’re in'
+                {inApp ? 'A notification from your computer when something new comes in while Ellva isn’t the window you’re in'
                   : perm === 'denied' ? 'Blocked by your browser. Allow notifications for this site to turn them on.'
                   : perm === 'unsupported' ? "This browser can't show alerts."
-                  : 'A pop-up from your browser when something new comes in while TaskFlow is in the background'}
+                  : 'A pop-up from your browser when something new comes in while Ellva is in the background'}
               </span>
             </span>
             <input

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -8,7 +8,7 @@ import { useProjects, PROJECT_COLORS, setCurrentProject } from '../lib/projects'
 import { fetchTeamMembers, cachedTeamMembers } from '../lib/teams';
 import { canEditSections, COMPLETED, REVIEW, sectionColor } from '../lib/sections';
 import { planAsanaImport, planFromItems, runAsanaImport, mergeAsanaExtras } from '../lib/asanaImport';
-import { asanaMe, asanaProjects, readAsanaProject } from '../lib/asanaApi';
+import { asanaMe, asanaProjects, readAsanaProject, asanaFileUrl } from '../lib/asanaApi';
 import { Dialog, Dropzone, Segmented, toast, fullName } from '../ui';
 import './AsanaImport.css';
 
@@ -42,6 +42,8 @@ export default function AsanaImportHost() {
   const [asanaList, setAsanaList] = useState([]);
   const [pick, setPick] = useState('');
   const [reading, setReading] = useState('');
+  const [progress, setProgress] = useState(null); // { label, done, total }
+  const track = (label, done, total) => setProgress(total ? { label, done, total } : null);
 
   const target = open?.projectId ? projects.find(p => p.id === open.projectId) : null;
   // A project that already has tasks only takes Asana's comments and files.
@@ -50,7 +52,7 @@ export default function AsanaImportHost() {
   useEffect(() => {
     const on = (e) => {
       setOpen({ projectId: e.detail?.projectId || null, newProject: e.detail?.newProject || null });
-      setPlan(null); setError(''); setBusy(null); setPeople({}); setExisting(e.detail?.projectId ? null : 0);
+      setPlan(null); setError(''); setBusy(null); setProgress(null); setPeople({}); setExisting(e.detail?.projectId ? null : 0);
       setSource('api'); setToken(''); setMe(null); setWorkspace(''); setAsanaList([]); setPick(''); setReading('');
     };
     window.addEventListener(OPEN_ASANA_IMPORT, on);
@@ -116,10 +118,13 @@ export default function AsanaImportHost() {
     if (!pick) { setError('Pick the Asana project.'); return; }
     setError(''); setReading('Reading the project…');
     try {
-      const { items, projectName, sectionOrder } = await readAsanaProject(token, pick, setReading);
+      const { items, projectName, sectionOrder } = await readAsanaProject(token, pick, (text, d, t) => {
+        setReading(t ? `${text} ${d}/${t}…` : text);
+        track(text, d, t);
+      });
       usePlan(planFromItems(items, members, { projectName, sectionOrder }));
     } catch (e) { setError(e.message); }
-    setReading('');
+    setReading(''); setProgress(null);
   };
 
   const blocked = target && existing === null ? 'Checking the project…'
@@ -128,6 +133,7 @@ export default function AsanaImportHost() {
       : merge && source === 'csv' ? 'This project already has tasks. Asana’s CSV has nothing more to add; connect to Asana to bring in comments and files.'
         : null;
 
+const needsAuthors = (r) => { if (r.asAuthors === false) toast('Comments were posted as you, with their authors’ names. To post them as the people who wrote them, run supabase-asana-comment-authors-migration.sql in Supabase.', { icon: 'info' }); };
   const go = async () => {
     if (!plan || blocked) return;
     if (!target && !name.trim()) { setError('Give the project a name.'); return; }
@@ -136,14 +142,16 @@ export default function AsanaImportHost() {
       if (merge) {
         setBusy({ text: 'Adding comments and files…' });
         const r = await mergeAsanaExtras(plan, {
-          teamId: activeTeamId, projectId: target.id,
-          onProgress: (d, t) => setBusy({ text: `Adding comments and files ${d}/${t}` }),
+          teamId: activeTeamId, projectId: target.id, people,
+          fileUrl: token ? (gid) => asanaFileUrl(token, gid) : null,
+          onProgress: (d, t) => { setBusy({ text: `Adding comments and files ${d}/${t}` }); track('Adding comments and files', d, t); },
         });
         toast(`Added ${plural(r.comments, 'comment')} and ${plural(r.files + r.linked, 'file')} to ${plural(r.matched - r.skipped, 'task')}`, { icon: 'done' });
         if (r.skipped || r.unmatched) {
           toast(`${r.skipped ? `${r.skipped} already had them. ` : ''}${r.unmatched ? `${r.unmatched} Asana task${r.unmatched === 1 ? '' : 's'} had no task here with the same name.` : ''}`.trim(), { icon: 'info' });
         }
-        setBusy(null); setOpen(null);
+        needsAuthors(r);
+        setBusy(null); setProgress(null); setOpen(null);
         return;
       }
       setBusy({ text: `Importing 0/${plan.tasks.length}` });
@@ -160,16 +168,21 @@ export default function AsanaImportHost() {
           image_url: open.newProject?.image_url || null,
         },
         people,
+        fileUrl: token ? (gid) => asanaFileUrl(token, gid) : null,
         onStage: (s) => { stage = s; },
-        onProgress: (d, t) => setBusy({ text: stage === 'tasks' ? `Importing ${d}/${t}` : `Comments and files ${d}/${t}` }),
+        onProgress: (d, t) => {
+          setBusy({ text: stage === 'tasks' ? `Importing ${d}/${t}` : `Comments and files ${d}/${t}` });
+          track(stage === 'tasks' ? 'Importing tasks' : 'Adding comments and files', d, t);
+        },
       });
+      needsAuthors(r);
       setCurrentProject(activeTeamId, r.project.id);
       tasksChanged();
       toast(`Imported ${plural(r.imported, 'task')}${r.comments || r.files || r.linked ? `, ${plural(r.comments, 'comment')} and ${plural(r.files + r.linked, 'file')}` : ''} from Asana`, { icon: 'done' });
-      setBusy(null); setOpen(null);
+      setBusy(null); setProgress(null); setOpen(null);
       navigate(`/projects/${r.project.id}/list`);
     } catch (e) {
-      setBusy(null);
+      setBusy(null); setProgress(null);
       setError(e.message);
     }
   };
@@ -297,7 +310,7 @@ export default function AsanaImportHost() {
             </div>
           )}
 
-          {!merge && plan.people.length > 0 && (
+          {plan.people.length > 0 && (!merge || plan.people.some(p => p.comments)) && (
             <div className="ai-block">
               <div className="eyebrow">People</div>
               <ul className="ai-people">
@@ -305,10 +318,10 @@ export default function AsanaImportHost() {
                   <li key={p.key}>
                     <span className="ai-who">
                       <span className="truncate">{p.name}</span>
-                      <span className="t-3 truncate">{p.email ? `${p.email} · ` : ''}{plural(p.count, 'task')}</span>
+                      <span className="t-3 truncate">{p.email ? `${p.email} · ` : ''}{[p.count && plural(p.count, 'task'), p.comments && plural(p.comments, 'comment')].filter(Boolean).join(', ')}</span>
                     </span>
                     <select className="input ai-select" value={people[p.key] ?? ''} onChange={e => setPeople(x => ({ ...x, [p.key]: e.target.value }))}>
-                      <option value="">Nobody (leave unassigned)</option>
+                      <option value="">{p.count ? 'Nobody (leave unassigned)' : 'Nobody (post as me)'}</option>
                       {members.map(m => <option key={m.id} value={m.id}>{fullName(m)}</option>)}
                     </select>
                   </li>
@@ -319,13 +332,55 @@ export default function AsanaImportHost() {
 
           <p className="ai-note">
             {extras
-              ? <>Comments are posted under your name, each starting with who wrote it in Asana and when, in their original order. Files are copied in where Asana allows it, otherwise linked. </>
+              ? <>Comments and files show up as posted by whoever wrote them in Asana (matched above), at their original times and marked “from Asana”. Anyone not matched shows as you, with their name at the start. Files are copied in where Asana allows it, otherwise linked. </>
               : source === 'csv' ? <>Asana’s CSV export doesn’t include comments or files. </> : null}
             Nothing imported sends anyone a notification.
           </p>
         </div>
       )}
+      {progress && (busy || reading) && <ImportProgress {...progress} />}
       {(error || blocked) && <p className="ai-error">{error || blocked}</p>}
     </Dialog>
+  );
+}
+
+/** "3 min", "40 sec": a rough time, rounded so it doesn't flicker. */
+function roughTime(sec) {
+  if (sec < 10) return 'a few seconds';
+  if (sec < 60) return `${Math.ceil(sec / 10) * 10} sec`;
+  if (sec < 90) return 'about a minute';
+  if (sec < 3600) return `${Math.round(sec / 60)} min`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  return `${h} h${m ? ` ${m} min` : ''}`;
+}
+
+/**
+ * A bar for a long import step, with how far along it is and roughly how
+ * long is left (from the pace so far in this step).
+ */
+function ImportProgress({ label, done, total }) {
+  const run = useRef({ label: null, start: 0, at: 0 });
+  const now = Date.now();
+  if (run.current.label !== label) run.current = { label, start: now, at: done };
+  const [, tick] = useState(0);
+  // Re-render each second so "left" keeps counting down between updates.
+  useEffect(() => { const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t); }, []);
+  const pct = Math.max(0, Math.min(100, (done / total) * 100));
+  const doneHere = done - run.current.at;
+  const secs = (now - run.current.start) / 1000;
+  const left = doneHere >= 3 && secs >= 2 ? ((total - done) * secs) / doneHere : null;
+  return (
+    <div className="ai-progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={label}>
+      <div className="ai-progress-top">
+        <span className="ai-progress-label">{label}</span>
+        <span className="t-3 mono">{done} / {total}</span>
+      </div>
+      <div className="ai-bar"><span style={{ width: `${pct}%` }} /></div>
+      <div className="ai-progress-foot t-3">
+        <span>{Math.floor(pct)}%</span>
+        <span>{done >= total ? 'Finishing…' : left == null ? 'Working out time left…' : `About ${roughTime(left)} left`}</span>
+      </div>
+    </div>
   );
 }

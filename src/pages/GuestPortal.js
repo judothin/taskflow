@@ -23,7 +23,7 @@ function Bar() {
   return (
     <header className="gp-bar">
       <span className="au-logo" aria-hidden="true"><LogoMark size={14} /></span>
-      <span className="gp-bar-name">TaskFlow</span>
+      <span className="gp-bar-name">Ellva</span>
       <span className="crumb-sep">/</span>
       <span className="t-2">Feedback</span>
       <span className="gp-bar-right"><Link to="/login">Team member? Sign in</Link></span>

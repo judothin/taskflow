@@ -9,6 +9,7 @@ import { Dialog, Icon, Menu, MenuItem, MenuLabel, useMenu, useEscapeStack, toast
 import ModalPortal from './ModalPortal';
 import { ProjectSwatch } from './ProjectSelect';
 import { CONTEXT_CHANGED } from './ContextSheet';
+import { thumbUrl, thumbWidth, thumbFailed, useThumbsWorking } from '../lib/thumbs';
 import './InspoGallery.css';
 
 // ============================================================
@@ -33,7 +34,11 @@ const NEEDS_MIGRATION = 'Galleries need a database update first: run supabase-co
 
 async function uploadImages(teamId, files) {
   return Promise.all(imageFiles(files).map(f => uploadFileTo(`context/${teamId}`, f)
-    .then(a => ({ url: a.url, name: a.name, w: a.w || null, h: a.h || null }))));
+    .then(a => {
+      // Have the server make the small copies now, so the first look is quick.
+      [240, 480].forEach(w => { const src = thumbUrl(a.url, w); if (src !== a.url) new Image().src = src; });
+      return { url: a.url, name: a.name, w: a.w || null, h: a.h || null };
+    })));
 }
 
 /** Save a gallery's images (and title/project when given). */
@@ -182,6 +187,19 @@ export function GalleryDialog({ entry, onClose, onSaved }) {
 
 // ── The card on the board ─────────────────────────────────────
 
+/** A small copy for the card; the original if that fails. */
+function CardImage({ url }) {
+  useThumbsWorking();
+  const [failed, setFailed] = useState(false);
+  const src = failed ? url : thumbUrl(url, thumbWidth(240));
+  return (
+    <img
+      src={src} alt="" loading="lazy" decoding="async" draggable={false}
+      onError={() => { if (!failed && src !== url) { setFailed(true); thumbFailed(); } }}
+    />
+  );
+}
+
 export function GalleryCard({ entry, onOpen }) {
   const { projects } = useProjects();
   const project = projects.find(p => p.id === entry.project_id);
@@ -193,7 +211,7 @@ export function GalleryCard({ entry, onOpen }) {
       <button type="button" className={`ig-collage n-${shown.length}`} onClick={onOpen} aria-label={`Open ${entry.subject}`}>
         {shown.map((im, i) => (
           <span key={im.url} className="ig-collage-cell">
-            <img src={im.url} alt="" loading="lazy" draggable={false} />
+            <CardImage url={im.url} />
             {i === shown.length - 1 && more > 0 && <span className="ig-more">+{more}</span>}
           </span>
         ))}
@@ -242,6 +260,48 @@ function bounds(images) {
   return { x, y, w: Math.max(...x2) - x, h: Math.max(...y2) - y };
 }
 
+/**
+ * One image on the board, at the size it's drawn: a small copy while zoomed
+ * out, a bigger one once you zoom in (kept showing the smaller one until
+ * the bigger one has loaded, so it never goes blank). It never steps back
+ * down: what's loaded stays.
+ */
+const BoardImage = React.memo(function BoardImage({ im, drawnPx, ready }) {
+  const working = useThumbsWorking();
+  const [failed, setFailed] = useState(false);
+  const useThumbs = working && !failed;
+  // The size to show, updated a moment after zooming stops.
+  const target = ready ? thumbWidth(drawnPx) : null;
+  const [want, setWant] = useState(target);
+  useEffect(() => {
+    if (target == null) return undefined;
+    const t = setTimeout(() => setWant(w => (w == null || target > w ? target : w)), want == null ? 0 : 180);
+    return () => clearTimeout(t);
+  }, [target, want]);
+  // The best size that has actually loaded.
+  const [shown, setShown] = useState(null);
+  useEffect(() => {
+    if (!useThumbs || want == null || (shown != null && shown >= want)) return undefined;
+    const src = thumbUrl(im.url, want);
+    if (shown == null) { setShown(want); return undefined; } // first one: let the <img> load it
+    const pre = new Image();
+    pre.decoding = 'async';
+    pre.onload = () => setShown(s => (s == null || want > s ? want : s));
+    pre.onerror = () => {};
+    pre.src = src;
+    return () => { pre.onload = null; };
+  }, [want, shown, useThumbs, im.url]);
+
+  const src = !useThumbs ? (ready ? im.url : null) : shown != null ? thumbUrl(im.url, shown) : null;
+  if (!src) return <span className="ib-ph" />;
+  return (
+    <img
+      src={src} alt={im.name || ''} draggable={false} decoding="async"
+      onError={() => { if (useThumbs && src !== im.url) { setFailed(true); thumbFailed(); } }}
+    />
+  );
+});
+
 export function InspoBoard({ entry, onClose, canEdit = true }) {
   const { activeTeamId } = useTeam();
   const [images, setImages] = useState(() => placeAll(entry.images || []));
@@ -250,6 +310,7 @@ export function InspoBoard({ entry, onClose, canEdit = true }) {
   const [moving, setMoving] = useState(null); // index being dragged
   const [over, setOver] = useState(false);
   const [uploading, setUploading] = useState(0);
+  const [fitted, setFitted] = useState(false);
   const stageRef = useRef(null);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -296,6 +357,7 @@ export function InspoBoard({ entry, onClose, canEdit = true }) {
       if (done || el.clientWidth < 10 || el.clientHeight < 10) return;
       done = true;
       fit();
+      setFitted(true);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -482,10 +544,10 @@ export function InspoBoard({ entry, onClose, canEdit = true }) {
                 key={`${im.url}-${i}`}
                 data-index={i}
                 className={`ib-item ${moving === i ? 'is-moving' : ''}`}
-                style={{ left: im.x, top: im.y, width: im.size || CELL }}
+                style={{ left: im.x, top: im.y, width: im.size || CELL, aspectRatio: im.w && im.h ? `${im.w} / ${im.h}` : undefined }}
                 onContextMenu={(e) => onItemMenu(e, i)}
               >
-                <img src={im.url} alt={im.name || ''} draggable={false} />
+                <BoardImage im={im} drawnPx={(im.size || CELL) * view.k} ready={fitted} />
               </div>
             ))}
           </div>

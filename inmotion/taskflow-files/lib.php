@@ -27,7 +27,7 @@ function reply($status, $body) {
   exit;
 }
 
-// Lets the TaskFlow site (and only it) call these scripts from the browser.
+// Lets the Ellva site (and only it) call these scripts from the browser.
 function cors() {
   global $CONFIG;
   $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -42,12 +42,63 @@ function cors() {
   if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') reply(405, ['error' => 'POST only']);
 }
 
-// The signed-in TaskFlow user, asked of Supabase itself, or null for a guest.
-// A token that is present but not accepted is refused outright.
+function b64url_decode($s) {
+  return base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4));
+}
+
+// Neon Auth's public signing keys, kept for an hour (or fetched again when a
+// token names a key we don't have).
+function neon_keys($fresh = false) {
+  global $CONFIG;
+  $cache = __DIR__ . '/.neon-jwks.json';
+  if (!$fresh && is_file($cache) && filemtime($cache) > time() - 3600) {
+    $keys = json_decode((string)file_get_contents($cache), true);
+    if (is_array($keys)) return $keys;
+  }
+  $ch = curl_init(rtrim($CONFIG['neon_auth_url'], '/') . '/.well-known/jwks.json');
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+  $body = curl_exec($ch);
+  $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  curl_close($ch);
+  $keys = $code === 200 ? (json_decode($body, true)['keys'] ?? null) : null;
+  if (!is_array($keys)) return [];
+  @file_put_contents($cache, json_encode($keys));
+  return $keys;
+}
+
+// A Neon Auth token: the user it's for if its signature (Ed25519) checks
+// out and it hasn't expired, false if it's a Neon token that doesn't, or
+// null if it isn't one (so the Supabase check gets it).
+function neon_user($token) {
+  global $CONFIG;
+  if (empty($CONFIG['neon_auth_url']) || !function_exists('sodium_crypto_sign_verify_detached')) return null;
+  $parts = explode('.', $token);
+  if (count($parts) !== 3) return null;
+  $head = json_decode(b64url_decode($parts[0]), true);
+  if (!is_array($head) || ($head['alg'] ?? '') !== 'EdDSA') return null;
+  $find = function ($keys) use ($head) {
+    foreach ($keys as $k) if (($k['kty'] ?? '') === 'OKP' && ($k['crv'] ?? '') === 'Ed25519' && (!isset($head['kid']) || ($k['kid'] ?? null) === $head['kid'])) return $k;
+    return null;
+  };
+  $key = $find(neon_keys()) ?: $find(neon_keys(true));
+  if (!$key) return false;
+  $ok = sodium_crypto_sign_verify_detached(b64url_decode($parts[2]), $parts[0] . '.' . $parts[1], b64url_decode($key['x']));
+  if (!$ok) return false;
+  $claims = json_decode(b64url_decode($parts[1]), true);
+  if (!is_array($claims) || empty($claims['sub']) || (isset($claims['exp']) && $claims['exp'] < time())) return false;
+  return ['id' => $claims['sub'], 'email' => $claims['email'] ?? null];
+}
+
+// The signed-in Ellva user, from a Neon Auth token or asked of Supabase
+// itself, or null for a guest. A token that is present but not accepted is
+// refused outright.
 function current_user() {
   global $CONFIG;
   $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
   if (!preg_match('/^Bearer\s+(\S+)$/', $auth, $m)) return null;
+  $neon = neon_user($m[1]);
+  if (is_array($neon)) return $neon;
+  if ($neon === false || empty($CONFIG['supabase_url'])) reply(401, ['error' => 'Your session has expired. Sign in again.']);
   $ch = curl_init(rtrim($CONFIG['supabase_url'], '/') . '/auth/v1/user');
   curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,

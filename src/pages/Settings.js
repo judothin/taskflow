@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { changeEmail as requestEmailChange, changePassword as setNewPassword, NEEDS_CURRENT_PASSWORD, MIN_PASSWORD } from '../lib/account';
 import { uploadFile } from '../lib/files';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -245,7 +246,7 @@ function AccountSection() {
   const [emailError, setEmailError] = useState('');
   const [emailSent, setEmailSent] = useState('');
 
-  const [pw, setPw] = useState({ next: '', confirm: '' });
+  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState('');
   const [pwSaved, flashPw] = useFlash();
@@ -259,8 +260,7 @@ function AccountSection() {
     if (!next || next.toLowerCase() === current.toLowerCase()) { setEmailError('Enter a different email address.'); return; }
     setEmailBusy(true); setEmailError(''); setEmailSent('');
     try {
-      const { error } = await supabase.auth.updateUser({ email: next });
-      if (error) throw error;
+      await requestEmailChange(next);
       setEmailSent(next);
       setEmail('');
     } catch (err) {
@@ -273,13 +273,13 @@ function AccountSection() {
   const changePassword = async (e) => {
     e.preventDefault();
     setPwError('');
-    if (pw.next.length < 6) { setPwError('Password must be at least 6 characters.'); return; }
+    if (NEEDS_CURRENT_PASSWORD && !pw.current) { setPwError('Enter your current password.'); return; }
+    if (pw.next.length < MIN_PASSWORD) { setPwError(`Password must be at least ${MIN_PASSWORD} characters.`); return; }
     if (pw.next !== pw.confirm) { setPwError('Passwords don’t match.'); return; }
     setPwBusy(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: pw.next });
-      if (error) throw error;
-      setPw({ next: '', confirm: '' });
+      await setNewPassword(pw.next, pw.current);
+      setPw({ current: '', next: '', confirm: '' });
       flashPw();
     } catch (err) {
       setPwError(err.message || 'Could not update your password.');
@@ -312,8 +312,15 @@ function AccountSection() {
           )}
         </SettingRow>
 
-        <SettingRow label="Password" desc="At least 6 characters." top col>
+        <SettingRow label="Password" desc={`At least ${MIN_PASSWORD} characters.`} top col>
           <form onSubmit={changePassword} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {NEEDS_CURRENT_PASSWORD && (
+              <label>
+                <span className="st-mini-label">Current password</span>
+                <input type="password" className="input" value={pw.current} autoComplete="current-password"
+                  onChange={(e) => { setPw(p => ({ ...p, current: e.target.value })); setPwError(''); }} />
+              </label>
+            )}
             <div className="st-pair">
               <label>
                 <span className="st-mini-label">New password</span>
@@ -328,16 +335,16 @@ function AccountSection() {
             </div>
             <ErrorNote msg={pwError} />
             <div>
-              <SaveButton saving={pwBusy} saved={pwSaved} disabled={!pw.next || !pw.confirm}>Update password</SaveButton>
+              <SaveButton saving={pwBusy} saved={pwSaved} disabled={!pw.next || !pw.confirm || (NEEDS_CURRENT_PASSWORD && !pw.current)}>Update password</SaveButton>
             </div>
           </form>
         </SettingRow>
 
-        <SettingRow label="Start page" desc="Where TaskFlow opens: in a new tab, after signing in, or from the bare address. On this device.">
+        <SettingRow label="Start page" desc="Where Ellva opens: in a new tab, after signing in, or from the bare address. On this device.">
           <StartPageSetting />
         </SettingRow>
 
-        <SettingRow label="Member since" desc="When you created your TaskFlow account.">
+        <SettingRow label="Member since" desc="When you created your Ellva account.">
           <span className="st-value">{user?.created_at ? longDate(user.created_at) : '—'}</span>
           {userLevel?.tasks_completed != null && (
             <span className="chip">{Number(userLevel.tasks_completed).toLocaleString()} tasks completed</span>
@@ -353,7 +360,7 @@ function AccountSection() {
 
       {confirmOut && (
         <ConfirmDialog
-          title="Sign out of TaskFlow?"
+          title="Sign out of Ellva?"
           text="You can sign back in any time with your email and password."
           confirmLabel="Sign out"
           onConfirm={doSignOut}
@@ -417,7 +424,7 @@ function EffectsPanel() {
     <div className="st-rows stagger">
       <SettingRow
         label="Falling effect"
-        desc="Something gentle drifting down over TaskFlow. It never gets in the way of a click. Synced to your account."
+        desc="Something gentle drifting down over Ellva. It never gets in the way of a click. Synced to your account."
         top
         col
       >
@@ -776,7 +783,7 @@ function AccessibilitySection() {
         />
       </SettingRow>
 
-      <SettingRow label="Reduce motion" desc="TaskFlow follows your device’s reduce-motion setting and turns animations down to a fade.">
+      <SettingRow label="Reduce motion" desc="Ellva follows your device’s reduce-motion setting and turns animations down to a fade.">
         <span key={String(reduced)} className={`chip st-motion-tag ${reduced ? '' : 't-3'}`}>
           {reduced ? 'On — from your device' : 'Off — from your device'}
         </span>

@@ -331,6 +331,7 @@ function Comment({ c, author, byId, nameOf, uid, users, editing, onCancelEdit, o
           <b>{author ? fullName(author) : 'Someone'}</b>
           <span className="tc-when" title={longDate(c.created_at)}> · {c.pending ? 'Posting…' : ago(c.created_at)}</span>
           {c.edited_at && <span className="tc-edited">(edited)</span>}
+          {c.source === 'asana' && <span className="tc-from" title="Imported from Asana">from Asana</span>}
           {!c.pending && !editing && (
             <span className="tc-acts">
               <button type="button" className={`tc-act ${liked ? 'is-on' : ''}`} onClick={onLike} title={liked ? 'Unlike' : 'Like'} aria-label="Like"><Icon name="thumb" size={14} /></button>

@@ -13,7 +13,9 @@ import useDraft from '../lib/useDraft';
 import { myFocusRow, addToFocus, removeFromFocus, dropFromAllFocus, promoteNext } from '../lib/focus';
 import { defaultProjectId } from '../lib/projects';
 import { useProjectSections, withCompleted, sectionColor, statusInfo, REVIEW } from '../lib/sections';
-import { openSections } from '../lib/events';
+import { openSections, openFields } from '../lib/events';
+import { useProjectFields, cleanValue } from '../lib/customFields';
+import { FieldInput } from './CustomFields';
 import {
   Sheet, Segmented, StatusPicker, SheetLabel, CheckRow, Dropzone, Lightbox, Avatar, Icon,
   ConfirmDialog, Dialog, ROIS, COMPLEXITIES, STATUSES, STATUS_LABEL, longDate, shortDate, ago, fullName, toast,
@@ -114,8 +116,9 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     complexity: task?.complexity || 'medium',
     assignee_ids: isEdit ? assigneesOf(task) : (seed?.assignee_ids || (seed?.assignee_id ? [seed.assignee_id] : (user?.id && !isGuest ? [user.id] : []))),
     project_id: task?.project_id || seed?.project_id || defaultProjectId(activeTeamId) || '',
-    due_date: task?.due_date || '',
+    due_date: task?.due_date || seed?.due_date || '',
     due_start: task?.due_start || '',
+    custom: task?.custom || {},
     // prefill.subtasks: plain strings (e.g. a review's needs-work checklist).
     subtasks: isEdit ? asSubtasks(task?.subtasks)
       : (Array.isArray(seed?.subtasks) ? seed.subtasks.filter(x => typeof x === 'string' && x.trim()).map(x => makeSubtask(x.trim())) : []),
@@ -123,6 +126,13 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
     { version: isEdit ? (task.updated_at || null) : null },
   );
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  // The project's custom fields (lib/customFields), and one value changing.
+  const fields = useProjectFields(form.project_id);
+  const setField = (id, v) => setForm(f => {
+    const next = { ...(f.custom || {}) };
+    if (v === undefined) delete next[id]; else next[id] = v;
+    return { ...f, custom: next };
+  });
 
   // A new task can start with files that are already uploaded (e.g. a
   // review post's screenshots): prefill.uploaded = [{ url, name?, kind? }].
@@ -312,6 +322,13 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
         ...(form.due_start || task?.due_start ? { due_start: (form.due_date && form.due_start) || null } : {}),
         // Subtasks nobody's on take the task's people.
         subtasks: fillSubtaskAssignees(cleanSubtasks(form.subtasks), form.assignee_ids),
+        // Custom fields: only sent when there are (or were) any, so saving
+        // works before the custom-fields migration has been run.
+        ...(Object.keys(form.custom || {}).length || Object.keys(task?.custom || {}).length ? {
+          custom: Object.fromEntries(Object.entries(form.custom || {})
+            .map(([id, v]) => { const f = fields.find(x => x.id === id); return [id, f ? cleanValue(f, v) : v]; })
+            .filter(([, v]) => v !== undefined)),
+        } : {}),
         attachments,
         png_url: firstImage?.url || null,
         updated_at: now,
@@ -404,6 +421,8 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
   const close = () => { if (batchCount) onSaved?.(); onClose(); };
 
   const { sections, canEdit: canEditSections } = useProjectSections(isGuest ? null : form.project_id);
+  // Same people who can change sections can change the project's fields.
+  const canEditFields = canEditSections;
   const statusOptions = useMemo(() => (isGuest ? STATUSES
     : withCompleted(sections).map(s => ({ value: s.key, label: s.label, color: sectionColor(s) }))), [isGuest, sections]);
 
@@ -565,6 +584,24 @@ export default function TaskSheet({ task, prefill, users = [], onClose, onSaved,
                   <span className="meta-v"><ProjectSelect value={form.project_id} onChange={id => set('project_id', id)} /></span>
                   <span className="meta-k">Due date</span>
                   <span className="meta-v"><DatePicker variant="inline" range value={form.due_date} start={form.due_start} onChange={(d, s) => setForm(f => ({ ...f, due_date: d || '', due_start: s || '' }))} completed={form.status === 'completed'} /></span>
+                </>
+              )}
+              {!isGuest && form.project_id && (fields.length > 0 || canEditFields) && (
+                <>
+                  <div className="ts-fields-head">
+                    <span className="eyebrow">Fields</span>
+                    {canEditFields && (
+                      <button type="button" className="ts-fields-edit" onClick={() => openFields(form.project_id, fields.length ? undefined : { add: true })}>
+                        <Icon name={fields.length ? 'edit' : 'plus'} size={12} />{fields.length ? 'Edit fields' : 'Add a field'}
+                      </button>
+                    )}
+                  </div>
+                  {fields.map(f => (
+                    <React.Fragment key={f.id}>
+                      <span className="meta-k truncate" title={f.name}>{f.name}</span>
+                      <span className="meta-v"><FieldInput field={f} value={form.custom?.[f.id]} onChange={(v) => setField(f.id, v)} users={users} /></span>
+                    </React.Fragment>
+                  ))}
                 </>
               )}
               {isEdit && (

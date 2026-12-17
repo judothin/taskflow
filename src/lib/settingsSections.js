@@ -43,7 +43,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: 'desktop',
     label: 'Desktop app',
-    blurb: 'TaskFlow for Windows and Mac, with notifications from your computer.',
+    blurb: 'Ellva for Windows and Mac, with notifications from your computer.',
     icon: 'monitor',
   },
   {

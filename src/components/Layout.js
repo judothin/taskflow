@@ -28,6 +28,7 @@ import ContextMenuHost from './ContextMenuHost';
 import SendForReviewHost from './SendForReview';
 import ProjectDialogHost, { projectMenu } from './ProjectDialog';
 import SectionsDialogHost from './SectionsDialog';
+import FieldsDialogHost from './CustomFields';
 import AsanaImportHost from './AsanaImport';
 import TeamPickGate from './TeamPickGate';
 import { ProjectSwatch } from './ProjectSelect';
@@ -209,7 +210,7 @@ function Rail({ nav }) {
   const { user } = useAuth();
   const { isAdmin, activeTeam, teams, switchTeam } = useTeam();
   const orgMenu = useMenu();
-  const orgName = activeTeam?.name || 'TaskFlow';
+  const orgName = activeTeam?.name || 'Ellva';
   const logo = activeTeam?.logo_url;
   const [logoWide, setLogoWide] = useLogoShape(logo);
   const [tone, setTone] = useState('color');
@@ -531,6 +532,7 @@ function Shell() {
       <ContextMenuHost />
       <ProjectDialogHost />
       <SectionsDialogHost />
+      <FieldsDialogHost />
       <AsanaImportHost />
       <SendForReviewHost />
       <TeamPickGate />

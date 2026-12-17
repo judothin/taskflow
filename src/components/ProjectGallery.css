@@ -1,0 +1,100 @@
+/* ══════════════════════════════════════════════════════════════
+   Project gallery (.pg-) — sections as bands down the page, tasks as
+   same-size photo tiles in a wrapping grid. No sideways scrolling.
+   ══════════════════════════════════════════════════════════════ */
+
+.pg {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 18px var(--page-pad) 80px;
+}
+
+.pg-sec {
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  border: 1px solid transparent;
+  padding: 6px 14px 14px;
+  animation: tf-rise 0.42s var(--ease-out) both;
+  transition: border-color var(--dur-2) ease, background-color var(--dur-2) ease;
+}
+.pg-sec.is-folded { padding-bottom: 6px; }
+/* Dragging a tile: every band is a place to drop; the one under the pointer lights up. */
+.pg.is-dragging .pg-sec:not(.is-over) { outline: 1.5px dashed color-mix(in srgb, var(--text) 16%, transparent); outline-offset: -1px; }
+.pg-sec.is-over { border-color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 10%, var(--surface-2)); }
+
+.pg-head { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.pg-fold {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 4px; margin-left: -4px;
+  border: 0; border-radius: var(--r); background: none; color: var(--text);
+  font: inherit; cursor: pointer;
+}
+.pg-fold:hover { background: var(--hover); }
+.pg-chev { color: var(--text-3); transition: transform var(--dur-2) var(--ease-out); }
+.pg-sec.is-folded .pg-chev { transform: rotate(-90deg); }
+.pg-name { font-size: 14px; font-weight: 650; }
+.pg-count { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.pg-hint { font-size: 12px; }
+.pg-more, .pg-add { opacity: 0.55; transition: opacity var(--dur-1) ease; }
+.pg-sec:hover .pg-more, .pg-sec:hover .pg-add, .pg-more:focus-visible, .pg-add:focus-visible { opacity: 1; }
+
+.pg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+.pg-empty { grid-column: 1 / -1; margin: 4px 2px; font-size: 13px; }
+
+/* ── A tile: the photo, cropped to one shape, with the name under it ── */
+.pg-tile {
+  position: relative;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: var(--shadow-xs);
+  transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) ease, border-color var(--dur-1) ease, opacity var(--dur-2) ease;
+}
+.pg-tile:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow, var(--shadow-sm)); }
+.pg-tile:active { transform: scale(0.985); }
+.pg-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pg-tile.is-dragging { opacity: 0.4; }
+
+.pg-img {
+  position: relative; display: block;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.pg-img img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  transition: transform 0.5s var(--ease-out);
+}
+.pg-tile:hover .pg-img img { transform: scale(1.04); }
+.pg-noimg { display: grid; place-items: center; width: 100%; height: 100%; color: var(--text-4); }
+.pg-tile.is-plain .pg-img { aspect-ratio: 4 / 1.4; }
+
+.pg-info { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px 10px; min-width: 0; }
+.pg-title {
+  font-size: 13.5px; font-weight: 550; line-height: 1.3; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pg-meta { display: flex; align-items: center; gap: 6px; min-height: 18px; font-size: 11.5px; color: var(--text-3); }
+.pg-meta .avatar + .avatar { margin-left: -9px; box-shadow: 0 0 0 2px var(--surface); }
+.pg-due { display: inline-flex; align-items: center; gap: 3px; }
+.pg-subs { font-size: 11px; }
+
+.pg-skel { aspect-ratio: 4 / 3.9; border-radius: var(--r-lg); }
+
+@media (max-width: 640px) {
+  .pg-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .pg-sec { padding: 4px 10px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-sec { animation: none; }
+  .pg-tile, .pg-img img { transition: none; }
+  .pg-tile:hover { transform: none; }
+}

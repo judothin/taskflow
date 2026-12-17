@@ -14,21 +14,26 @@ import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone,
 import { assigneesOf, creatorName, isAssignedTo, setTaskAssignees } from '../lib/assignees';
 import AssigneeSelect, { OwnerSelect } from '../components/AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
-import { useSortable } from '../lib/sortable';
+import { useSortable, lift } from '../lib/sortable';
 import DoneSubsToggle from '../components/DoneSubsToggle';
-import { openSections, openAsanaImport, openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
+import { openSections, openFields, openAsanaImport, openTask, openTaskMenu, openNewTask, openContextMenu, copyText, tasksChanged, queueChanged, taskPatched, queuePatched, TASKS_CHANGED, QUEUE_CHANGED, TASK_PATCHED, QUEUE_PATCHED, sendForReview } from '../lib/events';
 import TaskTable, { GROUPS, CardImage } from '../components/TaskTable';
 import { useCommentImages, taskImageOf } from '../lib/taskImages';
 import { useTaskOrder, inTaskOrder } from '../lib/taskOrder';
 import BulkActionBar from '../components/BulkActionBar';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import useBulkSelect from '../lib/useBulkSelect';
-import { fetchMyFocus, startTask, pauseTask, removeFromFocus, reorderFocus } from '../lib/focus';
+import { fetchMyFocus, startTask, pauseTask, removeFromFocus, reorderFocus, addToFocus } from '../lib/focus';
+import useFlipRows from '../lib/useFlipRows';
+import { searchRank } from '../lib/fuzzySearch';
+import { useProjectFields, fieldText, fieldValue } from '../lib/customFields';
 import { useProjects, setCurrentProject } from '../lib/projects';
-import { useProjectSections, sectionOf } from '../lib/sections';
+import { useProjectSections, sectionOf, statusInfo } from '../lib/sections';
 import ProjectHeader, { PROJECT_VIEWS } from '../components/ProjectHeader';
 import { useProjectTabs, isSectionTab, sectionKeyOf } from '../lib/projectTabs';
 import ProjectBoard from '../components/ProjectBoard';
+import ProjectGallery from '../components/ProjectGallery';
+import ProjectCalendar from '../components/ProjectCalendar';
 import ProjectStats from '../components/ProjectStats';
 import Review from './Review';
 import { MonthChart, MonthInsights } from '../components/MonthChart';
@@ -129,6 +134,77 @@ function openOnBlank(e, t) {
   if (e.target.closest(INTERACTIVE)) return;
   if (String(window.getSelection?.() || '').trim()) return;
   openTask(t);
+}
+
+/**
+ * The ghost card under the Focus tab's cards: click it, find a task in this
+ * project, and it joins your Up next.
+ */
+// A task's section (status) as a small coloured tag.
+function SectionTag({ t }) {
+  const s = statusInfo(t);
+  return (
+    <span className="db-fadd-sec" style={{ '--sec': s.color }}>
+      <i aria-hidden="true" />{s.label}
+    </span>
+  );
+}
+
+function FocusAdd({ tasks, onAdd, flipRef }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const boxRef = useRef(null);
+  const inputRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    inputRef.current?.focus();
+    const onDown = (e) => { if (!boxRef.current?.contains(e.target)) { setOpen(false); setQ(''); } };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+  const matches = useMemo(
+    () => searchRank(tasks, q, t => [{ text: taskTitle(t), weight: 3 }, { text: t.page || '', weight: 1 }, { text: statusInfo(t).label, weight: 1 }]).slice(0, 8),
+    [tasks, q],
+  );
+  if (!open) {
+    return (
+      <button ref={flipRef} type="button" className="db-fadd" onClick={() => setOpen(true)}>
+        <Icon name="plus" size={16} />Add a task to your focus
+      </button>
+    );
+  }
+  const pick = (t) => { setOpen(false); setQ(''); onAdd(t); };
+  return (
+    <div ref={(el) => { boxRef.current = el; flipRef?.(el); }} className="db-fadd is-open">
+      <div className="db-fadd-search">
+        <Icon name="search" size={15} />
+        <input
+          ref={inputRef}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Find a task in this project…"
+          aria-label="Find a task to add to your focus"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); setQ(''); }
+            else if (e.key === 'Enter' && matches[0]) { e.preventDefault(); pick(matches[0]); }
+          }}
+        />
+      </div>
+      {matches.length ? (
+        <div className="db-fadd-list" role="listbox">
+          {matches.map((t, i) => (
+            <button key={t.id} type="button" role="option" aria-selected={i === 0 && !!q} className={`db-fadd-item ${i === 0 && q ? 'is-first' : ''}`} onClick={() => pick(t)}>
+              <span className="truncate">{taskTitle(t)}</span>
+              {t.page && <span className="db-fadd-page truncate">{t.page}</span>}
+              <SectionTag t={t} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="db-fadd-none">{tasks.length ? 'No tasks match.' : 'Every open task here is already in your focus.'}</div>
+      )}
+    </div>
+  );
 }
 
 function FocusRow({ t, index, actions, drag, img }) {
@@ -347,6 +423,8 @@ function overlayTasks(list, pending) {
   });
 }
 /** One focus change on a queue list. A new Now bumps the old one in its project. */
+const NO_FIELDS = [];
+
 function applyQueue(list, taskId, { change, projectId }, tasks) {
   if (change === null) return list.filter(q => q.task_id !== taskId);
   const proj = (id) => tasks.find(t => t.id === id)?.project_id ?? null;
@@ -386,6 +464,7 @@ export default function Dashboard() {
   const { projects } = useProjects();
   const project = projects.find(p => p.id === routeProject) || null;
   const { sections, canEdit: canEditSections } = useProjectSections(routeProject);
+  const fields = useProjectFields(isProject ? routeProject : null);
   const secs = isProject ? sections : null;
   // A section can be a tab of its own (/projects/:id/s-<key>): a list of just it.
   const { first: firstTab } = useProjectTabs(routeProject);
@@ -393,6 +472,8 @@ export default function Dashboard() {
   const known = PROJECT_VIEWS.some(v => v.value === routeView) || !!tabSection;
   const pview = known ? routeView : 'home';
   const doneView = isProject && pview === 'completed';
+  // Focus: just the tasks in your focus (your Now, then Up next), in that order.
+  const focusView = isProject && pview === 'focus';
   const listView = !isProject || pview === 'list' || pview === 'home' || doneView || !!tabSection;
   // A project opens on your first tab (also for an old or unknown view).
   useEffect(() => {
@@ -465,7 +546,7 @@ export default function Dashboard() {
     fetchData();
     // Someone else changed a task: reload all of them, but only for this
     // team's changes (it used to react to every team's), a burst of changes
-    // makes one reload, and none happen while TaskFlow is in the background.
+    // makes one reload, and none happen while Ellva is in the background.
     // You get one when you come back instead.
     let missed = false;
     let soon = 0;
@@ -566,6 +647,31 @@ export default function Dashboard() {
   // The pictures their cards show, for tasks in your focus with none of their own.
   const focusTasks = useMemo(() => [...inProgress, ...upNext.map(x => x.t)], [inProgress, upNext]);
   const focusImages = useCommentImages(focusTasks);
+  // ── Focus tab: one list of every task in your focus here, in your order
+  // (your Now is in it too, marked), as cards in two columns. Drag to
+  // reorder: while you drag, the card you hold is a grey slot where it
+  // would land and the others slide aside (useFlipRows).
+  const flip = useFlipRows();
+  const [fdrag, setFdrag] = useState(null); // { id, index }
+  const fdragRef = useRef(null);
+  fdragRef.current = fdrag;
+  const fdropped = useRef(false);
+  const focusItems = useMemo(() => {
+    let list = queue
+      .map(q => ({ q, t: byId.get(q.task_id) }))
+      .filter(x => x.t && x.t.status !== 'completed' && inThisProject(x.t))
+      .sort((a, b) => (a.q.position ?? 0) - (b.q.position ?? 0) || (b.q.now ? 1 : 0) - (a.q.now ? 1 : 0));
+    const item = fdrag && list.find(x => x.t.id === fdrag.id);
+    if (item) {
+      list = list.filter(x => x !== item);
+      list.splice(Math.min(fdrag.index, list.length), 0, item);
+    }
+    return list;
+  }, [queue, byId, inThisProject, fdrag]);
+  const focusable = useMemo(() => {
+    const inFocus = new Set(queue.map(q => q.task_id));
+    return projTasks.filter(t => t.status !== 'completed' && !inFocus.has(t.id));
+  }, [queue, projTasks]);
   const month = new Date();
   // Completion stats count finished tasks and ticked subtasks alike.
   const finished = useMemo(() => completions(statTasks), [statTasks]);
@@ -594,9 +700,126 @@ export default function Dashboard() {
     await pauseTask({ taskId: t.id, userId: user?.id });
     tasksChanged();
   };
+  const addFocus = async (t) => {
+    flip.capture();
+    queuePatched(t.id, { now: false }, t.project_id ?? null);
+    const { error } = await addToFocus({ taskIds: [t.id], teamId: activeTeamId, userId: user?.id });
+    if (error) { pendingQueue.current.delete(t.id); toast(error.message, { icon: 'alert' }); refresh(); return; }
+    queueChanged();
+  };
   const dequeue = async (q) => {
     queuePatched(q.task_id, null);
     await removeFromFocus({ taskIds: [q.task_id], userId: user?.id });
+  };
+
+  const fMoveTo = (index) => {
+    const d = fdragRef.current;
+    if (!d || d.index === index) return;
+    flip.capture();
+    setFdrag({ ...d, index });
+  };
+  const fOverCard = (e, id) => {
+    const d = fdragRef.current;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (id === d.id) return;
+    const list = focusItems.filter(x => x.t.id !== d.id);
+    const i = list.findIndex(x => x.t.id === id);
+    if (i < 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const g = e.currentTarget.parentElement.getBoundingClientRect();
+    // Side by side in two columns: left or right half. One column: top or bottom.
+    const after = r.width < g.width * 0.7 ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+    fMoveTo(i + (after ? 1 : 0));
+  };
+  // Over the empty part of the grid: to the end.
+  const fOverList = (e) => {
+    const d = fdragRef.current;
+    if (!d) return;
+    e.preventDefault();
+    if (e.target === e.currentTarget) fMoveTo(focusItems.length - 1);
+  };
+  const fStart = (e, t) => {
+    const el = e.currentTarget.closest('.db-now-item');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(t.id));
+    lift(e, el, () => document.querySelector(`.db-focus-tab [data-focus-id="${CSS.escape(String(t.id))}"]`));
+    fdropped.current = false;
+    const index = focusItems.findIndex(x => x.t.id === t.id);
+    requestAnimationFrame(() => setFdrag({ id: t.id, index }));
+  };
+  const fEnd = () => {
+    if (fdropped.current) { fdropped.current = false; return; }
+    if (!fdragRef.current) return;
+    flip.capture();
+    setFdrag(null);
+  };
+  const fDrop = async (e) => {
+    if (!fdragRef.current) return;
+    e.preventDefault();
+    fdropped.current = true;
+    const rows = focusItems.map(x => x.q);
+    flip.capture();
+    setFdrag(null);
+    const pos = new Map(rows.map((r, i) => [r.id, i + 1]));
+    setQueue(list => list.map(r => (pos.has(r.id) ? { ...r, position: pos.get(r.id) } : r)));
+    await reorderFocus(rows.map(r => r.id).filter(id => !String(id).startsWith('tmp-')));
+  };
+
+  // One focus card: picture, title, actions, and the task's details with all
+  // its subtasks. Your Now gets Pause / Review / Done; an Up next one (q) gets
+  // Remove / Start. On the Focus tab (section set) it has a grip to drag it,
+  // and Remove / Pause play it out before it goes.
+  const focusCard = (t, q, section) => {
+    const cover = taskImageOf(t, focusImages);
+    const ghost = section && fdrag?.id === t.id;
+    const leaveThen = async (fn) => { await leaveDone(t.id); fn(); };
+    return (
+      <div
+        key={t.id}
+        ref={section ? flip.rowRef(t.id) : undefined}
+        data-task-id={t.id}
+        data-focus-id={section ? t.id : undefined}
+        className={`db-now-item ${cover ? 'has-cover' : ''} ${q ? 'is-next' : ''} ${ghost ? 'is-sort-ghost' : ''}`}
+        onContextMenu={(e) => openTaskMenu(e, t)}
+        onClick={(e) => openOnBlank(e, t)}
+        onDragOver={section ? (e) => fOverCard(e, t.id) : undefined}
+        onDrop={section ? fDrop : undefined}
+      >
+        {cover && <FocusCover t={t} src={cover} />}
+        <button type="button" className="db-headline db-headline-btn" onClick={() => openTask(t)}>{taskTitle(t)}</button>
+        <div className="db-now-foot">
+          {section ? (
+            <span className="db-fgrip-wrap">
+              <span className="grip db-fgrip" draggable onDragStart={(e) => fStart(e, t)} onDragEnd={fEnd} title="Drag to move" aria-label="Drag to move">
+                <Icon name="grip" size={14} stroke={2.4} />
+              </span>
+              {!q && <span className="db-fnow"><i aria-hidden="true" />Now</span>}
+            </span>
+          ) : <span className="db-now-hint t-3">Right-click for more</span>}
+          <div className="db-now-actions">
+            {q ? (
+              <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => leaveThen(() => dequeue(q))} title="Remove from my focus">Remove</button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => { flip.capture(); start(t); }}><Icon name="play" size={13} />Start</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => (section ? leaveThen(() => pause(t)) : pause(t))}>Pause</button>
+                <button type="button" className="btn btn-sm" onClick={() => sendForReview(t)} title="Send it for review (R in its menu)">
+                  <Icon name="eye" size={13} />Ready for review
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => finish(t)}>
+                  <Icon name="check" size={13} stroke={2.4} />Done
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        <FocusDetail t={t} users={users} onPatch={(patch) => taskPatched(t.id, patch)} />
+      </div>
+    );
   };
 
   // Drag to reorder "Up next".
@@ -643,7 +866,7 @@ export default function Dashboard() {
       && (!doneDay || (t.date_completed && format(new Date(t.date_completed), 'yyyy-MM-dd') === doneDay))
       && (roi === 'all' || t.roi === roi)
       && (assignee === 'all' || (assignee === 'none' ? !assigneesOf(t).length : assigneesOf(t).includes(assignee)))
-      && (!q || [taskTitle(t), t.page, t.noticed_by, t.feedback, t.completed_by].some(v => (v || '').toLowerCase().includes(q))));
+      && (!q || [taskTitle(t), t.page, t.noticed_by, t.feedback, t.completed_by, ...fields.map(f => fieldText(f, fieldValue(t, f), users))].some(v => (v || '').toLowerCase().includes(q))));
     const when = (t) => new Date((doneView ? t.date_completed : null) || t.date_received || 0);
     const sorted = [...list].sort((x, y) => {
       if (sort === 'date_asc') return when(x) - when(y);
@@ -652,7 +875,7 @@ export default function Dashboard() {
       return when(y) - when(x);
     });
     return sort === 'manual' ? inTaskOrder(sorted, taskOrders[orderPlace]) : sorted;
-  }, [projTasks, listTab, roi, assignee, search, sort, doneView, doneDay, taskOrders, orderPlace]);
+  }, [projTasks, listTab, roi, assignee, search, sort, doneView, doneDay, taskOrders, orderPlace, fields, users]);
 
   // The Completed tab can hold thousands: draw a page at a time, and the next
   // page as you near the bottom (or with "Show more").
@@ -716,6 +939,12 @@ export default function Dashboard() {
       )}
 
       <div key={isProject ? pview : 'mine'} className={isProject ? 'ph-view' : undefined}>
+      {isProject && pview === 'gallery' && (
+        <ProjectGallery tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} projectId={routeProject} />
+      )}
+      {isProject && pview === 'calendar' && (
+        <ProjectCalendar tasks={projTasks} users={users} loading={loading && !tasks.length} projectId={routeProject} />
+      )}
       {isProject && pview === 'board' && (
         <ProjectBoard tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} projectId={routeProject} />
       )}
@@ -738,6 +967,22 @@ export default function Dashboard() {
         </section>
       )}
 
+      {focusView && (
+      <section className="db-focus db-focus-tab anim-rise">
+        {!focusTasks.length && !fdrag ? (
+          <div className="card db-empty">
+            <h3>Nothing in focus here</h3>
+            <p>Add tasks below, or right-click any task and choose Add to my focus. You can have as many as you like, and your focus is only yours.</p>
+          </div>
+        ) : (
+          <div className="db-now db-fgrid" onDragOver={fOverList} onDrop={fDrop}>
+            {focusItems.map(({ q, t }) => focusCard(t, q.now ? null : q, 'focus'))}
+          </div>
+        )}
+        <FocusAdd tasks={focusable} onAdd={addFocus} flipRef={flip.rowRef('__add')} />
+      </section>
+      )}
+
       {(!isProject || pview === 'home') && (
       <div className="db-top">
         <section className="db-focus anim-rise">
@@ -751,25 +996,7 @@ export default function Dashboard() {
             <>
               {inProgress.length > 0 ? (
                 <div className="db-now stagger">
-                  {inProgress.map(t => { const cover = taskImageOf(t, focusImages); return (
-                    <div key={t.id} data-task-id={t.id} className={`db-now-item ${cover ? 'has-cover' : ''}`} onContextMenu={(e) => openTaskMenu(e, t)} onClick={(e) => openOnBlank(e, t)}>
-                      {cover && <FocusCover t={t} src={cover} />}
-                      <button type="button" className="db-headline db-headline-btn" onClick={() => openTask(t)}>{taskTitle(t)}</button>
-                      <div className="db-now-foot">
-                        <span className="db-now-hint t-3">Right-click for more</span>
-                        <div className="db-now-actions">
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => pause(t)}>Pause</button>
-                          <button type="button" className="btn btn-sm" onClick={() => sendForReview(t)} title="Send it for review (R in its menu)">
-                            <Icon name="eye" size={13} />Ready for review
-                          </button>
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => finish(t)}>
-                            <Icon name="check" size={13} stroke={2.4} />Done
-                          </button>
-                        </div>
-                      </div>
-                      <FocusDetail t={t} users={users} onPatch={(patch) => taskPatched(t.id, patch)} />
-                    </div>
-                  ); })}
+                  {inProgress.map(t => focusCard(t))}
                 </div>
               ) : (
                 <>
@@ -853,6 +1080,11 @@ export default function Dashboard() {
             <button ref={sortMenu.anchorRef} type="button" className="btn" onClick={sortMenu.toggle}>
               {SORTS.find(x => x.value === sort)?.label}<Icon name="chevronDown" size={13} />
             </button>
+            {isProject && (fields.length > 0 || canEditSections) && (
+              <button type="button" className="btn hide-phone" onClick={() => openFields(routeProject, fields.length ? undefined : { add: true })} title="This project's custom fields">
+                <Icon name="tag" size={14} />Fields{fields.length > 0 && <span className="db-badge">{fields.length}</span>}
+              </button>
+            )}
             {!doneView && !tabSection && (
               <button ref={groupMenu.anchorRef} type="button" className="btn hide-phone" onClick={groupMenu.toggle}>
                 Group: {GROUPS.find(g => g.value === groupBy)?.label}
@@ -884,6 +1116,7 @@ export default function Dashboard() {
         <TaskTable
           tasks={paged}
           users={users}
+          fields={isProject && !doneView ? fields : NO_FIELDS}
           groupBy={doneView || tabSection ? 'none' : groupBy}
           sections={secs}
           loading={loading && !tasks.length}

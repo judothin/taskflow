@@ -1,7 +1,7 @@
 // ============================================================
 // Import a project from Asana's CSV export (Project → Export → CSV).
 //
-// What comes across: the project's sections (in place of TaskFlow's
+// What comes across: the project's sections (in place of Ellva's
 // defaults), each task with its notes, owner (matched to a teammate by
 // email, else by name), dates, priority and completion, and its subtasks
 // (with their own owners, due dates and done state; deeper levels are
@@ -14,7 +14,9 @@ import { supabase } from './supabase';
 import { newSubtaskId } from './subtasks';
 import { newSectionKey, SECTION_COLORS, MAX_SECTIONS, MAX_LABEL, saveSections } from './sections';
 import { createProject } from './projects';
+import { saveFields, newFieldId, newOptionId, FIELD_COLORS, MAX_FIELDS, MAX_OPTIONS } from './customFields';
 import { uploadCommentFile } from './taskComments';
+import { FILES_URL, copyFromUrl } from './files';
 
 // ── CSV (RFC 4180: quoted fields, "" escapes, line breaks inside quotes) ──
 export function parseCsv(text) {
@@ -178,9 +180,45 @@ export function planFromItems(items, members, opts = {}) {
   const who = (it) => {
     if (!it.assignee && !it.email) return null;
     const k = norm(it.email || it.assignee);
-    if (!people.has(k)) people.set(k, { key: k, name: it.assignee || it.email, email: it.email, member: match(it.assignee, it.email), count: 0 });
+    if (!people.has(k)) people.set(k, { key: k, name: it.assignee || it.email, email: it.email, member: match(it.assignee, it.email), count: 0, comments: 0 });
     people.get(k).count += 1;
     return k;
+  };
+  // Whoever wrote a comment or added a file in Asana, so it can be theirs here.
+  const author = (name, email) => {
+    if ((!name || name === 'Someone') && !email) return null;
+    const k = norm(email || name);
+    if (!people.has(k)) people.set(k, { key: k, name: name || email, email, member: match(name, email), count: 0, comments: 0 });
+    people.get(k).comments += 1;
+    return k;
+  };
+
+  // Asana's custom fields (API only) become the project's fields: a
+  // dropdown keeps its options and colours, a person is matched like an
+  // assignee. Each task's values go by the new field ids.
+  const ASANA_COLOR = { none: FIELD_COLORS[0], blue: '#3b82f6', 'blue-green': '#06b6d4', aqua: '#06b6d4', green: '#10b981', 'yellow-green': '#84cc16', yellow: '#eab308', 'yellow-orange': '#f97316', orange: '#f97316', red: '#ef4444', 'hot-pink': '#ec4899', pink: '#ec4899', magenta: '#ec4899', purple: '#8b5cf6', indigo: '#8b5cf6', 'cool-gray': '#64748b' };
+  const TYPE = { enum: 'select', number: 'number', date: 'date', people: 'person' };
+  const fieldDefs = new Map(); // gid → field
+  tops.forEach(t => (t.fields || []).forEach(f => {
+    if (!fieldDefs.has(f.gid) && fieldDefs.size < MAX_FIELDS) {
+      fieldDefs.set(f.gid, { id: newFieldId() + fieldDefs.size, name: f.name.slice(0, 40), type: TYPE[f.kind] || 'text', ...(f.kind === 'enum' ? { options: [] } : {}) });
+    }
+    const def = fieldDefs.get(f.gid);
+    if (def?.type === 'select' && f.value?.label && !def.options.some(o => o.label === f.value.label) && def.options.length < MAX_OPTIONS) {
+      def.options.push({ id: newOptionId() + def.options.length, label: f.value.label.slice(0, 40), color: ASANA_COLOR[f.value.color] || FIELD_COLORS[(def.options.length + 1) % FIELD_COLORS.length] });
+    }
+  }));
+  const valuesOf = (t) => {
+    const out = {};
+    (t.fields || []).forEach(f => {
+      const def = fieldDefs.get(f.gid);
+      if (!def || f.value === null || f.value === undefined || f.value === '') return;
+      if (def.type === 'select') { const o = def.options.find(x => x.label === f.value.label?.slice(0, 40)); if (o) out[def.id] = o.id; }
+      else if (def.type === 'person') { const k = who({ assignee: f.value.name, email: f.value.email }); if (k) out[def.id] = { person: k }; }
+      else if (def.type === 'number') out[def.id] = f.value;
+      else out[def.id] = String(f.value).slice(0, 2000);
+    });
+    return out;
   };
 
   const tasks = tops.map(t => {
@@ -203,9 +241,11 @@ export function planFromItems(items, members, opts = {}) {
     // Comments and files (API only): the task's own, then its subtasks', marked with which.
     const fromSubs = (subsOf.get(t) || []);
     const comments = [...(t.comments || []), ...fromSubs.flatMap(s => (s.comments || []).map(c => ({ ...c, sub: s.name })))]
-      .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      .map(c => ({ ...c, who: author(c.author, c.authorEmail) }));
     const files = [...(t.files || []), ...fromSubs.flatMap(s => (s.files || []).map(f => ({ ...f, sub: s.name })))]
-      .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      .map(f => ({ ...f, who: author(f.by, f.byEmail) }));
     return {
       asanaId: t.asanaId,
       comments,
@@ -221,6 +261,7 @@ export function planFromItems(items, members, opts = {}) {
       completed: done ? (t.completed || t.created) : null,
       completedBy: done ? (t.assignee || null) : null,
       subtasks: subs.map(s => s.sub),
+      custom: valuesOf(t),
       section: done ? 'Completed' : review ? 'Review' : (sections.find(s => s.key === keyFor(t.section || labels[0]))?.label),
     };
   });
@@ -228,6 +269,7 @@ export function planFromItems(items, members, opts = {}) {
   return {
     projectName,
     sections,
+    fields: [...fieldDefs.values()],
     droppedSections: extra,
     tasks,
     counts: {
@@ -240,7 +282,7 @@ export function planFromItems(items, members, opts = {}) {
       files: tasks.reduce((n, t) => n + t.files.length, 0),
       bySection: Object.fromEntries(sections.map(s => [s.key, tasks.filter(t => t.status === s.key).length])),
     },
-    people: [...people.values()].sort((a, b) => b.count - a.count),
+    people: [...people.values()].sort((a, b) => (b.count + b.comments) - (a.count + a.comments)),
   };
 }
 
@@ -248,13 +290,17 @@ export function planFromItems(items, members, opts = {}) {
  * Write it: a new project (or the given empty one) with the Asana sections
  * in place of the defaults, then its tasks. onProgress(done, total).
  */
-export async function runAsanaImport(plan, { teamId, user, profileName, projectId, newProject, people = {}, onProgress, onStage }) {
-  // Asana person → teammate id (from the preview), else the match it found.
-  const idFor = (key) => {
+/** Asana person → teammate id: as picked in the preview, else the match found. */
+function idForPeople(plan, people = {}) {
+  return (key) => {
     if (!key) return null;
     if (key in people) return people[key] || null;
-    return plan.people.find(p => p.key === key)?.member?.id || null;
+    return (plan.people || []).find(p => p.key === key)?.member?.id || null;
   };
+}
+
+export async function runAsanaImport(plan, { teamId, user, profileName, projectId, newProject, people = {}, fileUrl, onProgress, onStage }) {
+  const idFor = idForPeople(plan, people);
   let project = null;
   if (projectId) {
     const { data, error } = await supabase.from('projects').select('*').eq('id', projectId).single();
@@ -268,6 +314,13 @@ export async function runAsanaImport(plan, { teamId, user, profileName, projectI
   // Asana's sections replace the defaults.
   const secErr = await saveSections(project, plan.sections);
   if (secErr) throw new Error(secErr);
+  // And its custom fields. Without the custom-fields migration they're left
+  // behind (the tasks still come across).
+  let withFields = !!(plan.fields || []).length;
+  if (withFields) {
+    const fieldErr = await saveFields(project, plan.fields);
+    if (fieldErr) withFields = false;
+  }
 
   const me = profileName || 'Asana import';
   const now = new Date().toISOString();
@@ -291,6 +344,9 @@ export async function runAsanaImport(plan, { teamId, user, profileName, projectI
     due_date: t.due_date,
     ...(t.due_start ? { due_start: t.due_start } : {}),
     subtasks,
+    ...(withFields && Object.keys(t.custom || {}).length ? {
+      custom: Object.fromEntries(Object.entries(t.custom).map(([id, v]) => [id, v && v.person !== undefined ? idFor(v.person) : v]).filter(([, v]) => v !== null && v !== undefined)),
+    } : {}),
     attachments: [],
     created_by: user.id,
     date_received: at(t.created) || now,
@@ -322,7 +378,7 @@ export async function runAsanaImport(plan, { teamId, user, profileName, projectI
   }
   // Then each task's Asana comments and files.
   onStage?.('extras');
-  const extras = await addAsanaExtras(plan.tasks, { teamId, onProgress });
+  const extras = await addAsanaExtras(plan.tasks, { teamId, onProgress, idFor, fileUrl });
   return { project, imported: done, ...extras };
 }
 
@@ -333,53 +389,95 @@ const longDay = (iso) => {
   try { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; }
 };
 
-/** A file from Asana, copied into TaskFlow if Asana lets the browser fetch it; else null. */
-async function copyFile(taskId, f) {
-  if (!f.download) return null;
+/**
+ * A file from Asana, copied into Ellva; else null (it's linked instead).
+ * Asana's storage won't let a browser download from another site, so our
+ * file server copies it (fetch.php); straight from the browser is the
+ * fallback, for setups without one.
+ */
+async function copyFile(taskId, f, fileUrl) {
+  // A fresh link if we can get one (the one read earlier may have expired).
+  let download = f.download;
+  if (download && f.gid && fileUrl) {
+    try { download = (await fileUrl(f.gid)) || download; } catch { /* use the old one */ }
+  }
+  if (!download) return null;
+  const name = f.name || 'file';
+  if (FILES_URL) {
+    try {
+      const ext = (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+      const path = `comments/${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const r = await copyFromUrl(download, path);
+      const type = r.type || 'application/octet-stream';
+      const image = /^image\//.test(type);
+      return {
+        url: r.url, name, size: r.size, type,
+        kind: image ? 'image' : /^video\//.test(type) ? 'video' : 'file',
+        ...(image && r.w ? { w: r.w, h: r.h } : {}),
+      };
+    } catch { /* try the browser */ }
+  }
   try {
-    const res = await fetch(f.download);
+    const res = await fetch(download);
     if (!res.ok) return null;
     const blob = await res.blob();
-    const file = new File([blob], f.name || 'file', { type: blob.type || 'application/octet-stream' });
+    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
     return await uploadCommentFile(taskId, file);
   } catch { return null; }
 }
 
 /**
  * Asana comments and files onto tasks that already exist here (each plan
- * task needs .id). Comments are posted by you, each starting with who
- * wrote it in Asana, at their original time; files go in as their own
+ * task needs .id), at their original times; files go in as their own
  * comments (a link instead if Asana won't hand the file over). Marked
  * source 'asana' so nobody is notified.
+ *
+ * A comment whose Asana author matches a teammate (idFor) is posted as
+ * them (needs supabase-asana-comment-authors-migration.sql). Otherwise, or
+ * before that's run, it's posted as you, starting with who wrote it.
  */
-export async function addAsanaExtras(tasks, { teamId, onProgress }) {
+export async function addAsanaExtras(tasks, { teamId, onProgress, idFor = () => null, fileUrl = null }) {
   const todo = tasks.filter(t => t.id && ((t.comments || []).length || (t.files || []).length));
   let comments = 0;
   let files = 0;
   let linked = 0;
   let withSource = true;
+  let asAuthors = true; // until the database says it can't
+  const { data: me } = await supabase.auth.getUser();
+  const myId = me?.user?.id || null;
   for (let i = 0; i < todo.length; i += 1) {
     const t = todo[i];
-    const rows = (t.comments || []).map(c => ({
-      task_id: t.id,
-      team_id: teamId,
-      body: `${c.author || 'Someone'}${c.sub ? ` on “${c.sub}”` : ''} · ${longDay(c.at)} in Asana
-${c.text}`.slice(0, 10000),
-      mentions: [],
-      attachments: [],
-      created_at: c.at || new Date().toISOString(),
-      source: 'asana',
-    }));
+    const rows = (t.comments || []).map(c => {
+      const plain = `${c.author || 'Someone'}${c.sub ? ` on “${c.sub}”` : ''} · ${longDay(c.at)} in Asana
+${c.text}`.slice(0, 10000);
+      const uid = idFor(c.who);
+      return {
+        task_id: t.id,
+        team_id: teamId,
+        // Posted as its author: just what they wrote (and on which subtask).
+        ...(uid ? { user_id: uid, body: `${c.sub ? `On “${c.sub}”: ` : ''}${c.text}`.slice(0, 10000), _plain: plain } : { body: plain }),
+        mentions: [],
+        attachments: [],
+        created_at: c.at || new Date().toISOString(),
+        source: 'asana',
+      };
+    });
     for (const f of (t.files || [])) {
-      const copied = await copyFile(t.id, f);
+      const copied = await copyFile(t.id, f, fileUrl);
       if (copied) files += 1; else linked += 1;
+      const plain = copied
+        ? `${f.by ? `${f.by} attached` : 'Attached'}${f.sub ? ` on “${f.sub}”` : ''} in Asana`
+        : `${f.by ? `${f.by} attached` : 'Attached'} ${f.name || 'a file'}${f.sub ? ` on “${f.sub}”` : ''} in Asana
+${f.link || ''}`.trim();
+      const uid = idFor(f.who);
+      const own = copied
+        ? (f.sub ? `On “${f.sub}”` : '')
+        : `${f.name || 'A file'}${f.sub ? ` on “${f.sub}”` : ''}
+${f.link || ''}`.trim();
       rows.push({
         task_id: t.id,
         team_id: teamId,
-        body: copied
-          ? `${f.by ? `${f.by} attached` : 'Attached'}${f.sub ? ` on “${f.sub}”` : ''} in Asana`
-          : `${f.by ? `${f.by} attached` : 'Attached'} ${f.name || 'a file'}${f.sub ? ` on “${f.sub}”` : ''} in Asana
-${f.link || ''}`.trim(),
+        ...(uid ? { user_id: uid, body: own, _plain: plain } : { body: plain }),
         mentions: [],
         attachments: copied ? [copied] : [],
         created_at: f.at || new Date().toISOString(),
@@ -387,17 +485,31 @@ ${f.link || ''}`.trim(),
       });
     }
     if (rows.length) {
-      let { error } = await supabase.from('task_comments').insert(withSource ? rows : rows.map(({ source, ...r }) => r));
+      // Your own comments need nothing special; others' need the migration.
+      const shape = (list) => list.map(({ _plain, ...r }) => {
+        let row = r;
+        if (r.user_id && r.user_id !== myId && (!asAuthors || !withSource)) {
+          const { user_id, ...rest } = r;
+          row = { ...rest, body: _plain };
+        }
+        if (!withSource) { const { source, ...rest } = row; row = rest; }
+        return row;
+      });
+      let { error } = await supabase.from('task_comments').insert(shape(rows));
       if (error && withSource && /source/i.test(error.message)) {
         withSource = false;
-        ({ error } = await supabase.from('task_comments').insert(rows.map(({ source, ...r }) => r)));
+        ({ error } = await supabase.from('task_comments').insert(shape(rows)));
+      }
+      if (error && asAuthors && /row-level security|policy/i.test(error.message)) {
+        asAuthors = false;
+        ({ error } = await supabase.from('task_comments').insert(shape(rows)));
       }
       if (error) throw new Error(`Comments on “${t.title}”: ${error.message}`);
       comments += (t.comments || []).length;
     }
     onProgress?.(i + 1, todo.length);
   }
-  return { comments, files, linked };
+  return { comments, files, linked, asAuthors };
 }
 
 /**
@@ -405,7 +517,7 @@ ${f.link || ''}`.trim(),
  * each Asana task is matched to the task here with the same title. Tasks
  * that already have Asana comments are skipped, so running it twice is safe.
  */
-export async function mergeAsanaExtras(plan, { teamId, projectId, onProgress }) {
+export async function mergeAsanaExtras(plan, { teamId, projectId, onProgress, people = {}, fileUrl }) {
   const { data: here, error } = await supabase.from('tasks').select('id, title').eq('project_id', projectId);
   if (error) throw error;
   const byTitle = new Map();
@@ -421,7 +533,7 @@ export async function mergeAsanaExtras(plan, { teamId, projectId, onProgress }) 
     if (!e2) done = new Set((had || []).map(r => r.task_id));
   }
   const fresh = matched.filter(t => !done.has(t.id));
-  const res = await addAsanaExtras(fresh, { teamId, onProgress });
+  const res = await addAsanaExtras(fresh, { teamId, onProgress, idFor: idForPeople(plan, people), fileUrl });
   return {
     ...res,
     matched: matched.length,

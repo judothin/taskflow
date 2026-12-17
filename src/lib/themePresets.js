@@ -11,8 +11,9 @@ export const thumbFor = (url) => {
 };
 
 export const THEME_PRESETS = [
-  { id: 'light', name: 'Classic light', look: { mode: 'light' } },
-  { id: 'dark', name: 'Classic dark', look: { mode: 'dark' } },
+  // Violet silk (light) and iridescent glass (dark) behind heavily frosted glass.
+  { id: 'light', name: 'Classic light', look: { mode: 'light', chart: 'accent', background: bg('classic-light'), glassOpacity: 0.55, glassBlur: 40, bgTint: '#ffffff', bgTintOpacity: 0.5 } },
+  { id: 'dark', name: 'Classic dark', look: { mode: 'dark', accent: '#c8a9fe', chart: '#ffffff', background: bg('classic-dark'), glassOpacity: 0.55, glassBlur: 22, bgTint: '#000000', bgTintOpacity: 0.5 } },
   { id: 'midnight', name: 'Midnight', look: { mode: 'dark', chart: 'accent', accent: '#818cf8' } },
   { id: 'ocean', name: 'Ocean', look: { mode: 'dark', chart: 'accent', accent: '#38bdf8', background: bg('ocean'), glassOpacity: 0.7, glassBlur: 16 } },
   { id: 'forest', name: 'Forest', look: { mode: 'dark', chart: 'accent', accent: '#4ade80', background: bg('forest'), glassOpacity: 0.72, glassBlur: 16 } },

@@ -64,6 +64,70 @@
 
 .db-now { display: flex; flex-direction: column; gap: 28px; margin-top: 18px; }
 .db-now-item { animation: tf-rise 0.5s var(--ease-out) both; }
+/* The project Focus tab: every focused task as a card, subtasks and all.
+   Same page padding and cards as the Dashboard tab (.ps / .ps-card). */
+.db-focus-tab { padding: 20px var(--page-pad) 80px; border-right: 0; }
+.db-focus-tab .db-sub-head { margin: 26px 0 10px; }
+.db-focus-tab .db-sub-head:first-child { margin-top: 0; }
+.db-focus-tab .db-now { gap: 14px; margin-top: 0; }
+/* Your focus: one set of cards in two columns; one column on narrow screens. */
+.db-focus-tab .db-fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 980px) { .db-focus-tab .db-fgrid { grid-template-columns: minmax(0, 1fr); } }
+/* The grip, and a "Now" badge on what you're working on. */
+.db-fgrip-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.db-fnow { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; color: var(--accent-on-soft); background: var(--accent-soft); }
+.db-fnow i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: db-fpulse 2s ease-in-out infinite; }
+@keyframes db-fpulse { 50% { opacity: 0.35; } }
+.db-focus-tab .db-now-item .db-subs { columns: 1; }
+/* Drag grip, bottom left of each card. */
+.db-fgrip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: var(--r-sm); color: var(--text-4); cursor: grab; transition: color var(--dur-1) ease, background-color var(--dur-1) ease; }
+.db-fgrip:hover { color: var(--text-2); background: var(--hover); }
+.db-fgrip:active { cursor: grabbing; }
+/* A new card pops in; moved cards slide (useFlipRows) above the rest. */
+.db-focus-tab .db-now-item { animation: db-fin 0.42s var(--ease-spring) backwards; }
+.db-focus-tab .db-now-item.flip-sliding { position: relative; z-index: 1; }
+.db-focus-tab .db-now-item.is-sort-ghost { animation: none; min-height: 120px; border-radius: var(--r-xl); }
+@keyframes db-fin { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+.db-fadd.is-open { animation: db-fopen 0.22s var(--ease-out) both; }
+@keyframes db-fopen { from { opacity: 0.4; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .db-focus-tab .db-now-item, .db-fadd.is-open, .db-fnow i { animation: none; } }
+.db-focus-tab .db-now-item {
+  padding: 16px 18px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-xs);
+}
+.db-focus-tab .db-now-item .db-headline { margin-top: 0; font-size: 17px; letter-spacing: -0.01em; line-height: 1.35; }
+.db-focus-tab .db-now-foot { margin-top: 10px; }
+.db-focus-tab .db-empty { padding: 40px 18px; text-align: center; }
+.db-focus-tab .db-empty h3 { font-size: 14px; font-weight: 600; color: var(--text); }
+.db-focus-tab .db-empty p { margin-top: 6px; font-size: 13.5px; color: var(--text-3); }
+/* The ghost card: always last, add another task to your focus. */
+.db-fadd {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 58px; margin-top: 14px; padding: 0 18px;
+  border: 1.5px dashed var(--border-strong); border-radius: var(--r-xl);
+  background: transparent; color: var(--text-3); font: inherit; font-size: 14px; font-weight: 500;
+  cursor: pointer; transition: border-color var(--dur-2) ease, color var(--dur-2) ease, background-color var(--dur-2) ease;
+}
+button.db-fadd:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); color: var(--text); background: var(--hover); }
+.db-fadd.is-open { display: block; padding: 8px; cursor: default; border-style: solid; border-width: 1px; border-color: var(--border); background: var(--surface); box-shadow: var(--shadow-xs); }
+.db-fadd-search { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; color: var(--text-3); }
+.db-fadd-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--text); }
+.db-fadd-list { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+.db-fadd-item { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r); background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.db-fadd-item:hover, .db-fadd-item.is-first { background: var(--hover); }
+.db-fadd-item > .truncate:first-child { flex: 1; min-width: 0; }
+.db-fadd-page { max-width: 30%; font-size: 12.5px; color: var(--text-3); }
+.db-fadd-sec {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 160px; height: 22px; padding: 0 8px;
+  border-radius: var(--r-pill); font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--sec, var(--text-3)) 55%, var(--text));
+  background: color-mix(in srgb, var(--sec, var(--text-3)) 14%, transparent);
+}
+.db-fadd-sec i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--sec, var(--text-3)); }
+.db-fadd-none { padding: 12px 10px 8px; border-top: 1px solid var(--border); margin-top: 4px; font-size: 13.5px; color: var(--text-3); }
 .db-now-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; color: var(--st-inprogress); }
 .db-now-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
 .db-now-foot .db-meta { font-size: 14.5px; }

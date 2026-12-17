@@ -22,3 +22,12 @@
   .ai-people li { flex-direction: column; align-items: stretch; gap: 6px; }
   .ai-select { width: 100%; }
 }
+
+/* Progress of a long import step: a bar and rough time left. */
+.ai-progress { display: flex; flex-direction: column; gap: 7px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
+.ai-progress-top, .ai-progress-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ai-progress-label { font-size: 13px; font-weight: 600; }
+.ai-progress-top .mono { font-size: 12px; }
+.ai-progress-foot { font-size: 12px; }
+.ai-bar { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.ai-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s var(--ease-out); }

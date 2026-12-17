@@ -40,9 +40,11 @@ const cache = new Map(); // team id → projects
 const announce = () => window.dispatchEvent(new CustomEvent(PROJECTS_CHANGED));
 
 const COLS = 'id, team_id, name, color, icon, image_url, description, position, created_at, created_by';
-// sections comes from supabase-project-sections-migration.sql; until that's
-// run, load without it (every project then has the default sections).
+// sections comes from supabase-project-sections-migration.sql and
+// custom_fields from supabase-custom-fields-migration.sql; until they're
+// run, load without them (default sections, no custom fields).
 let hasSections = true;
+let hasFields = true;
 
 async function loadNow(teamId) {
   const query = (cols) => supabase
@@ -55,7 +57,12 @@ async function loadNow(teamId) {
   // Several views load at once, so decide per call: one that asked for
   // sections and failed retries without, whatever the others found.
   const triedSections = hasSections;
-  let { data, error } = await query(triedSections ? `${COLS}, sections` : COLS);
+  let data, error;
+  if (triedSections && hasFields) {
+    ({ data, error } = await query(`${COLS}, sections, custom_fields`));
+    if (error) hasFields = false;
+  }
+  if (!data) ({ data, error } = await query(triedSections ? `${COLS}, sections` : COLS));
   if (error && triedSections) {
     // Most likely the column isn't there yet; if the error was something
     // else, the plain query fails the same way.
@@ -268,7 +275,10 @@ export const projectById = (teamId, id) => (cache.get(teamId) || []).find(p => p
 export const PROJECT_VIEWS = [
   { value: 'home', label: 'Home', icon: 'home' },
   { value: 'list', label: 'List', icon: 'list' },
+  { value: 'focus', label: 'Focus', icon: 'queue' },
   { value: 'board', label: 'Board', icon: 'grid' },
+  { value: 'gallery', label: 'Gallery', icon: 'image' },
+  { value: 'calendar', label: 'Calendar', icon: 'calendar' },
   { value: 'completed', label: 'Completed', icon: 'done' },
   { value: 'dashboard', label: 'Dashboard', icon: 'chart' },
   { value: 'review', label: 'Review', icon: 'eye' },

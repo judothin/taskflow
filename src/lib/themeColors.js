@@ -193,7 +193,7 @@ export function applyThemeColors(colors) {
       if (layer.style.backgroundImage !== next) layer.style.backgroundImage = next;
     }
     // The built-in theme backgrounds flow (styles/base.css, .bg-flow).
-    layer.classList.toggle('bg-flow', /^\/themes\//.test(c.background));
+    layer.classList.toggle('bg-flow', /^\/themes\/(?!classic-)/.test(c.background));
     document.body.classList.add('has-bg-image');
   } else {
     const layer = document.getElementById('tf-bg-layer');

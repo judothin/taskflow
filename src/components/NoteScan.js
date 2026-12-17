@@ -24,7 +24,7 @@ import './NoteScan.css';
 //
 // Each line is stamped with when it was done: the page's written date (or
 // today) plus a time read beside the line, or one set in the review. Once
-// logged, the person's other open TaskFlow tabs and the WordPress panel get
+// logged, the person's other open Ellva tabs and the WordPress panel get
 // a notice (lib/scanBroadcast.js → ScanNotifier).
 //
 // Opened by the 'open-note-scan' event; Layout mounts it while open. Works

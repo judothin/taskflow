@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { supabase, ON_NEON } from '../lib/supabase';
+import { moveFromSupabase, finishMove, CONFIRM_FIRST } from '../lib/account';
 import { clearInstant } from '../lib/instant';
 import { setSubtaskActor } from '../lib/subtasks';
 
@@ -9,6 +10,9 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  // While a first sign-in on Neon moves someone's work over, the app waits:
+  // it would otherwise start on an empty new account.
+  const moving = useRef(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -19,6 +23,7 @@ export const AuthProvider = ({ children }) => {
     }).catch(() => setLoading(false)); // never leave the app on a spinner
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (moving.current) return;
       setSubtaskActor(session?.user?.id);
       setUser(session?.user ?? null);
       if (session?.user) fetchProfile(session.user.id);
@@ -48,7 +53,10 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signUp = async (email, password, firstName, lastName, color) => {
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    // displayName becomes the account's name on Neon Auth (Supabase ignores it).
+    const { data, error } = await supabase.auth.signUp({
+      email, password, options: { data: { displayName: [firstName, lastName].filter(Boolean).join(' ') } },
+    });
     if (error) throw error;
     if (data.user) {
       const { error: profileError } = await supabase.from('profiles').insert({
@@ -74,10 +82,35 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
-  const signIn = async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    return data;
+  // onMoving: called if this sign-in is moving someone's work over from
+  // Supabase, which takes a few seconds.
+  const signIn = async (email, password, onMoving) => {
+    if (!ON_NEON) {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      return data;
+    }
+    // (Not setLoading: that hides the sign-in page, and any error with it.)
+    moving.current = true;
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      // Made already but its email not confirmed yet: nothing to move until it is.
+      if (error && /verif|confirm/i.test(error.message || '')) throw new Error(CONFIRM_FIRST);
+      if (error) await moveFromSupabase(email, password, onMoving);
+      else await finishMove(email, password, data.session?.access_token, data.user?.id, onMoving);
+    } catch (e) {
+      // Don't leave a half-moved sign-in behind.
+      await supabase.auth.signOut().catch(() => {});
+      throw e;
+    } finally {
+      moving.current = false;
+      const { data: { session } } = await supabase.auth.getSession();
+      setSubtaskActor(session?.user?.id);
+      setUser(session?.user ?? null);
+      if (session?.user) await fetchProfile(session.user.id);
+      else { setProfile(null); setLoading(false); }
+    }
+    return {};
   };
 
   const signOut = async () => {

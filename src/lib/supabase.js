@@ -1,18 +1,48 @@
 import { createClient } from '@supabase/supabase-js';
+import { createClient as createNeonClient } from '@neon/neon-js/supabase';
 import { withUndo } from './undo';
+import { liveChannel } from './neonLive';
+
+// Which backend the app talks to. Supabase unless REACT_APP_BACKEND=neon,
+// which uses Neon's Data API with Neon Auth (Managed Better Auth) through
+// its Supabase-compatible client, so .from(), .rpc() and supabase.auth.*
+// keep working as they are.
+export const BACKEND = process.env.REACT_APP_BACKEND === 'neon' ? 'neon' : 'supabase';
+export const ON_NEON = BACKEND === 'neon';
 
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+const neonAuthUrl = process.env.REACT_APP_NEON_AUTH_URL;
+const neonDataUrl = process.env.REACT_APP_NEON_DATA_API_URL;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('Missing Supabase environment variables. Check your .env file.');
+if (ON_NEON ? !neonAuthUrl || !neonDataUrl : !supabaseUrl || !supabaseAnonKey) {
+  console.warn(ON_NEON
+    ? 'Missing REACT_APP_NEON_AUTH_URL or REACT_APP_NEON_DATA_API_URL. Check your .env file.'
+    : 'Missing Supabase environment variables. Check your .env file.');
+}
+
+function neonClient() {
+  const client = createNeonClient({
+    auth: { url: neonAuthUrl || 'https://placeholder.invalid' },
+    dataApi: { url: neonDataUrl || 'https://placeholder.invalid' },
+  });
+  // Live updates: polled from a change log (lib/neonLive), not Supabase Realtime.
+  const channels = new Set();
+  client.channel = (name) => { const ch = liveChannel(client, name); channels.add(ch); return ch; };
+  client.removeChannel = (ch) => { channels.delete(ch); return ch?.unsubscribe?.() || Promise.resolve('ok'); };
+  client.removeAllChannels = () => Promise.all([...channels].map(ch => client.removeChannel(ch)));
+  client.getChannels = () => [...channels];
+  // Files live on the file server (REACT_APP_FILES_URL); nothing goes to a bucket.
+  const noBucket = () => { throw new Error('File storage needs REACT_APP_FILES_URL on Neon.'); };
+  client.storage = { from: () => ({ upload: noBucket, remove: noBucket, getPublicUrl: noBucket }) };
+  return client;
 }
 
 // Spelled out rather than left to defaults: staying signed in across launches
 // of the home-screen app depends on every one of these. The storage key is
 // left at Supabase's default — changing it would sign everyone out once.
 // withUndo: Ctrl+Z on any page reverses your last action (lib/undo).
-export const supabase = withUndo(createClient(
+export const supabase = withUndo(ON_NEON ? neonClient() : createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
   supabaseAnonKey || 'placeholder-key',
   {

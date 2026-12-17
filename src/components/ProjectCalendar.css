@@ -1,0 +1,154 @@
+/* ══════════════════════════════════════════════════════════════
+   Project calendar (.pc-) — a month of weeks; tasks on their due day,
+   ranges as bars across their days.
+   ══════════════════════════════════════════════════════════════ */
+
+.pc { padding: 16px var(--page-pad) 60px; }
+
+.pc-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.pc-month { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); min-width: 170px; }
+.pc-month span { color: var(--text-3); font-weight: 400; }
+.pc-nav { display: flex; align-items: center; gap: 4px; }
+.pc-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.pc-tools .count { margin-left: 2px; }
+
+.pc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.pc-body.has-tray { grid-template-columns: minmax(0, 1fr) 260px; }
+
+/* ── The month ── */
+.pc-cal {
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  animation: tf-rise 0.42s var(--ease-out) both;
+}
+.pc-cal.is-loading { opacity: 0.6; }
+.pc-dow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+.pc-dow span { padding: 8px 10px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+
+/* Each week: row 1 is the day numbers, then a row per lane of tasks. The
+   day cells span every row underneath as the background. */
+.pc-week {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 30px repeat(4, 24px);
+  row-gap: 3px;
+  min-height: 132px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.pc-week:last-child { border-bottom: 0; }
+.pc-day {
+  grid-row: 1 / -1;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 6px 6px 0 10px;
+  margin-bottom: -6px;
+  border-left: 1px solid var(--border);
+  transition: background-color var(--dur-1) ease;
+}
+.pc-day:first-child { border-left: 0; }
+.pc-day.is-out { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.pc-day.is-out .pc-num { color: var(--text-4); }
+.pc-num { font-size: 12.5px; font-weight: 500; color: var(--text-2); line-height: 20px; }
+.pc-day.is-today .pc-num {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px;
+  margin: -1px 0 0 -6px; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-text); font-weight: 600;
+}
+.pc-day.is-target { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pc-add {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3); cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-1) ease, background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.pc-day:hover .pc-add, .pc-add:focus-visible { opacity: 1; }
+.pc-add:hover { background: var(--hover); color: var(--text); }
+.pc.is-dragging .pc-add { display: none; }
+
+/* A task: a chip on one day, a bar across a range. */
+.pc-chip {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  margin: 0 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--sec, var(--text-3)) 13%, var(--surface-solid));
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  animation: pc-in 0.3s var(--ease-out) backwards;
+  transition: background-color var(--dur-1) ease, transform var(--dur-1) ease, opacity var(--dur-2) ease;
+}
+.pc-chip:hover { background: color-mix(in srgb, var(--sec, var(--text-3)) 22%, var(--surface-solid)); }
+.pc-chip:active { transform: scale(0.98); }
+.pc-chip.is-range { box-shadow: inset 3px 0 0 var(--sec, var(--text-3)); }
+.pc-chip.cut-start { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: none; }
+.pc-chip.cut-end { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.pc-chip.is-done { opacity: 0.55; }
+.pc-chip.is-done .truncate { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text) 40%, transparent); }
+.pc-chip.is-dragging, .pc-tray-item.is-dragging { opacity: 0.35; }
+.pc-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--sec, var(--text-3)); }
+.pc-chip.is-range .pc-dot { display: none; }
+@keyframes pc-in { from { opacity: 0; transform: translateY(3px); } }
+
+.pc-more {
+  z-index: 1; align-self: center; justify-self: start; margin: 0 4px; padding: 2px 6px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3);
+  font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.pc-more:hover { background: var(--hover); color: var(--text); }
+.pc-more-pop { width: 270px; padding: 6px; animation: tf-pop 0.2s var(--ease-out) both; }
+.pc-more-head { padding: 6px 8px 8px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+
+/* ── No date ── */
+.pc-tray {
+  position: sticky;
+  top: calc(var(--topbar-h, 56px) + 12px);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--topbar-h, 56px) - 40px);
+  padding: 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  animation: tf-rise 0.32s var(--ease-out) both;
+}
+.pc-tray-head { padding: 0 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+.pc-tray-hint { padding: 2px 8px 8px; font-size: 12.5px; color: var(--text-3); }
+.pc-tray-list { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
+.pc-tray-item {
+  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; width: 100%;
+  border: 0; border-radius: var(--r); background: none; color: var(--text);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.pc-tray-item .truncate { flex: 1; min-width: 0; }
+.pc-tray-item:hover { background: var(--hover); }
+.pc-tray-item[draggable] { cursor: grab; }
+.pc-tray-item.is-done { opacity: 0.6; }
+.pc-tray-item.is-done .truncate { text-decoration: line-through; }
+.pc-tray-empty { padding: 18px 8px; font-size: 13px; color: var(--text-3); text-align: center; }
+
+@media (max-width: 900px) {
+  .pc-body.has-tray { grid-template-columns: minmax(0, 1fr); }
+  .pc-tray { position: static; max-height: 360px; }
+  .pc-week { grid-template-rows: 28px repeat(4, 22px); min-height: 110px; }
+  .pc-chip { margin: 0 2px; padding: 0 5px; font-size: 11.5px; }
+  .pc-dow span { padding: 6px; }
+  .pc-day { padding-left: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .pc-chip, .pc-cal, .pc-tray { animation: none; } }

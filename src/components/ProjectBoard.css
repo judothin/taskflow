@@ -86,6 +86,21 @@
 .pb-card:active { transform: scale(0.985); }
 .pb-card.is-dragging { box-shadow: none; }
 .pb-card.is-done .pb-title { color: var(--text-3); }
+/* Motion. Cards ease in as they appear; on first show they cascade in
+   column by column (--ci) and down each column (--i). Cards that change
+   place glide (lib/useAutoFlip). Hover lifts a card a little. */
+.pb-card { animation: pb-card-in 0.34s var(--ease-out) backwards; }
+.pb-intro .pb-card { animation-duration: 0.48s; animation-delay: calc(var(--ci, 0) * 55ms + var(--i, 0) * 38ms + 90ms); }
+@keyframes pb-card-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
+.pb-card:hover { transform: translateY(-2px); }
+.pb-card:active { transform: translateY(0) scale(0.985); }
+.pb.is-card-drag .pb-card:hover { transform: none; }
+.pb-add { animation: pb-card-in 0.34s var(--ease-out) backwards; }
+.pb-intro .pb-add { animation-delay: calc(var(--ci, 0) * 55ms + 260ms); }
+@media (prefers-reduced-motion: reduce) {
+  .pb-card, .pb-add { animation: none; }
+  .pb-card:hover { transform: none; }
+}
 
 /* A task's picture: a small thumbnail on the right, so cards stay short. */
 /* A task's picture: across the top of the card, at its own shape. Very

@@ -8,7 +8,7 @@ import { toast } from '../ui';
 import './NoteScan.css';
 
 // ══════════════════════════════════════════════════════════════
-// "Scan added N tasks" — shown in every other TaskFlow tab you have open
+// "Scan added N tasks" — shown in every other Ellva tab you have open
 // when a notebook scan is logged on your phone (lib/scanBroadcast.js).
 // The lists refresh behind it; View goes to Completed. Renders nothing
 // itself: the notice is an app toast.

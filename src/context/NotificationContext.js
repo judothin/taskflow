@@ -52,7 +52,7 @@ const DEFAULT_SETTINGS = {
     task_completed: true, task_created: true, submission: true,
     review_request: true, review_decision: true, review_comment: true,
   },
-  desktop: false,            // browser alerts for new notifications while TaskFlow is in the background
+  desktop: false,            // browser alerts for new notifications while Ellva is in the background
   desktopApp: true,          // native alerts in the desktop app (desktop/), while its window isn't in front
   completedScope: 'all',     // 'all' | 'selected'
   completedPeople: [],       // names matched against tasks.completed_by when scope === 'selected'
@@ -558,7 +558,7 @@ export function NotificationProvider({ children }) {
         const d = n.data || {};
         const path = d.kind === 'task' && d.task?.id ? `/tasks/${d.task.id}`
           : d.kind === 'review' && d.postId ? `/review?post=${d.postId}` : '/inbox';
-        desktopNotify({ title: n.from ? `${n.from} · ${NOTIF_TYPES[n.type]?.label || ''}` : NOTIF_TYPES[n.type]?.label || 'TaskFlow', body: n.title, path });
+        desktopNotify({ title: n.from ? `${n.from} · ${NOTIF_TYPES[n.type]?.label || ''}` : NOTIF_TYPES[n.type]?.label || 'Ellva', body: n.title, path });
       });
       return;
     }
@@ -566,7 +566,7 @@ export function NotificationProvider({ children }) {
     if (document.visibilityState === 'visible') return;
     fresh.filter(n => !n.read && Date.now() - new Date(n.createdAt).getTime() < 10 * 60000).slice(0, 3).forEach(n => {
       try {
-        const alert = new Notification(n.from ? `${n.from} · ${NOTIF_TYPES[n.type]?.label || ''}` : NOTIF_TYPES[n.type]?.label || 'TaskFlow', {
+        const alert = new Notification(n.from ? `${n.from} · ${NOTIF_TYPES[n.type]?.label || ''}` : NOTIF_TYPES[n.type]?.label || 'Ellva', {
           body: n.title, tag: n.id, icon: '/favicon.ico',
         });
         alert.onclick = () => { window.focus(); window.location.assign('/inbox'); };

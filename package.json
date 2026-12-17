@@ -3,10 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
+    "@neon/neon-js": "0.10.3",
     "@remix-run/router": "^1.23.2",
     "@supabase/supabase-js": "^2.39.0",
     "date-fns": "^3.2.0",
     "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.21.0",

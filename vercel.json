@@ -8,6 +8,9 @@
   "functions": {
     "api/scan-notes.js": {
       "maxDuration": 60
+    },
+    "api/claim-account.js": {
+      "maxDuration": 60
     }
   }
 }

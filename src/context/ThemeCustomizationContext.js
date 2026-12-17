@@ -8,7 +8,7 @@ import {
   cacheBackgroundImage, clearBgCache,
 } from '../lib/themeColors';
 import { fetchUserPrefs, saveUserPrefs, saveUserPrefsDebounced } from '../lib/userPrefs';
-import { THEME_KEYS, pickLook } from '../lib/themePresets';
+import { THEME_KEYS, THEME_PRESETS, pickLook } from '../lib/themePresets';
 import themeTransition from '../lib/themeTransition';
 
 // Sets light/dark on <html> straight away, so a transition's snapshot of
@@ -19,6 +19,12 @@ const paintMode = (m) => {
 };
 
 const MAX_BACKGROUNDS = 10;
+
+// Signed out (sign in, register…): the Classic preset for the device's
+// light or dark setting, wallpaper and all, following it as it changes.
+// Shown only; nothing is saved.
+const systemDark = () => !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+const signedOutLook = () => pickLook(THEME_PRESETS.find(p => p.id === (systemDark() ? 'dark' : 'light'))?.look);
 
 const Ctx = createContext({});
 export const useThemeCustomization = () => useContext(Ctx);
@@ -44,11 +50,25 @@ export function ThemeCustomizationProvider({ children }) {
 
   useEffect(() => {
     if (authLoading) return undefined;
-    if (!uid) { setColors({}); clearThemeColors(); return undefined; }
+    if (!uid) {
+      setMode('system');
+      const show = () => {
+        const look = signedOutLook();
+        setColors(look);
+        applyThemeColors(look);
+        if (look.background) cacheBackgroundImage(look.background);
+      };
+      show();
+      const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+      mq?.addEventListener('change', show);
+      return () => { mq?.removeEventListener('change', show); clearThemeColors(); };
+    }
     let cancelled = false;
     const cached = clean(loadThemeCache(uid));
     setColors(cached);
     applyThemeColors(cached);
+    // Your own light/dark straight away (signed out followed the device).
+    if (cached.mode) setMode(normalizeMode(cached.mode));
     (async () => {
       const prefs = await fetchUserPrefs(uid);
       if (cancelled) return;

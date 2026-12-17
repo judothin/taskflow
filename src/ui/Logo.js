@@ -1,23 +1,23 @@
 import React from 'react';
 
 /**
- * The TaskFlow mark: a T with angled cuts beside the two bars of an F.
+ * The Ellva mark: an E, its top and bottom bars cut on a slant, with the
+ * middle bar floating free beside the spine.
  * Filled with currentColor, so it takes the colour of whatever it sits in.
  * `size` is the width; the height follows the mark's proportions.
- * The same shapes are in public/logo.svg and the dev-comments plugin.
+ * The same shapes are in public/logo.svg and public/logo-mark.svg.
  */
 export const LOGO_PATHS = [
-  'M0 0H537V783L364 615V173H162Z',
-  'M585 0H828V173H585Z',
-  'M585 243H828V416H585Z',
+  'M0 0H620L447 173H173V610H447L620 783H0Z',
+  'M243 305H500V478H243Z',
 ];
 
 export default function LogoMark({ size = 16, className, style, title }) {
   return (
     <svg
       width={size}
-      height={Math.round(size * (783 / 828) * 100) / 100}
-      viewBox="0 0 828 783"
+      height={Math.round(size * (783 / 620) * 100) / 100}
+      viewBox="0 0 620 783"
       fill="currentColor"
       className={className}
       style={style}

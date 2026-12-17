@@ -5,9 +5,13 @@ return [
   // The address this folder is served at, no trailing slash.
   'public_base_url' => 'https://files.palmerindustries.com',
 
-  // The TaskFlow Supabase project, used only to check who is signed in.
+  // The Ellva Supabase project, used only to check who is signed in.
   'supabase_url' => 'https://cvoacnawebiaribihdtv.supabase.co',
   'supabase_anon_key' => 'PASTE_THE_REACT_APP_SUPABASE_ANON_KEY_HERE',
+
+  // Neon Auth (Neon console → Better Auth → the Auth URL), when the app runs
+  // on Neon. Tokens from either are accepted, so both work during the move.
+  'neon_auth_url' => '',
 
   // Sites allowed to upload from the browser.
   'allowed_origins' => [

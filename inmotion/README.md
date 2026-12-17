@@ -1,6 +1,6 @@
-# Moving TaskFlow's files to the InMotion server
+# Moving Ellva's files to the InMotion server
 
-TaskFlow keeps its data and logins on Supabase. Uploaded files (task images,
+Ellva keeps its data and logins on Supabase. Uploaded files (task images,
 comment and chat files, backgrounds, avatars, logos, review screenshots,
 submissions) go to `taskflow-files/` on the InMotion VPS, served at
 **https://files.palmerindustries.com**.
@@ -19,11 +19,11 @@ Leave "Share document root" **unticked**. Note the folder it makes
   has https.
 
 ## 2. Put the upload scripts there
-Zip the contents of `inmotion/taskflow-files`, from the TaskFlow folder
+Zip the contents of `inmotion/taskflow-files`, from the Ellva folder
 (`tar` keeps folder paths Linux-friendly; Compress-Archive doesn't):
 
 ```powershell
-tar.exe -a -c -f taskflow-files.zip -C inmotion\taskflow-files .htaccess .user.ini config.sample.php delete.php lib.php upload.php files
+tar.exe -a -c -f taskflow-files.zip -C inmotion\taskflow-files .htaccess .user.ini config.sample.php delete.php lib.php upload.php thumb.php fetch.php files
 ```
 
 cPanel → **File Manager** → open the subdomain's folder → **Upload** the zip →
@@ -31,7 +31,7 @@ right-click it → **Extract** → delete the zip. Turn on **Settings → Show
 Hidden Files** and check `.htaccess`, `.user.ini` and `files/.htaccess` are there.
 
 In File Manager, copy `config.sample.php` to `config.php`, then edit it:
-paste the `REACT_APP_SUPABASE_ANON_KEY` value from TaskFlow's `.env` into
+paste the `REACT_APP_SUPABASE_ANON_KEY` value from Ellva's `.env` into
 `supabase_anon_key`. Nothing in it is secret.
 
 ## 3. Check it
@@ -39,7 +39,7 @@ paste the `REACT_APP_SUPABASE_ANON_KEY` value from TaskFlow's `.env` into
 - https://files.palmerindustries.com/config.php shows **403 Forbidden**
 
 ## 4. Switch new uploads over
-Vercel → the TaskFlow project → **Settings → Environment Variables** → add
+Vercel → the Ellva project → **Settings → Environment Variables** → add
 `REACT_APP_FILES_URL` = `https://files.palmerindustries.com` (Production and
 Preview) → **Redeploy**. Add the same line to `.env` for local development.
 
@@ -70,10 +70,29 @@ Then run `supabase-move-files-to-inmotion.sql` in Supabase → SQL Editor.
 Once nothing looks broken, Supabase → **Storage → task-images** → select the
 folders → **Delete**.
 
+## Thumbnails (thumb.php)
+Boards and gallery cards ask `thumb.php` for smaller copies of images instead
+of downloading full-size originals. It makes each size once (with PHP's GD,
+which cPanel PHP has on by default) and keeps it in `thumbs/`.
+
+To add it to a server that's already set up: cPanel → **File Manager** → the
+subdomain's folder → **Upload** `thumb.php` and the updated `delete.php`
+(it now removes a file's thumbnails too).
+
+Check: https://files.palmerindustries.com/thumb.php shows an empty page with
+status **400** (no image named), not 404. Until it's there, the app quietly
+uses the originals.
+
+## Asana files (fetch.php)
+Asana won't let a browser download its files from another site, so the Asana
+import asks `fetch.php` to copy each file from Asana's storage into `files/`,
+server to server. Signed-in users only, and only from Asana's own storage.
+Upload `fetch.php` next to `upload.php`. Without it, imported files show as links.
+
 ## Notes
 - Uploads count against the VPS disk (cPanel shows free space). Make sure
   your backups include the home folder that holds the subdomain.
 - Files up to 100 MB (set in `config.php` and `.user.ini`).
-- Only signed-in TaskFlow users can upload or delete. The public submission
+- Only signed-in Ellva users can upload or delete. The public submission
   form can add images (up to 15 MB) to `submissions/` and nothing else.
 - Uploaded files can never run as code on the server.

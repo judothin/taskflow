@@ -1,8 +1,8 @@
 // ============================================================
-// "You just scanned" — tell every open TaskFlow on your other devices
+// "You just scanned" — tell every open Ellva on your other devices
 // ------------------------------------------------------------
 // When a notebook scan is logged on the phone, a Realtime broadcast goes out
-// on a channel of the person's own (scan-<user id>). Any TaskFlow tab they
+// on a channel of the person's own (scan-<user id>). Any Ellva tab they
 // have open (ScanNotifier) and the WordPress panel listen there and show a
 // small notice. Broadcast needs no table or SQL; nothing is stored, so a tab
 // that's closed at the time simply doesn't hear it.
@@ -10,7 +10,7 @@
 // Sent over REST rather than a joined channel, so the scanning page doesn't
 // have to hold a socket open just to say one thing.
 // ============================================================
-import { supabase } from './supabase';
+import { supabase, ON_NEON } from './supabase';
 
 export const SCAN_EVENT = 'scanned';
 export const scanTopic = (uid) => `scan-${uid}`;
@@ -22,7 +22,8 @@ const ANON = process.env.REACT_APP_SUPABASE_ANON_KEY;
 
 // info: { count, teamId, sample: [first few lines] }
 export async function announceScan(uid, info) {
-  if (!uid || !SB_URL || !ANON) return;
+  // Supabase's realtime only; Neon has none of its own (see lib/supabase).
+  if (!uid || !SB_URL || !ANON || ON_NEON) return;
   try {
     const { data: { session } } = await supabase.auth.getSession();
     await fetch(`${SB_URL}/realtime/v1/api/broadcast`, {

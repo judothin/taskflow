@@ -1,4 +1,7 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import useAutoFlip from '../lib/useAutoFlip';
+import { FieldDisplay } from './CustomFields';
+import { fieldValue } from '../lib/customFields';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -86,7 +89,13 @@ function CompleteCheck({ t, done, onComplete, onReopen }) {
   );
 }
 
-function Cell({ col, t, users, lead }) {
+// A project custom field as a column: 'cf:<field id>'.
+const fieldCol = (f) => ({ label: f.name, width: f.type === 'checkbox' ? '76px' : f.type === 'text' ? 'minmax(120px, 1fr)' : '130px', field: f });
+
+function Cell({ col, t, users, lead, colInfo }) {
+  if (colInfo?.field) {
+    return <div className="table-cell tt-cf"><FieldDisplay field={colInfo.field} value={fieldValue(t, colInfo.field)} users={users} /></div>;
+  }
   switch (col) {
     case 'task': {
       const { done, total } = subtaskProgress(t.subtasks);
@@ -145,7 +154,7 @@ export function CardImage({ src, eager, className = '' }) {
 }
 
 /** One task as a card (the Cards view). */
-function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img, dragProps }) {
+function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager, img, dragProps, index = 0 }) {
   const { done: subDone, total } = subtaskProgress(t.subtasks);
   const page = pageLabel(t.page);
   return (
@@ -153,6 +162,7 @@ function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager
       {...dragProps}
       data-task-id={t.id}
       className={`tt-card ${selected ? 'is-selected' : ''} ${done ? 'is-done' : ''}`}
+      style={{ '--i': Math.min(index, 16) }}
       role="button"
       tabIndex={0}
       onClick={onOpen}
@@ -210,13 +220,19 @@ function groupKey(t, by, users) {
 export default function TaskTable({
   tasks, users = [], columns = ['task', 'page', 'priority', 'noticed', 'posted'],
   groupBy = 'status', loading, empty = 'No tasks here.', select, onContextMenu, view = 'list', sections = null,
-  place = null, onReordered,
+  place = null, onReordered, fields = [],
 }) {
   const { user, profile } = useAuth();
   const { activeTeamId } = useTeam();
   const [justDone, setJustDone] = useState(() => new Set());
-  const cols = useMemo(() => columns.filter(c => COLUMNS[c]), [columns]);
-  const template = (select ? '22px ' : '') + cols.map(c => COLUMNS[c].width).join(' ');
+  // The page's columns, then the project's custom fields (only in List).
+  const colInfo = useMemo(() => {
+    const m = { ...COLUMNS };
+    fields.forEach(f => { m[`cf:${f.id}`] = fieldCol(f); });
+    return m;
+  }, [fields]);
+  const cols = useMemo(() => [...columns.filter(c => COLUMNS[c]), ...fields.map(f => `cf:${f.id}`)], [columns, fields]);
+  const template = (select ? '22px ' : '') + cols.map(c => colInfo[c].width).join(' ');
 
   const unmark = (id) => setJustDone(s => { const n = new Set(s); n.delete(id); return n; });
 
@@ -329,6 +345,13 @@ export default function TaskTable({
   // A card's picture: the task's own, else the newest one in its comments.
   const commentImages = useCommentImages(tasks, cards);
 
+  // Motion: on first show the rows (or cards) cascade in; after that a new
+  // one just eases in, and any that move (sort, filter, a new group) glide.
+  const rootRef = useRef(null);
+  useAutoFlip(rootRef, `${groupBy}:${view}:` + groups.map(g => `${g.key}=${g.tasks.map(t => t.id).join(',')}`).join('|'));
+  const [intro, setIntro] = useState(true);
+  useEffect(() => { const id = setTimeout(() => setIntro(false), 1200); return () => clearTimeout(id); }, []);
+
   const lead = (t) => (select ? (
     <input
       type="checkbox" className="check" checked={select.ids.has(t.id)}
@@ -339,11 +362,11 @@ export default function TaskTable({
   ));
 
   return (
-    <div className={`table tt ${cards ? 'tt-is-cards' : ''}`} style={{ '--cols': template }}>
+    <div ref={rootRef} className={`table tt ${cards ? 'tt-is-cards' : ''} ${intro ? 'tt-intro' : ''}`} style={{ '--cols': template }}>
       {!cards && (
         <div className="table-head">
           {select && <span />}
-          {cols.map(c => <span key={c}>{COLUMNS[c].label}</span>)}
+          {cols.map(c => <span key={c} className={colInfo[c].field ? 'truncate' : undefined} title={colInfo[c].field ? colInfo[c].label : undefined}>{colInfo[c].label}</span>)}
         </div>
       )}
       {loading ? (
@@ -353,7 +376,7 @@ export default function TaskTable({
       ) : groups.map(g => (
         <section key={g.key} className="tt-group" {...(canDrag ? drag.zone(g.key) : {})}>
           {groupBy !== 'none' && (
-            <div className="table-group anim-rise">
+            <div className="table-group tt-group-head">
               {groupBy === 'status' && <span className="dot dot-sec" style={{ '--c': g.info?.color }} />}
               {groupBy === 'roi' && <span className={`dot ${g.key === 'critical' || g.key === 'high' ? 'dot-critical' : ''}`} />}
               {groupBy === 'assignee' && <Icon name="user" size={14} className="table-group-icon" />}
@@ -363,13 +386,14 @@ export default function TaskTable({
             </div>
           )}
           {cards ? (
-            <div className="tt-cards stagger">
+            <div className="tt-cards">
               {(canDrag ? drag.layout(g.key, g.tasks.map(x => x.id)) : g.tasks.map(x => ({ id: x.id }))).map((x, i) => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = byId.get(x.id); return (
                 <TaskCard
                   key={t.id}
                   t={t}
                   dragProps={canDrag ? drag.item(t.id, g.key) : undefined}
                   eager={i < 40}
+                  index={i}
                   img={taskImageOf(t, commentImages)}
                   users={users}
                   lead={lead(t)}
@@ -381,13 +405,14 @@ export default function TaskTable({
               ); })}
             </div>
           ) : (
-            <div className="stagger">
-              {(canDrag ? drag.layout(g.key, g.tasks.map(x => x.id)) : g.tasks.map(x => ({ id: x.id }))).map(x => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = byId.get(x.id); return (
+            <div className="tt-rows">
+              {(canDrag ? drag.layout(g.key, g.tasks.map(x => x.id)) : g.tasks.map(x => ({ id: x.id }))).map((x, i) => { if (x.slot) return <div key="slot" {...drag.slot()} />; const t = byId.get(x.id); return (
                 <div
                   key={t.id}
                   {...(canDrag ? drag.item(t.id, g.key) : {})}
                   data-task-id={t.id}
                   className={`table-row ${select?.ids.has(t.id) ? 'is-selected' : ''} ${justDone.has(t.id) ? 'is-done' : ''}`}
+                  style={{ '--i': Math.min(i, 16) }}
                   role="button"
                   tabIndex={0}
                   onClick={() => (select ? select.toggle(t.id) : openTask(t))}
@@ -401,7 +426,7 @@ export default function TaskTable({
                     />
                   )}
                   {cols.map(c => (
-                    <Cell key={c} col={c} t={t} users={users} lead={c === 'task' && !select ? lead(t) : null} />
+                    <Cell key={c} col={c} t={t} users={users} lead={c === 'task' && !select ? lead(t) : null} colInfo={colInfo[c]} />
                   ))}
                 </div>
               ); })}

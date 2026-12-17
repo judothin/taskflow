@@ -64,6 +64,19 @@ export async function uploadFile(path, file, { contentType, upsert = false } = {
   return url;
 }
 
+/**
+ * Have the file server copy a file from elsewhere (Asana's storage, which
+ * browsers can't download from) to `path`. Resolves to { url, size, type,
+ * w?, h? }. Needs fetch.php on the server (inmotion/README.md).
+ */
+export async function copyFromUrl(url, path) {
+  if (!FILES_URL) throw new Error('No file server set up.');
+  return serverCall('fetch.php', {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, path }),
+  });
+}
+
 /** Delete uploaded files by URL (ours only; anything else is ignored). Resolves to how many went. */
 export async function removeFiles(urls) {
   const refs = [...new Set((urls || []).filter(Boolean))].map(fileRefOf).filter(Boolean);

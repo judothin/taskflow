@@ -34,7 +34,7 @@ export function ThemeSwatch({ look }) {
   const chart = look.chart === 'accent' ? accent : (look.chart || (dark ? '#3fbf68' : '#22a447'));
   const win = mode === 'system' ? `rgba(128, 128, 128, ${glass * 0.5})` : dark ? `rgba(28, 28, 31, ${glass})` : `rgba(255, 255, 255, ${glass})`;
   return (
-    <span className={`tp-prev tp-${mode} ${/^\/themes\//.test(url) ? 'tp-flow' : ''}`} style={img ? { backgroundImage: `url("${img}")` } : undefined} aria-hidden="true">
+    <span className={`tp-prev tp-${mode} ${/^\/themes\/(?!classic-)/.test(url) ? 'tp-flow' : ''}`} style={img ? { backgroundImage: `url("${img}")` } : undefined} aria-hidden="true">
       {video && <video className="tp-still" src={`${url}#t=0.5`} muted playsInline preload="metadata" tabIndex={-1} />}
       {tint && <span className="tp-tint" style={{ background: tint }} />}
       <span className="tp-win" style={{ background: win, WebkitBackdropFilter: `blur(${blur}px)`, backdropFilter: `blur(${blur}px)` }}>

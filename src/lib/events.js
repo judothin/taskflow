@@ -74,6 +74,10 @@ export const openProjectDialog = (project) => fire(OPEN_PROJECT_DIALOG, project 
 export const OPEN_SECTIONS = 'open-sections';
 export const openSections = (projectId, focus) => fire(OPEN_SECTIONS, { projectId, focus: focus || null });
 
+// The custom fields editor for a project (components/CustomFields.js); add = start a new field.
+export const OPEN_FIELDS = 'open-fields';
+export const openFields = (projectId, opts) => fire(OPEN_FIELDS, { projectId, ...(opts || {}) });
+
 export const OPEN_SEND_FOR_REVIEW = 'open-send-for-review';
 export const sendForReview = (task) => fire(OPEN_SEND_FOR_REVIEW, task);
 

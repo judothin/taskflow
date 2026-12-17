@@ -135,6 +135,10 @@
   transition: box-shadow var(--dur-2) ease;
 }
 .ib-item img { display: block; width: 100%; height: auto; pointer-events: none; }
+/* Until an image's first copy arrives (its size is known, so nothing jumps). */
+.ib-ph { display: block; width: 100%; height: 100%; min-height: 120px; background: var(--surface-3); animation: ib-ph 1.2s ease-in-out infinite alternate; }
+@keyframes ib-ph { from { opacity: 0.55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ib-ph { animation: none; } }
 .ib-item.is-moving {
   cursor: grabbing;
   z-index: 2;

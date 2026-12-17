@@ -41,7 +41,7 @@ export default function ContextMenuHost() {
 
   const appMenu = useCallback((x, y) => ({
     x, y,
-    title: 'TaskFlow',
+    title: 'Ellva',
     items: [
       { icon: 'plus', label: 'New task', hint: hk('newTask'), onClick: () => openNewTask() },
       { icon: 'book', label: 'New context post', hint: hk('newPost'), onClick: () => openQuickContext() },
