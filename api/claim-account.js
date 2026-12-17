@@ -5,7 +5,7 @@
 // Supabase password (see src/lib/account.js): the app has just checked that
 // password with Supabase and made the Neon account with the same email and
 // password. Here every place that holds their old ID gets their new one
-// (api/_lib/swapIds.mjs), so all their projects, tasks and the rest are
+// (api/_lib/swapIds.js), so all their projects, tasks and the rest are
 // theirs again.
 //
 //     POST /api/claim-account   { supabaseToken }
@@ -18,8 +18,8 @@
 // already has, in Vercel.
 // ============================================================
 import pg from 'pg';
-import { neonClaims, supabaseUser } from './_lib/neonAuth.mjs';
-import { swapIds } from './_lib/swapIds.mjs';
+import { neonClaims, supabaseUser } from './_lib/neonAuth.js';
+import { swapIds } from './_lib/swapIds.js';
 
 export const config = { maxDuration: 60 };
 

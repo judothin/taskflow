@@ -25,7 +25,7 @@
 // Supabase), so nobody else can spend the quota.
 // ============================================================
 
-import { neonClaims, supabaseUser } from './_lib/neonAuth.mjs';
+import { neonClaims, supabaseUser } from './_lib/neonAuth.js';
 
 const MAX_BASE64 = 4 * 1024 * 1024; // ~3 MB image; Vercel caps bodies at 4.5 MB
 // The whole scan has to finish inside the function's 60s (vercel.json). Messy

@@ -23,7 +23,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { db } from './db.mjs';
-import { swapIds, whereIds } from '../../api/_lib/swapIds.mjs';
+import { swapIds, whereIds } from '../../api/_lib/swapIds.js';
 
 const GO = process.argv.includes('--go');
 const REHEARSE = process.argv.includes('--rehearse');
