@@ -272,15 +272,38 @@ const PULL_FINGER = 150; // and how far the finger itself must travel
 
 /** A hard refresh: fetch the newest app, not the copy the offline cache kept. */
 const REFRESHED = 'tf-refreshed';
+
+// What the app's background looks like right now: its picture, the filter
+// on it, where it sits and the tint over it, so the refresh cover can be an
+// exact copy of it (public/index.html), not a flat colour.
+function coverLook() {
+  const body = getComputedStyle(document.body);
+  const bg = body.getPropertyValue('--bg').trim() || getComputedStyle(document.documentElement).backgroundColor;
+  const layer = document.getElementById('tf-bg-layer');
+  if (!layer || !document.body.classList.contains('has-bg-image') || !layer.style.backgroundImage) return { bg };
+  const ls = getComputedStyle(layer);
+  // An inline picture (the saved copy in localStorage, lib/themeColors) is
+  // too big to pass along: the new page reads that same saved copy.
+  const img = layer.style.backgroundImage.includes('data:') ? 'cache' : layer.style.backgroundImage;
+  return {
+    bg,
+    img,
+    filter: ls.filter !== 'none' ? ls.filter : '',
+    pos: ls.backgroundPosition,
+    tint: getComputedStyle(document.body, '::after').backgroundColor,
+  };
+}
 const COVER = 'tf-refresh-cover';
 export async function hardRefresh() {
   // On the way out the screen dissolves into the theme's background colour;
   // the new page starts under that same colour (public/index.html) and
   // PullToRefresh fades it away once the app is ready. No boot flashes.
   const root = document.documentElement;
-  const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim() || getComputedStyle(root).backgroundColor;
-  try { sessionStorage.setItem(REFRESHED, '1'); sessionStorage.setItem(COVER, bg); } catch { /* storage off */ }
-  root.style.setProperty('--tf-cover', bg);
+  const look = coverLook();
+  try { sessionStorage.setItem(REFRESHED, '1'); } catch { /* storage off */ }
+  try { sessionStorage.setItem(COVER, JSON.stringify(look)); } catch { /* storage off */ }
+  const vars = { '--tf-cover': look.bg, '--tf-cover-img': look.img === 'cache' ? document.getElementById('tf-bg-layer')?.style.backgroundImage : look.img, '--tf-cover-filter': look.filter, '--tf-cover-pos': look.pos, '--tf-cover-tint': look.tint };
+  Object.entries(vars).forEach(([k, v]) => { if (v) root.style.setProperty(k, v); });
   root.classList.add('tf-cover', 'tf-uncover');
   void root.offsetHeight; // start from clear…
   root.classList.remove('tf-uncover'); // …and fade in
@@ -329,7 +352,7 @@ export function PullToRefresh() {
     }, 380);
     const t = setTimeout(() => {
       root.classList.remove('tf-refreshed', 'tf-cover', 'tf-uncover');
-      root.style.removeProperty('--tf-cover');
+      ['--tf-cover', '--tf-cover-img', '--tf-cover-filter', '--tf-cover-pos', '--tf-cover-tint'].forEach(k => root.style.removeProperty(k));
       setState('idle');
     }, 1400);
     return () => { clearTimeout(lift); clearTimeout(t); };
