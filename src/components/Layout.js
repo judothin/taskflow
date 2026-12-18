@@ -37,7 +37,7 @@ import TopBar, { TenurePill } from './TopBar';
 import ErrorBoundary from './ErrorBoundary';
 import { desktopApp } from '../lib/desktop';
 import { useEscapeStack } from '../ui/Sheet';
-import { ProjectsPop, TabBlob, ElasticEdges, OPEN_PHONE_MORE } from './Phone';
+import { ProjectsPop, TabBlob, OPEN_PHONE_MORE } from './Phone';
 
 // A wordmark (wide) logo stands alone; an icon (squarish) logo sits beside
 // the organization's name. The shape is remembered per logo so a reload
@@ -568,7 +568,6 @@ function Shell() {
         </HeaderActionsProvider>
       </main>
       {isPhone && <TabBar nav={nav} />}
-      {isPhone && <ElasticEdges />}
 
       <GlobalSearch />
       <GlobalShortcuts />

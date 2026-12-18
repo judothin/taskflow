@@ -424,11 +424,13 @@
 /* ── Keep the tab bar and background still ──
    iOS can let a short page scroll or bounce past its end, and in the
    home-screen app the bottom edge fixed things measure from can shift with
-   it: the bar jumped and a grey strip showed under it. So the page never
-   bounces, the background reaches well below the screen, and in the
-   home-screen app the bar is placed from the top of the (fixed-size) screen. */
+   it: the bar jumped and a grey strip showed under it. So the background
+   reaches well below the screen, and in the home-screen app the bar is
+   placed from the top of the (fixed-size) screen. */
 @media (max-width: 768px) {
-  html, body { overscroll-behavior-y: none; }
+  /* The phone's own bounce: momentum runs on into it, like any app. The
+     background layer and tab bar are fixed, so they hold still while it does. */
+  html, body { overscroll-behavior-y: auto; }
   #tf-bg-layer { bottom: auto; height: calc(100lvh + 120px); }
   .app-main { min-height: 100lvh; }
 }
