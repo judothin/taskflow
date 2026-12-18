@@ -433,3 +433,87 @@
   .tabbar { bottom: auto; top: calc(100lvh - var(--tab-bottom) - 84px); }
   .ppop { bottom: auto; top: calc(100lvh - var(--tab-bottom) - 98px); translate: -50% -100%; }
 }
+
+/* ── One kind of popup on a phone ──
+   Dialogs (new project, sections, confirms…), the task sheet and every
+   dropdown or right-click menu come up from the bottom as the same glass
+   sheet as the project "···" menu, on one smooth curve that never
+   overshoots (so no gap ever shows under it). */
+@keyframes ps-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ps-down { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes ps-dim { from { background-color: transparent; } }
+@keyframes ps-undim { to { background-color: transparent; } }
+@media (max-width: 768px) {
+  .psheet, .more-sheet, .dialog, .sheet, .gs-panel, .menu, .menu.is-up, .menu.is-side {
+    animation: ps-up 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  .modal-portal-exit .psheet, .modal-portal-exit .more-sheet, .modal-portal-exit .dialog,
+  .modal-portal-exit .sheet, .sheet-closing .sheet, .gs-closing .gs-panel, .menu.is-closing {
+    animation: ps-down 0.28s cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+
+  .dialog-overlay, .sheet-overlay { inset: 0; align-items: flex-end; padding: 0; background: rgba(0, 0, 0, 0.22); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* Fade the dim, not the layer: a fading parent switches off the glass blur of the sheet inside it. */
+  .dialog-overlay { animation: ps-dim 0.3s ease both; }
+  .modal-portal-exit .dialog-overlay { animation: ps-undim 0.28s ease forwards; }
+
+  .dialog, .dialog.dialog-lg, .sheet, .menu {
+    border-radius: 24px 24px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    background: var(--surface-solid);
+    -webkit-backdrop-filter: var(--pglass-blur);
+    backdrop-filter: var(--pglass-blur);
+    box-shadow: 0 -18px 50px -24px rgba(0, 0, 0, 0.45);
+  }
+  body.has-bg-image :is(.dialog, .sheet, .menu) {
+    background: color-mix(in srgb, var(--bg) calc(var(--glass-alpha, 0.72) * 100% + 26%), transparent);
+  }
+  /* The grabber on top of each. */
+  .dialog::before, .sheet::before, .menu::before {
+    content: '';
+    display: block;
+    flex-shrink: 0;
+    width: 36px; height: 3px;
+    margin: 14px auto 8px;
+    border-radius: 3px;
+    background: var(--text-4);
+  }
+
+  .dialog, .dialog.dialog-lg {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100vh - env(safe-area-inset-top) - 30px);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .dialog-title { font-size: 21px; font-weight: 400; }
+  .dialog-text { font-size: 16px; }
+  .dialog-foot { padding-bottom: 14px; }
+  .dialog-foot .btn { --btn-h: 48px; font-size: 16px; border-radius: 14px; }
+
+  /* The task sheet: nearly full height, the page just showing above it. */
+  .sheet {
+    top: calc(env(safe-area-inset-top) + 34px);
+    padding-top: 0;
+  }
+  .sheet-head { border-bottom: 0; }
+
+  /* Menus (dropdowns, right-click, pickers): pinned along the bottom. */
+  .menu {
+    left: 0 !important; right: 0 !important;
+    top: auto !important; bottom: 0 !important;
+    width: auto !important; min-width: 0; max-width: none;
+    max-height: 70vh;
+    padding: 0 8px calc(14px + env(safe-area-inset-bottom));
+    transform-origin: 50% 100%;
+  }
+  .menu-item { min-height: 54px; padding: 0 16px; font-size: 17.5px; border-radius: 14px; }
+  .menu-item svg { width: 20px; height: 20px; }
+  .menu-label { font-size: 13px; padding: 10px 16px 4px; }
+}
+@media (max-width: 768px) {
+  .sheet-eyebrow, .sheet-label { font-family: inherit; text-transform: none; letter-spacing: 0; }
+  .sheet-eyebrow { font-size: 17px; color: var(--text); }
+  .sheet-label { font-size: 14.5px; color: var(--text-2); }
+  .sheet-aside { background: none; }
+}
