@@ -356,8 +356,11 @@
   .page-fwd { --pg-from: 28px; }
   .page-back { --pg-from: -28px; }
   @keyframes pg-slide {
-    0% { opacity: 0; transform: translateX(var(--pg-from)); }
-    100% { opacity: 1; transform: none; }
+    /* Position only. Fading the whole page switches off the blur of the
+       glass inside it while it fades (dark glass, then a flash); the cards
+       fade in on their own. */
+    0% { transform: translateX(var(--pg-from)); }
+    100% { transform: none; }
   }
   .ptop-title { --pg-from: 22px; animation: pg-title 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
   html[data-nav-dir="back"] .ptop-title { --pg-from: -22px; }
@@ -516,4 +519,60 @@
   .sheet-eyebrow { font-size: 17px; color: var(--text); }
   .sheet-label { font-size: 14.5px; color: var(--text-2); }
   .sheet-aside { background: none; }
+}
+@media (max-width: 768px) {
+  /* Inbox filters wrap onto a second line instead of scrolling sideways. */
+  .ib-page .ib-filters { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; padding: 12px; }
+  .ib-page .ib-chip { height: 34px; padding: 0 13px; font-size: 14px; }
+}
+@media (max-width: 768px) {
+  /* Dialog buttons never run off the screen: the main one gets its own
+     full-width row on top, the rest share the row under it. */
+  .dialog-foot { flex-wrap: wrap; justify-content: stretch; gap: 8px; padding: 14px 18px 16px; }
+  .dialog-foot > * { flex: 1 1 0; min-width: 0; margin: 0 !important; }
+  .dialog-foot > :is(.btn-primary, .btn-danger-solid, .btn-danger) { flex-basis: 100%; order: -1; }
+  .dialog-foot .btn { justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-foot .btn { min-width: 0; }
+}
+@media (max-width: 768px) {
+  /* Tab rows (Inbox, Review, Organization…): chips that wrap, never a
+     row that scrolls sideways off the screen. */
+  .tabs {
+    flex-wrap: wrap;
+    gap: 8px;
+    overflow: visible;
+    margin-left: 0; margin-right: 0;
+    padding: 4px 0 12px;
+    border-bottom: 0;
+  }
+  .tab {
+    height: 38px;
+    padding: 0 15px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 15px;
+    font-weight: 400;
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+  }
+  .tab.is-on { font-weight: 400; background: color-mix(in srgb, var(--text) 16%, transparent); border-color: transparent; }
+  .tabs-ink { display: none; }
+  .tab::after { display: none; }
+}
+@media (max-width: 768px) {
+  /* Board columns hold glass cards: the columns don't fade, the cards do. */
+  .pb-col { animation: none; }
+}
+@keyframes ps-rise-move { from { transform: translateY(8px); } }
+@media (max-width: 768px) {
+  /* A section that holds glass rises without fading, or its glass goes dark
+     until the fade ends. */
+  :is(.anim-rise, .stagger > *):has(.ib-list, .ib-pane, .card, .pb-card, .pcard, .pset-list, .tab) {
+    animation-name: ps-rise-move;
+  }
+}
+@media (max-width: 768px) {
+  .st-panel, .st-panel.st-panel-lab { animation: pg-slide 0.6s cubic-bezier(0.25, 1, 0.3, 1) both; --pg-from: 28px; }
+  .lab-body { animation: ps-rise-move 0.3s var(--ease-out) both; }
+  .tp-tile { animation-name: ps-rise-move; }
 }

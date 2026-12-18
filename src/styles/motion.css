@@ -115,9 +115,12 @@
   80% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -22px) scale(0.95); }
 }
+/* Movement only: fading the page would switch off the blur of any glass
+   in it until the fade ends (dark glass, then a flash). Its parts fade in
+   on their own (anim-rise, stagger, cards). */
 @keyframes tf-page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { transform: translateY(6px); }
+  to { transform: none; }
 }
 
 .anim-pop { animation: tf-pop var(--dur-3) var(--ease-spring) both; transform-origin: top center; }
@@ -149,8 +152,7 @@
 .page-enter { animation: tf-page-in 0.38s var(--ease-out) both; }
 /* Project to project (Layout): a short fade from most of the way there, and
    none of the view's or its rows' and cards' own entrances. */
-.page-swap { animation: tf-page-swap 0.16s ease-out both; }
-@keyframes tf-page-swap { from { opacity: 0.6; } }
+.page-swap { animation: none; }
 .page-swap .ph-view, .page-swap .stagger > *, .page-swap .anim-rise,
 .page-swap .table-row, .page-swap .tt-card, .page-swap .tt-group-head,
 .page-swap .pb-col, .page-swap .pb-card, .page-swap .pg-sec,
