@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { format, isSameMonth, eachDayOfInterval, startOfMonth, endOfMonth, isAfter, startOfDay, subMonths, getDate, getDaysInMonth } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -35,6 +35,8 @@ import { useProjectSections, sectionOf, statusInfo } from '../lib/sections';
 import ProjectHeader, { PROJECT_VIEWS } from '../components/ProjectHeader';
 import { useProjectTabs, isSectionTab, sectionKeyOf } from '../lib/projectTabs';
 import ProjectBoard from '../components/ProjectBoard';
+import { PhoneHome, PhoneMyTasks } from './PhoneHome';
+import useIsPhone from '../lib/useIsPhone';
 import ProjectGallery from '../components/ProjectGallery';
 import ProjectCalendar from '../components/ProjectCalendar';
 import ProjectStats from '../components/ProjectStats';
@@ -465,6 +467,8 @@ export default function Dashboard() {
   const { projectId: routeProject, view: routeView } = useParams();
   const isProject = !!routeProject;
   const navigate = useNavigate();
+  const isPhone = useIsPhone();
+  const { pathname } = useLocation();
   const { projects } = useProjects();
   const project = projects.find(p => p.id === routeProject) || null;
   const { sections, canEdit: canEditSections } = useProjectSections(routeProject);
@@ -932,6 +936,16 @@ export default function Dashboard() {
   const setGroup = (g) => { setGroupBy(g); try { localStorage.setItem('tf-dash-group', g); } catch { /* ignore */ } };
 
   const hasFocus = inProgress.length > 0 || upNext.length > 0;
+
+  // A phone: Home, My tasks, and a project as a board (components/Phone.js).
+  if (isPhone && !isProject) {
+    return pathname.startsWith('/my-tasks')
+      ? <PhoneMyTasks tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} />
+      : <PhoneHome tasks={projTasks} loading={loading && !tasks.length} />;
+  }
+  if (isPhone && routeProject !== 'all') {
+    return <ProjectBoard tasks={projTasks} users={users} loading={loading && !tasks.length} onPatch={taskPatched} projectId={routeProject} />;
+  }
 
   return (
     <LightboxCtx.Provider value={viewImages}>

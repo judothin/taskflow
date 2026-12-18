@@ -19,17 +19,10 @@ import { SETTINGS_SECTIONS } from '../lib/settingsSections';
 import { ProjectSwatch } from './ProjectSelect';
 import { useOrgTeams } from '../lib/orgTeams';
 import { Icon, Avatar, Menu, MenuItem, MenuSep, MenuLabel, useMenu, fullName } from '../ui';
+import useIsPhone from '../lib/useIsPhone';
+import { routeTitle } from '../lib/routeTitle';
+import { PhoneTop } from './Phone';
 
-// First path segment → the page name in the breadcrumb.
-const TITLES = {
-  dashboard: 'Dashboard', inbox: 'Inbox', messages: 'Messages', tasks: 'Tasks', review: 'Ready for review',
-  context: 'Context', organization: 'Organization', 'team-activity': 'Team activity', submissions: 'Submissions',
-  settings: 'Settings',
-};
-export const routeTitle = (pathname) => {
-  const seg = pathname.split('/').filter(Boolean)[0] || 'dashboard';
-  return TITLES[seg] || seg.charAt(0).toUpperCase() + seg.slice(1);
-};
 
 /** "6 mo" — how long you've been on Kordelo (profile start date, else signup). */
 export function tenureLabel(since) {
@@ -266,6 +259,8 @@ export default function TopBar() {
   const actions = useHeaderActions();
   const { activeTeam } = useTeam();
   const orgName = activeTeam?.name || '';
+  const isPhone = useIsPhone();
+  if (isPhone) return <PhoneTop />;
   return (
     <header className="topbar">
       {activeTeam?.logo_url

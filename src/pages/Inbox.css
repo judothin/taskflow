@@ -8,6 +8,8 @@
 .ib-page .btn-icon.is-on { background: var(--hover); color: var(--text); }
 
 .ib-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); }
+/* (InspoGallery.css has an .ib-bar of its own: undo its height and fill.) */
+.ib-page .ib-bar { height: auto; padding: 0; background: none; }
 .ib-bar .tabs { border-bottom: 0; margin: 0; }
 .ib-search { width: 260px; margin-bottom: 8px; }
 

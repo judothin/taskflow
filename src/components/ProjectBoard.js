@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useStillOnSwap from '../lib/useStillOnSwap';
 import useAutoFlip from '../lib/useAutoFlip';
+import useIsPhone from '../lib/useIsPhone';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
@@ -42,7 +43,8 @@ function Cover({ url }) {
   );
 }
 
-function Card({ t, users, dragProps, onPatch, locked = false, img = null, still, index = 0, col = 0 }) {
+export function Card({ t, users, dragProps, onPatch, locked = false, img = null, still, index = 0, col = 0 }) {
+  const isPhone = useIsPhone();
   const { done, total } = subtaskProgress(asSubtasks(t.subtasks));
   const page = pageLabel(t.page);
   const isDone = t.status === 'completed';
@@ -62,7 +64,7 @@ function Card({ t, users, dragProps, onPatch, locked = false, img = null, still,
       {img && <Cover url={img} />}
       {page && <span className="pb-page truncate">{page}</span>}
       <span className="pb-title">
-        <Icon name={isDone ? 'done' : 'circle'} size={15} className={`pb-check ${isDone ? 'is-done' : ''}`} />
+        <Icon name={isDone || isPhone ? 'done' : 'circle'} size={15} className={`pb-check ${isDone ? 'is-done' : ''}`} />
         <span>{taskTitle(t)}</span>
       </span>
       {(t.roi === 'high' || t.roi === 'critical') && !isDone && (
@@ -70,7 +72,7 @@ function Card({ t, users, dragProps, onPatch, locked = false, img = null, still,
       )}
       <span className="pb-foot">
         <OwnerSelect variant="avatar" users={users} value={assigneesOf(t)} onChange={ids => setTaskAssignees(t, ids, (p) => onPatch(t.id, p))} />
-        {!isDone && <DatePicker variant="badge" range value={t.due_date} start={t.due_start} onChange={(d, s) => setTaskDue(t, d, s, (p) => onPatch(t.id, p))} />}
+        {!isDone && <DatePicker variant="badge" range placeholder={isPhone ? 'no due date' : undefined} value={t.due_date} start={t.due_start} onChange={(d, s) => setTaskDue(t, d, s, (p) => onPatch(t.id, p))} />}
         {isDone && t.date_completed && <span className="pb-due">{shortDate(t.date_completed)}</span>}
         <span className="spacer" />
         {total > 0 && <span className="pb-subs mono" title="Subtasks done">{done}/{total}<Icon name="list" size={12} /></span>}

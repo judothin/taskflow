@@ -37,6 +37,7 @@ import TopBar, { TenurePill } from './TopBar';
 import ErrorBoundary from './ErrorBoundary';
 import { desktopApp } from '../lib/desktop';
 import { useEscapeStack } from '../ui/Sheet';
+import { ProjectsPop, OPEN_PHONE_MORE } from './Phone';
 
 // A wordmark (wide) logo stands alone; an icon (squarish) logo sits beside
 // the organization's name. The shape is remembered per logo so a reload
@@ -356,7 +357,7 @@ function CreateSheet({ onClose }) {
   );
 }
 
-function MoreSheet({ nav, onClose }) {
+function MoreSheet({ nav, onClose, onCreate }) {
   useEscapeStack(onClose);
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -364,8 +365,8 @@ function MoreSheet({ nav, onClose }) {
   const { teams, activeTeam, switchTeam, isAdmin } = useTeam();
   const { mode } = useTheme();
   const { setThemeMode } = useThemeCustomization();
-  const { unreadCount } = useNotifications();
   const { unread: chatUnread } = useChats();
+  const reviewCount = useBadge('review');
   const go = (to) => { onClose(); navigate(to); };
   const later = (fn) => { onClose(); setTimeout(fn, 140); };
   const nextMode = { light: 'dark', dark: 'system', system: 'light' }[mode];
@@ -384,7 +385,16 @@ function MoreSheet({ nav, onClose }) {
           <TenurePill />
         </div>
         <div className="stagger">
-          {nav.map(item => (
+          {onCreate && (
+            <button type="button" className="more-item" onClick={onCreate}>
+              <Icon name="plus" size={19} />Create
+            </button>
+          )}
+          <button type="button" className={`more-item ${pathname.startsWith('/review') ? 'is-on' : ''}`} onClick={() => go('/review')}>
+            <Icon name="eye" size={19} />Ready for review
+            {reviewCount > 0 && <span className="rail-badge">{reviewCount}</span>}
+          </button>
+          {nav.filter(item => !['/inbox', '/messages'].includes(item.to)).map(item => (
             <button key={item.to} type="button" className={`more-item ${pathname.startsWith(item.to) ? 'is-on' : ''}`} onClick={() => go(item.to)}>
               <Icon name={item.icon} size={19} />{item.label}
             </button>
@@ -394,18 +404,11 @@ function MoreSheet({ nav, onClose }) {
               <Icon name="users" size={19} />Organization
             </button>
           )}
-          <button type="button" className={`more-item ${pathname.startsWith('/settings') ? 'is-on' : ''}`} onClick={() => go('/settings')}>
-            <Icon name="settings" size={19} />Settings
-          </button>
         </div>
         <div className="more-sep" />
         <button type="button" className={`more-item ${pathname.startsWith('/messages') ? 'is-on' : ''}`} onClick={() => go('/messages')}>
           <Icon name="message" size={19} />Messages
           {chatUnread > 0 && <span className="rail-badge">{chatUnread}</span>}
-        </button>
-        <button type="button" className={`more-item ${pathname.startsWith('/inbox') ? 'is-on' : ''}`} onClick={() => go('/inbox')}>
-          <Icon name="bell" size={19} />Inbox
-          {unreadCount > 0 && <span className="rail-badge">{unreadCount}</span>}
         </button>
         <button type="button" className="more-item" onClick={() => later(openSearch)}>
           <Icon name="search" size={19} />Search
@@ -434,32 +437,50 @@ function MoreSheet({ nav, onClose }) {
   );
 }
 
+// The phone's floating tab bar. The Home page's top-right button opens
+// "More" (every other page); Projects opens a list of projects.
+const ProjectsIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3.5" y="7.5" width="14" height="13" rx="2.5" /><path d="M7 4.5h11a2.5 2.5 0 0 1 2.5 2.5v10" />
+  </svg>
+);
 function TabBar({ nav }) {
-  const [sheet, setSheet] = useState(null); // 'create' | 'more'
-  const reviewCount = useBadge('review');
+  const [sheet, setSheet] = useState(null); // 'create' | 'more' | 'projects'
+  const { pathname } = useLocation();
   const inboxCount = useBadge('inbox');
+  useEffect(() => {
+    const on = () => setSheet('more');
+    window.addEventListener(OPEN_PHONE_MORE, on);
+    return () => window.removeEventListener(OPEN_PHONE_MORE, on);
+  }, []);
+  useEffect(() => { setSheet(s => (s === 'projects' ? null : s)); }, [pathname]);
   const tab = (to, label, icon, count) => (
     <NavLink to={to} className={({ isActive }) => `tabbar-item ${isActive ? 'is-on' : ''}`}>
-      <Icon name={icon} size={21} />
+      <Icon name={icon} size={24} stroke={1.7} />
       {count > 0 && <span key={count} className="rail-badge">{count > 9 ? '9+' : count}</span>}
       {label}
     </NavLink>
   );
+  const inProject = pathname.startsWith('/projects');
   return (
     <>
       <nav className="tabbar" aria-label="Primary">
-        {tab('/dashboard', 'Home', 'home')}
+        {tab('/home', 'Home', 'home')}
+        {tab('/my-tasks', 'Tasks', 'done')}
+        <button
+          type="button"
+          className={`tabbar-item ${sheet === 'projects' || (inProject && sheet !== 'more') ? 'is-on' : ''}`}
+          onClick={() => setSheet(s => (s === 'projects' ? null : 'projects'))}
+          aria-expanded={sheet === 'projects'}
+        >
+          <ProjectsIcon />Projects
+        </button>
         {tab('/inbox', 'Inbox', 'bell', inboxCount)}
-        <button type="button" className="tabbar-item" onClick={() => setSheet('create')} aria-label="Create">
-          <span className={`tabbar-add ${sheet === 'create' ? 'is-open' : ''}`}><Icon name="plus" size={20} stroke={2.2} /></span>
-        </button>
-        {tab('/review', 'Review', 'eye', reviewCount)}
-        <button type="button" className="tabbar-item" onClick={() => setSheet('more')}>
-          <Icon name="menu" size={21} />More
-        </button>
+        {tab('/settings', 'Settings', 'settings')}
       </nav>
+      {sheet === 'projects' && <ProjectsPop onClose={() => setSheet(null)} />}
       {sheet === 'create' && <CreateSheet onClose={() => setSheet(null)} />}
-      {sheet === 'more' && <MoreSheet nav={nav.filter(n => !['/dashboard', '/review', '/inbox', '/messages'].includes(n.to))} onClose={() => setSheet(null)} />}
+      {sheet === 'more' && <MoreSheet nav={nav} onCreate={() => setSheet('create')} onClose={() => setSheet(null)} />}
     </>
   );
 }

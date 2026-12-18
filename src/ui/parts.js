@@ -3,6 +3,8 @@ import { format, isThisYear, formatDistanceToNowStrict } from 'date-fns';
 import Icon from './Icon';
 import ModalPortal from '../components/ModalPortal';
 import { useEscapeStack } from './Sheet';
+import useIsPhone from '../lib/useIsPhone';
+import { routeTitle } from '../lib/routeTitle';
 
 // ── Status / priority vocabulary, shared by every page ──────────────
 export const STATUSES = [
@@ -119,11 +121,14 @@ export function StatusPicker({ value, onChange, options = STATUSES }) {
 
 /** Eyebrow + big title + subtitle, with actions on the right. */
 export function PageHeader({ eyebrow, title, sub, actions, small }) {
+  // A phone already shows the page's name in its big header (components/Phone.js).
+  const isPhone = useIsPhone();
+  const repeat = isPhone && typeof window !== 'undefined' && title === routeTitle(window.location.pathname);
   return (
     <header className="page-head anim-rise">
       <div style={{ minWidth: 0 }}>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1 className={`page-title ${small ? 'page-title-sm' : ''}`}>{title}</h1>
+        {!repeat && <h1 className={`page-title ${small ? 'page-title-sm' : ''}`}>{title}</h1>}
         {sub && <p className="page-sub">{sub}</p>}
       </div>
       {actions && <div className="toolbar">{actions}</div>}

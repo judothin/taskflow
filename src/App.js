@@ -25,6 +25,7 @@ import Review from './pages/Review';
 import Organization from './pages/Organization';
 import Layout from './components/Layout';
 import { getStartPage } from './lib/startPage';
+import useIsPhone from './lib/useIsPhone';
 
 // The loading spinner. If loading ever takes far too long (a request that
 // never answers), it offers a way out instead of spinning forever.
@@ -50,7 +51,14 @@ const RouteLoader = () => {
 const HOME = '/dashboard';
 // Where you land (Settings → Account → Start page); HOME is still the
 // fallback for old and unknown addresses.
-const StartRedirect = () => <Navigate to={getStartPage()} replace />;
+const StartRedirect = () => {
+  const isPhone = useIsPhone();
+  const start = getStartPage();
+  return <Navigate to={isPhone && start === HOME ? '/home' : start} replace />;
+};
+// The phone's Home and My tasks pages (Dashboard draws them); a computer
+// goes to its own home instead.
+const PhoneOnly = () => (useIsPhone() ? <Dashboard /> : <Navigate to={HOME} replace />);
 
 const PrivateRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -99,6 +107,8 @@ function TabFirstLoadRedirect() {
 function ProjectRedirect() {
   const { activeTeamId } = useTeam();
   const { projects, loading } = useProjects();
+  const isPhone = useIsPhone();
+  if (isPhone) return <Navigate to="/home" replace />;
   if (loading && !projects.length) return <RouteLoader />;
   const cur = getCurrentProject(activeTeamId);
   const id = projects.some(p => p.id === cur) ? cur : (projects[0]?.id || 'all');
@@ -135,6 +145,8 @@ function AppRoutes() {
       <Route path="/" element={<PrivateRoute><RequireTeam><Layout /></RequireTeam></PrivateRoute>}>
         <Route index element={<StartRedirect />} />
         <Route path="dashboard" element={<ProjectRedirect />} />
+        <Route path="home" element={<PhoneOnly />} />
+        <Route path="my-tasks" element={<PhoneOnly />} />
         <Route path="projects/:projectId" element={<Dashboard />} />
         <Route path="projects/:projectId/:view" element={<Dashboard />} />
         <Route path="tasks" element={<Navigate to={HOME} replace />} />

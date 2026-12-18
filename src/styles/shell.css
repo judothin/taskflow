@@ -302,51 +302,7 @@ button.pill:active { transform: scale(0.95); }
   .topbar-actions .btn .kbd { display: none; }
   .pill { height: 28px; padding: 0 9px; font-size: 12px; }
 
-  .tabbar {
-    position: fixed;
-    z-index: 400;
-    left: 0; right: 0; bottom: 0;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
-    -webkit-backdrop-filter: saturate(1.5) blur(18px);
-    backdrop-filter: saturate(1.5) blur(18px);
-  }
-  .tabbar-item {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    border-radius: 12px;
-    color: var(--text-3);
-    font-size: 10.5px;
-    font-weight: 500;
-    transition: color var(--dur-2) ease, transform var(--dur-2) var(--ease-spring);
-    -webkit-tap-highlight-color: transparent;
-  }
-  .tabbar-item svg { width: 21px; height: 21px; transition: transform 0.36s var(--ease-spring); }
-  .tabbar-item:active { transform: scale(0.88); }
-  .tabbar-item.is-on { color: var(--text); }
-  .tabbar-item.is-on svg { transform: translateY(-1px) scale(1.08); }
-  .tabbar-item .rail-badge { top: 2px; right: calc(50% - 20px); box-shadow: 0 0 0 2px var(--surface-solid); }
-  .tabbar-add {
-    display: grid; place-items: center;
-    width: 46px; height: 40px;
-    margin: auto;
-    border-radius: 13px;
-    background: var(--accent);
-    color: var(--accent-text);
-    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);
-    transition: transform 0.32s var(--ease-spring);
-  }
-  .tabbar-add svg { width: 20px; height: 20px; transition: transform 0.36s var(--ease-spring); }
-  .tabbar-add:active { transform: scale(0.88); }
-  .tabbar-add.is-open svg { transform: rotate(135deg); }
+  /* The tab bar itself: components/Phone.css. */
 }
 
 /* ── "More" sheet on a phone ── */
