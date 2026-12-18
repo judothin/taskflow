@@ -133,7 +133,7 @@ export default function TeamSettings() {
   return (
     <div className="ts">
       <div className="st-rows stagger">
-        <SettingRow label="Organization" desc="The organization you’re working in. Everything in Ellva belongs to one." top>
+        <SettingRow label="Organization" desc="The organization you’re working in. Everything in Kordelo belongs to one." top>
           <div className="chip-row ts-teams">
             {teams.map(t => (
               <button

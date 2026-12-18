@@ -21,7 +21,7 @@
 //                      quotas per model change often.
 // Free-tier requests may be used by Google to improve its products.
 //
-// Only signed-in Ellva users can call it (the token is checked against
+// Only signed-in Kordelo users can call it (the token is checked against
 // Supabase), so nobody else can spend the quota.
 // ============================================================
 

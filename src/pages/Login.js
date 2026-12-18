@@ -36,7 +36,7 @@ export default function Login() {
     <div className="au-page">
       <div className="au-card">
         <div className="au-logo" aria-hidden="true"><LogoMark size={19} /></div>
-        <h1 className="au-title">Sign in to Ellva</h1>
+        <h1 className="au-title">Sign in to Kordelo</h1>
         <p className="au-sub">Welcome back. Pick up where you left off.</p>
 
         <form onSubmit={handleSubmit} className="au-form stagger">
@@ -69,7 +69,7 @@ export default function Login() {
         </form>
 
         <div className="au-foot">
-          New to Ellva? <Link to={invite ? `/register?invite=${invite}` : '/register'}>Create an account</Link>
+          New to Kordelo? <Link to={invite ? `/register?invite=${invite}` : '/register'}>Create an account</Link>
         </div>
       </div>
     </div>

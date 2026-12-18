@@ -27,7 +27,7 @@ function reply($status, $body) {
   exit;
 }
 
-// Lets the Ellva site (and only it) call these scripts from the browser.
+// Lets the Kordelo site (and only it) call these scripts from the browser.
 function cors() {
   global $CONFIG;
   $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -100,7 +100,7 @@ function neon_user_via_api($token, $parts) {
   $claims = json_decode(b64url_decode($parts[1]), true);
   if (!is_array($claims) || empty($claims['sub']) || (isset($claims['exp']) && $claims['exp'] < time())) return false;
   $user = ['id' => $claims['sub'], 'email' => $claims['email'] ?? null];
-  $cache = sys_get_temp_dir() . '/ellva-neon-ok-' . hash('sha256', $token);
+  $cache = sys_get_temp_dir() . '/kordelo-neon-ok-' . hash('sha256', $token);
   if (is_file($cache) && filemtime($cache) > time() - 300) return $user;
   $api = $CONFIG['neon_data_api_url'] ?? '';
   if (!$api) $api = preg_replace(['~\.neonauth\.~', '~/auth/?$~'], ['.apirest.', '/rest/v1'], rtrim($CONFIG['neon_auth_url'], '/'));
@@ -114,7 +114,7 @@ function neon_user_via_api($token, $parts) {
   reply(502, ['error' => "Couldn't reach Neon to check your sign-in. Try again in a moment."]);
 }
 
-// The signed-in Ellva user, from a Neon Auth token or asked of Supabase
+// The signed-in Kordelo user, from a Neon Auth token or asked of Supabase
 // itself, or null for a guest. A token that is present but not accepted is
 // refused outright.
 function current_user() {

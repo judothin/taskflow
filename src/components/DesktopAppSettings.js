@@ -19,7 +19,7 @@ export default function DesktopAppSettings() {
     };
     return (
       <div className="st-rows stagger">
-        <SettingRow label="You're in the desktop app" desc="Pages update on their own whenever Ellva does. The app itself updates in the background and asks before restarting.">
+        <SettingRow label="You're in the desktop app" desc="Pages update on their own whenever Kordelo does. The app itself updates in the background and asks before restarting.">
           <span className="st-value">Version {info?.version || '…'}</span>
         </SettingRow>
         <SettingRow label="Updates" desc="Checked every half hour. Check now if you know there's a new one.">
@@ -30,7 +30,7 @@ export default function DesktopAppSettings() {
         <SettingRow label="Notifications" desc="Turn computer notifications on or off under Inbox → notification settings → Desktop alerts.">
           <span className="st-value">On by default</span>
         </SettingRow>
-        <SettingRow label="Closing the window" desc="Ellva keeps running in the system tray (menu bar on Mac) so notifications still arrive. Quit from the tray icon. You can also open it at login from there.">
+        <SettingRow label="Closing the window" desc="Kordelo keeps running in the system tray (menu bar on Mac) so notifications still arrive. Quit from the tray icon. You can also open it at login from there.">
           <span />
         </SettingRow>
       </div>
@@ -44,7 +44,7 @@ export default function DesktopAppSettings() {
 
   return (
     <div className="st-rows stagger">
-      <SettingRow label="Ellva for your computer" desc="Everything in the web version, in its own window, with notifications from your computer even when it's in the background." top>
+      <SettingRow label="Kordelo for your computer" desc="Everything in the web version, in its own window, with notifications from your computer even when it's in the background." top>
         <span className="st-desk-dl">
           <a className="btn btn-primary" href={primary.href}>
             <Icon name="download" size={14} />{primary.label}
@@ -52,11 +52,11 @@ export default function DesktopAppSettings() {
           <a className="btn" href={primary.other.href}>{primary.other.label}</a>
         </span>
       </SettingRow>
-      <SettingRow label="Always up to date" desc="It shows the live Ellva, so every change to the web version reaches it straight away. The app itself updates in the background.">
+      <SettingRow label="Always up to date" desc="It shows the live Kordelo, so every change to the web version reaches it straight away. The app itself updates in the background.">
         <span className="st-value">Automatic</span>
       </SettingRow>
       <SettingRow label="First time opening it" desc={mac
-        ? "It isn't from the App Store: if macOS won't open it, right-click Ellva in Applications and choose Open."
+        ? "It isn't from the App Store: if macOS won't open it, right-click Kordelo in Applications and choose Open."
         : "Windows may say it protected your PC: choose More info, then Run anyway."}>
         <a className="btn btn-ghost" href={DESKTOP_DOWNLOADS.releases} target="_blank" rel="noreferrer">
           All versions <Icon name="arrowUpRight" size={12} />

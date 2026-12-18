@@ -1,6 +1,6 @@
 <?php
 // POST JSON { "paths": ["comments/…/x.png", …] } → { removed: [...] }
-// Signed-in Ellva users only (the same rule Supabase Storage had).
+// Signed-in Kordelo users only (the same rule Supabase Storage had).
 require __DIR__ . '/lib.php';
 cors();
 if (!current_user()) reply(401, ['error' => 'Sign in to delete files.']);

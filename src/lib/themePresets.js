@@ -17,7 +17,7 @@ export const THEME_PRESETS = [
   // Violet silk (light) and iridescent glass (dark) behind heavily frosted glass.
   { id: 'light', name: 'Classic light', look: { mode: 'light', chart: 'accent', background: bg('classic-light'), glassOpacity: 0.55, glassBlur: 40, bgTint: '#ffffff', bgTintOpacity: 0.5 } },
   { id: 'dark', name: 'Classic dark', look: { mode: 'dark', accent: '#c8a9fe', chart: '#ffffff', background: 'https://files.palmerindustries.com/files/backgrounds/cd2917b4-0035-4c03-94a4-c5418f195094/1797541218560.jpg', glassOpacity: 0.55, glassBlur: 40, bgTint: '#050505', bgTintOpacity: 0.79 } },
-  // Ellva's default: a green-to-amber glow under solid dark glass.
+  // Kordelo's default: a green-to-amber glow under solid dark glass.
   { id: 'forest', name: 'Forest', look: { mode: 'dark', accent: '#9fea76', chart: '#ffffff', background: 'https://files.palmerindustries.com/files/backgrounds/8ef55260-c8a3-436e-8329-3eff2b8b7326/1797517704732.png', glassOpacity: 0.73, glassBlur: 0, bgTint: '#000000', bgTintOpacity: 0.51 } },
   // Light: blue and orange light streaks under frosted white glass.
   { id: 'flare', name: 'Flare', look: { mode: 'light', accent: '#2563eb', chart: '#ee6d11', background: 'https://files.palmerindustries.com/files/backgrounds/cd2917b4-0035-4c03-94a4-c5418f195094/1797540825963.jpg', glassOpacity: 0.55, glassBlur: 22, bgTint: '#ffffff', bgTintOpacity: 0.69 } },

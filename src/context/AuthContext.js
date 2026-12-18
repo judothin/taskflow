@@ -13,6 +13,8 @@ export const AuthProvider = ({ children }) => {
   // While a first sign-in on Neon moves someone's work over, the app waits:
   // it would otherwise start on an empty new account.
   const moving = useRef(false);
+  const userRef = useRef(null);
+  userRef.current = user;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -22,11 +24,23 @@ export const AuthProvider = ({ children }) => {
       else setLoading(false);
     }).catch(() => setLoading(false)); // never leave the app on a spinner
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    // Sessions are re-checked when you come back to the tab (and another
+    // Kordelo tab passes its refresh along). Most of those say nothing new:
+    // keep the same user object then, so the app doesn't redraw everything
+    // that depends on it (a flash). And a check that briefly comes back empty
+    // (the network waking up) isn't a sign-out unless it really is one.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (moving.current) return;
-      setSubtaskActor(session?.user?.id);
-      setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id);
+      const next = session?.user ?? null;
+      const cur = userRef.current;
+      if (!next && cur && event !== 'SIGNED_OUT') {
+        const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
+        if (data?.session?.user?.id === cur.id) return;
+      }
+      if (next && cur && next.id === cur.id && JSON.stringify(next) === JSON.stringify(cur)) return;
+      setSubtaskActor(next?.id);
+      setUser(next);
+      if (next) { if (next.id !== cur?.id || event === 'USER_UPDATED') fetchProfile(next.id); }
       else { setProfile(null); setLoading(false); }
     });
 

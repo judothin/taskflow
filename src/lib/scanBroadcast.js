@@ -1,8 +1,8 @@
 // ============================================================
-// "You just scanned" — tell every open Ellva on your other devices
+// "You just scanned" — tell every open Kordelo on your other devices
 // ------------------------------------------------------------
 // When a notebook scan is logged on the phone, a Realtime broadcast goes out
-// on a channel of the person's own (scan-<user id>). Any Ellva tab they
+// on a channel of the person's own (scan-<user id>). Any Kordelo tab they
 // have open (ScanNotifier) and the WordPress panel listen there and show a
 // small notice. Broadcast needs no table or SQL; nothing is stored, so a tab
 // that's closed at the time simply doesn't hear it.
@@ -24,7 +24,7 @@ const ANON = process.env.REACT_APP_SUPABASE_ANON_KEY;
 export async function announceScan(uid, info) {
   if (!uid) return;
   // On Neon: a signal only you can read (scripts/neon-copy/signals.mjs),
-  // which your other open Ellvas pick up on their next live poll.
+  // which your other open Kordelos pick up on their next live poll.
   if (ON_NEON) {
     try {
       await supabase.from('live_signals').insert({

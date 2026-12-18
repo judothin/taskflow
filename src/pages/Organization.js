@@ -159,7 +159,7 @@ function TeamsPanel({ orgId, teams, people }) {
       {loose.length > 0 && teams.length > 0 && (
         <section className="org-loose">
           <h2 className="st-group-title">Not on a team <span className="count">{loose.length}</span></h2>
-          <p className="st-group-sub">They’ll be asked to pick one next time they open Ellva. Until then they only see projects open to everyone.</p>
+          <p className="st-group-sub">They’ll be asked to pick one next time they open Kordelo. Until then they only see projects open to everyone.</p>
           <div className="org-loose-list">
             {loose.map(p => (
               <span key={p.id} className="org-chip"><Avatar person={p} size={20} />{fullName(p)}</span>
@@ -228,7 +228,7 @@ function AccessPanel({ teams, projectTeams }) {
   );
 }
 
-const REMINDER = 'Hi! Ellva has moved to a new sign-in. Just sign in once with your usual email and password at https://ellva.vercel.app and your projects and tasks come with you.';
+const REMINDER = 'Hi! Kordelo has moved to a new sign-in. Just sign in once with your usual email and password at https://ellva.vercel.app and your projects and tasks come with you.';
 
 /**
  * Who has signed in since the move to Neon (their account moves over the
@@ -265,7 +265,7 @@ function MovesPanel({ teamId, people }) {
       </div>
       <p className="org-lede t-3">
         {left
-          ? <>Everyone’s account moves over the first time they sign in to the new Ellva. <b>{left} still {left === 1 ? 'needs' : 'need'} to sign in once.</b> Keep the old Supabase project running until they have.</>
+          ? <>Everyone’s account moves over the first time they sign in to the new Kordelo. <b>{left} still {left === 1 ? 'needs' : 'need'} to sign in once.</b> Keep the old Supabase project running until they have.</>
           : <>Everyone has signed in since the move. <b>The old Supabase project can be shut off.</b></>}
       </p>
       {left > 0 && (

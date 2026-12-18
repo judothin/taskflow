@@ -2,7 +2,7 @@
   "name": "taskflow-neon-copy",
   "private": true,
   "type": "module",
-  "description": "Copies Ellva's database from Supabase to a Neon branch. See copy.mjs.",
+  "description": "Copies Kordelo's database from Supabase to a Neon branch. See copy.mjs.",
   "dependencies": {
     "pg": "^8.13.0"
   }

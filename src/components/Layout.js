@@ -210,7 +210,7 @@ function Rail({ nav }) {
   const { user } = useAuth();
   const { isAdmin, activeTeam, teams, switchTeam } = useTeam();
   const orgMenu = useMenu();
-  const orgName = activeTeam?.name || 'Ellva';
+  const orgName = activeTeam?.name || 'Kordelo';
   const logo = activeTeam?.logo_url;
   const [logoWide, setLogoWide] = useLogoShape(logo);
   const [tone, setTone] = useState('color');

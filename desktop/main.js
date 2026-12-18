@@ -1,4 +1,4 @@
-// TaskFlow desktop: the live site in its own window, with native
+// Kordelo desktop: the live site in its own window, with native
 // notifications, a tray icon, and updates.
 //
 // Two kinds of update:
@@ -24,14 +24,14 @@ let win = null;
 let tray = null;
 let quitting = false;
 
-// One TaskFlow at a time: a second launch brings the first one up.
+// One Kordelo at a time: a second launch brings the first one up.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => showWindow());
 }
 
-// Windows needs this for notifications to show as TaskFlow.
+// Windows needs this for notifications to show as Kordelo.
 if (process.platform === 'win32') app.setAppUserModelId('com.palmerindustries.taskflow');
 
 // ── Window size and position, remembered ───────────────────────
@@ -57,7 +57,7 @@ function createWindow() {
   win = new BrowserWindow({
     x: state.x, y: state.y, width: state.width || 1400, height: state.height || 900,
     minWidth: 380, minHeight: 500,
-    title: 'TaskFlow',
+    title: 'Kordelo',
     icon: ICON,
     backgroundColor: '#0d0d0f',
     show: false,
@@ -80,7 +80,7 @@ function createWindow() {
     if (!quitting) { e.preventDefault(); win.hide(); }
   });
 
-  // Links to other sites open in the browser; TaskFlow pages stay here.
+  // Links to other sites open in the browser; Kordelo pages stay here.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(APP_ORIGIN)) { win.loadURL(url); return { action: 'deny' }; }
     if (/^https?:|^mailto:/.test(url)) shell.openExternal(url);
@@ -105,9 +105,9 @@ function createWindow() {
 function buildTray() {
   const img = nativeImage.createFromPath(ICON).resize({ width: isMac ? 18 : 16, height: isMac ? 18 : 16 });
   tray = new Tray(img);
-  tray.setToolTip('TaskFlow');
+  tray.setToolTip('Kordelo');
   const menu = () => Menu.buildFromTemplate([
-    { label: 'Open TaskFlow', click: () => showWindow() },
+    { label: 'Open Kordelo', click: () => showWindow() },
     { label: 'Inbox', click: () => showWindow('/inbox') },
     { type: 'separator' },
     { label: 'Open at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
@@ -115,7 +115,7 @@ function buildTray() {
     { label: 'Check for updates', click: () => checkUpdates(true) },
     { label: `Version ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
-    { label: 'Quit TaskFlow', click: () => { quitting = true; app.quit(); } },
+    { label: 'Quit Kordelo', click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu());
   tray.on('click', () => showWindow());
@@ -125,7 +125,7 @@ function buildTray() {
 // ── Notifications from the page ────────────────────────────────
 ipcMain.on('tf:notify', (_e, { title, body, path: to, tag } = {}) => {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title: String(title || 'TaskFlow'), body: String(body || ''), icon: ICON, silent: false });
+  const n = new Notification({ title: String(title || 'Kordelo'), body: String(body || ''), icon: ICON, silent: false });
   n.on('click', () => showWindow(typeof to === 'string' && to.startsWith('/') ? to : '/inbox'));
   n.show();
   if (win && !win.isFocused()) win.flashFrame(true);
@@ -135,7 +135,7 @@ ipcMain.on('tf:notify', (_e, { title, body, path: to, tag } = {}) => {
 ipcMain.on('tf:badge', (_e, count) => {
   const c = Math.max(0, Math.min(99, Number(count) || 0));
   if (isMac || process.platform === 'linux') app.setBadgeCount(c);
-  if (tray) tray.setToolTip(c ? `TaskFlow · ${c} unread` : 'TaskFlow');
+  if (tray) tray.setToolTip(c ? `Kordelo · ${c} unread` : 'Kordelo');
 });
 
 ipcMain.handle('tf:info', () => ({ version: app.getVersion(), platform: process.platform }));
@@ -152,7 +152,7 @@ async function checkUpdates(byHand) {
     const res = await autoUpdater.checkForUpdates();
     const latest = res?.updateInfo?.version;
     const newer = latest && latest !== app.getVersion();
-    if (byHand && !newer) dialog.showMessageBox({ message: `TaskFlow is up to date (version ${app.getVersion()}).` });
+    if (byHand && !newer) dialog.showMessageBox({ message: `Kordelo is up to date (version ${app.getVersion()}).` });
     return { status: newer ? 'downloading' : 'current', version: latest };
   } catch (err) {
     if (byHand) dialog.showMessageBox({ type: 'warning', message: "Couldn't check for updates.", detail: String(err?.message || err) });
@@ -168,7 +168,7 @@ autoUpdater.on('update-downloaded', async (info) => {
     type: 'info',
     buttons: ['Restart now', 'Later'],
     defaultId: 0,
-    message: `TaskFlow ${info.version} is ready`,
+    message: `Kordelo ${info.version} is ready`,
     detail: 'Restart to finish updating. It also installs the next time you quit.',
   });
   if (response === 0) { quitting = true; autoUpdater.quitAndInstall(); }

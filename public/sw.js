@@ -1,4 +1,4 @@
-/* Ellva service worker — enables "Add to Home Screen" / installable PWA and
+/* Kordelo service worker — enables "Add to Home Screen" / installable PWA and
    makes the app shell resilient offline. Deliberately conservative:
    - Only ever touches same-origin GET requests. Supabase, Google Fonts and any
      other cross-origin traffic is passed straight through, untouched.

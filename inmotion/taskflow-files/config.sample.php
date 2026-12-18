@@ -5,7 +5,7 @@ return [
   // The address this folder is served at, no trailing slash.
   'public_base_url' => 'https://files.palmerindustries.com',
 
-  // The Ellva Supabase project, used only to check who is signed in.
+  // The Kordelo Supabase project, used only to check who is signed in.
   'supabase_url' => 'https://cvoacnawebiaribihdtv.supabase.co',
   'supabase_anon_key' => 'PASTE_THE_REACT_APP_SUPABASE_ANON_KEY_HERE',
 

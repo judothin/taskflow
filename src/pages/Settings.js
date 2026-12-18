@@ -339,11 +339,11 @@ function AccountSection() {
           </form>
         </SettingRow>
 
-        <SettingRow label="Start page" desc="Where Ellva opens: in a new tab, after signing in, or from the bare address. On this device.">
+        <SettingRow label="Start page" desc="Where Kordelo opens: in a new tab, after signing in, or from the bare address. On this device.">
           <StartPageSetting />
         </SettingRow>
 
-        <SettingRow label="Member since" desc="When you created your Ellva account.">
+        <SettingRow label="Member since" desc="When you created your Kordelo account.">
           <span className="st-value">{user?.created_at ? longDate(user.created_at) : '—'}</span>
           {userLevel?.tasks_completed != null && (
             <span className="chip">{Number(userLevel.tasks_completed).toLocaleString()} tasks completed</span>
@@ -359,7 +359,7 @@ function AccountSection() {
 
       {confirmOut && (
         <ConfirmDialog
-          title="Sign out of Ellva?"
+          title="Sign out of Kordelo?"
           text="You can sign back in any time with your email and password."
           confirmLabel="Sign out"
           onConfirm={doSignOut}
@@ -693,7 +693,7 @@ function AccessibilitySection() {
         />
       </SettingRow>
 
-      <SettingRow label="Reduce motion" desc="Ellva follows your device’s reduce-motion setting and turns animations down to a fade.">
+      <SettingRow label="Reduce motion" desc="Kordelo follows your device’s reduce-motion setting and turns animations down to a fade.">
         <span key={String(reduced)} className={`chip st-motion-tag ${reduced ? '' : 't-3'}`}>
           {reduced ? 'On — from your device' : 'Off — from your device'}
         </span>

@@ -1,6 +1,6 @@
-# Moving Ellva's files to the InMotion server
+# Moving Kordelo's files to the InMotion server
 
-Ellva keeps its data and logins on Supabase. Uploaded files (task images,
+Kordelo keeps its data and logins on Supabase. Uploaded files (task images,
 comment and chat files, backgrounds, avatars, logos, review screenshots,
 submissions) go to `taskflow-files/` on the InMotion VPS, served at
 **https://files.palmerindustries.com**.
@@ -19,7 +19,7 @@ Leave "Share document root" **unticked**. Note the folder it makes
   has https.
 
 ## 2. Put the upload scripts there
-Zip the contents of `inmotion/taskflow-files`, from the Ellva folder
+Zip the contents of `inmotion/taskflow-files`, from the Kordelo folder
 (`tar` keeps folder paths Linux-friendly; Compress-Archive doesn't):
 
 ```powershell
@@ -31,7 +31,7 @@ right-click it → **Extract** → delete the zip. Turn on **Settings → Show
 Hidden Files** and check `.htaccess`, `.user.ini` and `files/.htaccess` are there.
 
 In File Manager, copy `config.sample.php` to `config.php`, then edit it:
-paste the `REACT_APP_SUPABASE_ANON_KEY` value from Ellva's `.env` into
+paste the `REACT_APP_SUPABASE_ANON_KEY` value from Kordelo's `.env` into
 `supabase_anon_key`. Nothing in it is secret.
 
 ## 3. Check it
@@ -39,7 +39,7 @@ paste the `REACT_APP_SUPABASE_ANON_KEY` value from Ellva's `.env` into
 - https://files.palmerindustries.com/config.php shows **403 Forbidden**
 
 ## 4. Switch new uploads over
-Vercel → the Ellva project → **Settings → Environment Variables** → add
+Vercel → the Kordelo project → **Settings → Environment Variables** → add
 `REACT_APP_FILES_URL` = `https://files.palmerindustries.com` (Production and
 Preview) → **Redeploy**. Add the same line to `.env` for local development.
 
@@ -93,6 +93,6 @@ Upload `fetch.php` next to `upload.php`. Without it, imported files show as link
 - Uploads count against the VPS disk (cPanel shows free space). Make sure
   your backups include the home folder that holds the subdomain.
 - Files up to 100 MB (set in `config.php` and `.user.ini`).
-- Only signed-in Ellva users can upload or delete. The public submission
+- Only signed-in Kordelo users can upload or delete. The public submission
   form can add images (up to 15 MB) to `submissions/` and nothing else.
 - Uploaded files can never run as code on the server.

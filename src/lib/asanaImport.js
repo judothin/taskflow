@@ -1,7 +1,7 @@
 // ============================================================
 // Import a project from Asana's CSV export (Project → Export → CSV).
 //
-// What comes across: the project's sections (in place of Ellva's
+// What comes across: the project's sections (in place of Kordelo's
 // defaults), each task with its notes, owner (matched to a teammate by
 // email, else by name), dates, priority and completion, and its subtasks
 // (with their own owners, due dates and done state; deeper levels are
@@ -390,7 +390,7 @@ const longDay = (iso) => {
 };
 
 /**
- * A file from Asana, copied into Ellva; else null (it's linked instead).
+ * A file from Asana, copied into Kordelo; else null (it's linked instead).
  * Asana's storage won't let a browser download from another site, so our
  * file server copies it (fetch.php); straight from the browser is the
  * fallback, for setups without one.

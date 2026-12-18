@@ -9,9 +9,9 @@
 // Broadcasts and presence (typing, online dots, the scan notice) ride the
 // same poll: send() and track() write a small row to live_signals, which
 // the database lets only the right people read (scripts/neon-copy/
-// signals.mjs), and every open Ellva picks it up on its next poll.
+// signals.mjs), and every open Kordelo picks it up on its next poll.
 //
-// Polls every few seconds while Ellva is in front, every half minute in
+// Polls every few seconds while Kordelo is in front, every half minute in
 // the background, and not at all with nothing listening.
 import { isIdle, onIdleChange } from './idle';
 
@@ -22,7 +22,7 @@ const BATCH = 500;
 const listeners = new Set(); // { table, event, filter: [col, value] | null, cb }
 const signalSubs = new Set(); // channels listening for broadcasts or presence
 let lastSignal = null; // the newest signal seen
-const PRESENCE_MS = 20000; // how often an open Ellva says it's still here
+const PRESENCE_MS = 20000; // how often an open Kordelo says it's still here
 const PRESENCE_TTL = 65000; // gone after this long without a word
 // This page, so a channel can skip its own broadcasts (self: false).
 const TAB = Math.random().toString(36).slice(2, 10);

@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('taskflowDesktop', {
   platform: process.platform,
-  // A native notification; clicking it brings TaskFlow up on `path`.
+  // A native notification; clicking it brings Kordelo up on `path`.
   notify: ({ title, body, path, tag }) => ipcRenderer.send('tf:notify', { title, body, path, tag }),
   // Unread count on the dock / taskbar.
   setBadge: (count) => ipcRenderer.send('tf:badge', Number(count) || 0),

@@ -547,7 +547,7 @@ export default function Dashboard() {
     fetchData();
     // Someone else changed a task: reload all of them, but only for this
     // team's changes (it used to react to every team's), a burst of changes
-    // makes one reload, and none happen while Ellva is in the background.
+    // makes one reload, and none happen while Kordelo is in the background.
     // You get one when you come back instead.
     let missed = false;
     let soon = 0;

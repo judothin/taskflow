@@ -1,10 +1,10 @@
 // ============================================================
-// Copy Ellva's database from Supabase to a Neon branch.
+// Copy Kordelo's database from Supabase to a Neon branch.
 //
 //   cd scripts/neon-copy && npm install
 //   node copy.mjs            look only: lists what would be copied, changes nothing
 //   node copy.mjs --go       copy into Neon (stops if Neon already has these tables)
-//   node copy.mjs --go --replace   drop Ellva's tables in Neon first, then copy
+//   node copy.mjs --go --replace   drop Kordelo's tables in Neon first, then copy
 //   node copy.mjs --check    compare row counts, Supabase vs Neon
 //
 // Reads both connection strings from .env.neon in the project root:

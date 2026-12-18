@@ -66,7 +66,7 @@ export default function Onboarding() {
         <p className="au-sub">
           {invite
             ? 'Your invite code is filled in — join to get started.'
-            : 'Everything in Ellva lives in an organization. Start one, or join with an invite code.'}
+            : 'Everything in Kordelo lives in an organization. Start one, or join with an invite code.'}
         </p>
         <div style={{ marginTop: 26 }}>
           <TeamJoinCreateForm defaultCode={invite} onDone={handleDone} />

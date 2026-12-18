@@ -42,7 +42,7 @@ export default function ThemeShared() {
           <>
             <h1 className="au-title">That theme link doesn’t work</h1>
             <p className="au-sub">It may have been cut short when it was copied. Ask for the link again.</p>
-            <Link to="/dashboard" className="btn" style={{ marginTop: 20 }}>Go to Ellva</Link>
+            <Link to="/dashboard" className="btn" style={{ marginTop: 20 }}>Go to Kordelo</Link>
           </>
         ) : (
           <>

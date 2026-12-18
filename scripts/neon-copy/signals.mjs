@@ -8,7 +8,7 @@
 // Who hears what is decided from the topic, by the database, not the app:
 //   presence:<team id>    everyone on that team (online dots)
 //   chat-typing:<chat id> that chat's members ("typing…")
-//   scan-<user id>        only that person (their other open Ellvas)
+//   scan-<user id>        only that person (their other open Kordelos)
 //
 // Also account_moves(team): for owners and admins, which of the team have
 // signed in on Neon (and so had their account moved) and when they last

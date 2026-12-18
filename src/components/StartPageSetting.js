@@ -3,7 +3,7 @@ import { useProjects } from '../lib/projects';
 import { START_PAGES, getStartPage, setStartPage } from '../lib/startPage';
 import { Icon, Menu, MenuItem, MenuLabel, MenuSep, useMenu, toast } from '../ui';
 
-// Settings → Account: the page Ellva opens on.
+// Settings → Account: the page Kordelo opens on.
 export default function StartPageSetting() {
   const { projects } = useProjects();
   const menu = useMenu();
@@ -20,7 +20,7 @@ export default function StartPageSetting() {
   const pick = (x) => {
     setStartPage(x.path);
     setValue(x.path);
-    toast(`Ellva will open on ${x.label}`, { icon: 'check' });
+    toast(`Kordelo will open on ${x.label}`, { icon: 'check' });
   };
 
   return (

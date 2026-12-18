@@ -4,7 +4,7 @@
 //
 // Copies a file from Asana into files/, server to server. Browsers can't
 // download Asana's files from another site (no CORS), so the Asana import
-// asks this script instead. Signed-in Ellva users only, and only from
+// asks this script instead. Signed-in Kordelo users only, and only from
 // Asana's own file storage.
 require __DIR__ . '/lib.php';
 cors();

@@ -1,4 +1,4 @@
-// Where Ellva opens: a new tab, signing in, or the bare "/" address.
+// Where Kordelo opens: a new tab, signing in, or the bare "/" address.
 // Chosen in Settings → Account; kept on this device.
 const KEY = 'tf-start-page';
 export const DEFAULT_START = '/dashboard';
