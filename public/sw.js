@@ -6,7 +6,8 @@
      falling back to the cached shell when offline.
    - Static assets (JS/CSS/images) are stale-while-revalidate for instant loads. */
 
-const CACHE = 'taskflow-v2';
+// v3: drops sign-in answers that v2 cached by mistake (see below).
+const CACHE = 'taskflow-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -31,6 +32,11 @@ self.addEventListener('fetch', (event) => {
   // running one (see lib/appUpdate.js). Serving it from cache would have it
   // compare a build against itself and never detect an update.
   if (url.pathname === '/asset-manifest.json') return;
+
+  // Sign-in (/neon-auth, relayed to Neon Auth) and the API functions answer
+  // per person and per moment: never from a cache. A cached "who am I"
+  // kept phones signed in without a fresh token, so they saw no data.
+  if (url.pathname.startsWith('/neon-auth/') || url.pathname.startsWith('/api/')) return;
 
   // App navigations: try the network, fall back to the cached shell offline.
   if (request.mode === 'navigate') {
