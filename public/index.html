@@ -21,59 +21,9 @@
           r.setAttribute('data-theme', dark ? 'dark' : 'light');
           r.style.backgroundColor = dark ? '#111112' : '#ffffff';
           r.classList.add('tf-boot');
-          // Pulled to refresh (src/components/Phone.js): start under the
-          // same cover the old page faded into, so the boot never flashes.
-          // The app lifts it once it's ready; this is only a safety net.
-          var cover = sessionStorage.getItem('tf-refresh-cover');
-          if (cover) {
-            // A copy of the app's background (image, its filter, tint), so
-            // the reload happens "behind the cards", never on a flat colour.
-            var c = {};
-            try { c = JSON.parse(cover) || {}; } catch (e2) { c = { bg: cover }; }
-            if (c.bg) r.style.setProperty('--tf-cover', c.bg);
-            if (c.img === 'cache') {
-              var saved = JSON.parse(localStorage.getItem('tf-bg-active') || 'null');
-              if (saved && saved.data) r.style.setProperty('--tf-cover-img', 'url("' + saved.data + '")');
-            } else if (c.img) r.style.setProperty('--tf-cover-img', c.img);
-            if (c.filter) r.style.setProperty('--tf-cover-filter', c.filter);
-            if (c.pos) r.style.setProperty('--tf-cover-pos', c.pos);
-            if (c.tint) r.style.setProperty('--tf-cover-tint', c.tint);
-            r.classList.add('tf-cover');
-            setTimeout(function () { if (r.classList.contains('tf-cover')) r.classList.add('tf-uncover'); }, 3000);
-            setTimeout(function () { if (r.classList.contains('tf-cover')) r.classList.remove('tf-cover', 'tf-uncover'); }, 3800);
-          }
         } catch (e) {}
       })();
     </script>
-    <style>
-      html.tf-cover::before,
-      html.tf-cover::after {
-        content: '';
-        position: fixed;
-        pointer-events: none;
-        transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1);
-      }
-      html.tf-cover::before {
-        inset: -40px; /* same box as #tf-bg-layer (styles/base.css) */
-        z-index: 2147483646;
-        background-color: var(--tf-cover, #ffffff);
-        background-image: var(--tf-cover-img, none);
-        background-position: var(--tf-cover-pos, center);
-        background-size: cover;
-        filter: var(--tf-cover-filter, none);
-      }
-      html.tf-cover::after {
-        inset: 0;
-        z-index: 2147483647;
-        background: var(--tf-cover-tint, transparent);
-      }
-      /* Phones: the layer runs the full tall height (components/Phone.css). */
-      @media (max-width: 768px) {
-        html.tf-cover::before { bottom: auto; height: calc(100lvh + 120px); }
-      }
-      html.tf-cover.tf-uncover::before,
-      html.tf-cover.tf-uncover::after { opacity: 0; }
-    </style>
 
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />

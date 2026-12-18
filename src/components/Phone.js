@@ -263,84 +263,10 @@ export function ProjectsPop({ onClose }) {
   );
 }
 
-// ── Elastic edges and pull to refresh ──
+// ── Elastic edges ──
 
 const OVERLAYS = '.psheet-overlay, .more-sheet-overlay, .dialog-overlay, .sheet-overlay, .ppop-overlay, .menu';
 const NO_PULL = 'input, textarea, select, [contenteditable="true"], .tabbar';
-const PULL_AT = 80; // how far (after the stretch) a pull must go to refresh
-const PULL_FINGER = 150; // and how far the finger itself must travel
-
-/** A hard refresh: fetch the newest app, not the copy the offline cache kept. */
-const REFRESHED = 'tf-refreshed';
-
-// What the app's background looks like right now: its picture, the filter
-// on it, where it sits and the tint over it, so the refresh cover can be an
-// exact copy of it (public/index.html), not a flat colour.
-function coverLook() {
-  const body = getComputedStyle(document.body);
-  const bg = body.getPropertyValue('--bg').trim() || getComputedStyle(document.documentElement).backgroundColor;
-  const layer = document.getElementById('tf-bg-layer');
-  if (!layer || !document.body.classList.contains('has-bg-image') || !layer.style.backgroundImage) return { bg };
-  const ls = getComputedStyle(layer);
-  // An inline picture (the saved copy in localStorage, lib/themeColors) is
-  // too big to pass along: the new page reads that same saved copy.
-  const img = layer.style.backgroundImage.includes('data:') ? 'cache' : layer.style.backgroundImage;
-  return {
-    bg,
-    img,
-    filter: ls.filter !== 'none' ? ls.filter : '',
-    pos: ls.backgroundPosition,
-    tint: getComputedStyle(document.body, '::after').backgroundColor,
-  };
-}
-const COVER = 'tf-refresh-cover';
-const COVER_VARS = ['--tf-cover', '--tf-cover-img', '--tf-cover-filter', '--tf-cover-pos', '--tf-cover-tint'];
-
-// The picture's average colour, so the instant before the new page has
-// decoded it shows its own colour, not the theme's (often near-black) one.
-async function averageColour(cssUrl) {
-  const m = /url\("?(.*?)"?\)$/.exec(cssUrl || '');
-  if (!m) return null;
-  try {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = m[1];
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = c.height = 1;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, 1, 1);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    return `rgb(${r}, ${g}, ${b})`;
-  } catch { return null; } // another site's picture without CORS
-}
-
-export async function hardRefresh() {
-  // On the way out the screen dissolves into the theme's background colour;
-  // the new page starts under that same colour (public/index.html) and
-  // PullToRefresh fades it away once the app is ready. No boot flashes.
-  const root = document.documentElement;
-  const look = coverLook();
-  const imgCss = look.img === 'cache' ? document.getElementById('tf-bg-layer')?.style.backgroundImage : look.img;
-  try { sessionStorage.setItem(REFRESHED, '1'); } catch { /* storage off */ }
-  const save = () => { try { sessionStorage.setItem(COVER, JSON.stringify(look)); } catch { /* storage off */ } };
-  save();
-  averageColour(imgCss).then(avg => { if (avg) { look.bg = avg; save(); } });
-  const vars = { '--tf-cover': look.bg, '--tf-cover-img': imgCss, '--tf-cover-filter': look.filter, '--tf-cover-pos': look.pos, '--tf-cover-tint': look.tint };
-  Object.entries(vars).forEach(([k, v]) => { if (v) root.style.setProperty(k, v); });
-  root.classList.add('tf-cover', 'tf-uncover');
-  void root.offsetHeight; // start from clear…
-  root.classList.remove('tf-uncover'); // …and fade in
-  const out = new Promise(r => setTimeout(r, 450));
-  try {
-    const regs = await navigator.serviceWorker?.getRegistrations?.();
-    await Promise.all((regs || []).map(r => r.update().catch(() => {})));
-    const keys = await window.caches?.keys?.();
-    await Promise.all((keys || []).map(k => window.caches.delete(k)));
-  } catch { /* nothing cached, or caches are blocked: a plain reload still works */ }
-  await out;
-  window.location.reload();
-}
 
 // Can something between the finger and the page scroll this way itself?
 function innerScrolls(target, down) {
@@ -356,91 +282,27 @@ function innerScrolls(target, down) {
 // The farther you pull, the less it follows: like iOS's rubber band.
 const stretch = (x) => { const c = window.innerHeight * 0.7; return (1 - 1 / ((x * 0.45) / c + 1)) * c; };
 
-/**
- * On a phone: the page stretches a little past its top and bottom and
- * springs back; pull far enough at the top and it refreshes the app.
- */
-export function PullToRefresh() {
-  const ring = useRef(null);
-  const [state, setState] = useState(() => {
-    try { return sessionStorage.getItem(REFRESHED) ? 'done' : 'idle'; } catch { return 'idle'; }
-  }); // idle | pull | ready | busy | done
-  // Just refreshed: a welcome back, then back to normal.
-  useEffect(() => {
-    if (state !== 'done') return undefined;
-    try { sessionStorage.removeItem(REFRESHED); sessionStorage.removeItem(COVER); } catch { /* storage off */ }
-    const root = document.documentElement;
-    let gone = false;
-    const timers = [];
-    const done = () => {
-      root.classList.remove('tf-cover', 'tf-uncover');
-      COVER_VARS.forEach(k => root.style.removeProperty(k));
-      setState('idle');
-    };
-    // Lift the cover only once what's under it is finished: the page has
-    // content, no loader is spinning, and the real background has decoded
-    // and faded all the way in. Then it's a pure cross-fade, nothing moves.
-    const ready = async () => {
-      const layer = document.getElementById('tf-bg-layer');
-      const page = document.querySelector('.app-page');
-      if (!page || !page.children.length || document.querySelector('.route-loader, .page-loading')) return false;
-      if (!layer || !document.body.classList.contains('has-bg-image')) return !root.style.getPropertyValue('--tf-cover-img');
-      if (getComputedStyle(layer).opacity !== '1') return false;
-      const m = /url\("?(.*?)"?\)$/.exec(layer.style.backgroundImage);
-      if (m) { const img = new Image(); img.src = m[1]; try { await img.decode(); } catch { /* show it anyway */ } }
-      return true;
-    };
-    const started = Date.now();
-    const check = async () => {
-      if (gone) return;
-      if (!(await ready()) && Date.now() - started < 2500) { timers.push(setTimeout(check, 80)); return; }
-      if (gone) return;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (gone) return;
-        root.classList.add('tf-uncover');
-        timers.push(setTimeout(done, 800));
-      }));
-    };
-    check();
-    return () => { gone = true; timers.forEach(clearTimeout); };
-  }, [state]);
+/** On a phone: the page stretches a little past its top and bottom and springs back. */
+export function ElasticEdges() {
   useEffect(() => {
     const main = document.querySelector('.app-main');
     if (!main) return undefined;
     let start = null; // { x, y }
-    let origin = 0; // where the finger first went down (y)
-    let wasTop = false; // the page was already at its top when it did
     let mode = null; // 'top' | 'bottom' | 'none'
-    let dist = 0;
-    let armed = false; // pulled far enough: letting go now refreshes
-    let busy = false;
-    const show = (d) => {
-      main.style.transform = d ? `translateY(${d}px)` : '';
-      const el = ring.current;
-      if (!el) return;
-      const p = Math.min(1, Math.max(0, d / PULL_AT));
-      el.style.opacity = mode === 'top' ? String(p) : '0';
-      el.style.transform = `translate(-50%, ${Math.max(0, d) * 0.55 - 10}px) rotate(${p * 270}deg) scale(${0.6 + p * 0.4})`;
-    };
-    const settle = (to = 0) => {
+    let back = 0;
+    const show = (d) => { main.style.transform = d ? `translateY(${d}px)` : ''; };
+    const settle = () => {
       main.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)';
-      if (ring.current) ring.current.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease';
-      show(to);
-      setTimeout(() => {
-        main.style.transition = '';
-        if (ring.current) ring.current.style.transition = '';
-      }, 560);
+      show(0);
+      clearTimeout(back);
+      back = setTimeout(() => { main.style.transition = ''; }, 560);
     };
     const onStart = (e) => {
-      if (busy || e.touches.length !== 1) { start = null; return; }
+      if (e.touches.length !== 1) { start = null; return; }
       if (e.target.closest?.(NO_PULL) || document.querySelector(OVERLAYS)) { start = null; return; }
       const t = e.touches[0];
       start = { x: t.clientX, y: t.clientY };
-      origin = t.clientY;
-      wasTop = window.scrollY <= 0;
       mode = null;
-      dist = 0;
-      armed = false;
     };
     const onMove = (e) => {
       if (!start) return;
@@ -453,35 +315,20 @@ export function PullToRefresh() {
         const atTop = window.scrollY <= 0;
         const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 1;
         if (Math.abs(dx) > Math.abs(dy)) mode = 'none';
-        else if (dy > 0 && atTop && wasTop && !innerScrolls(e.target, true)) mode = 'top';
+        else if (dy > 0 && atTop && !innerScrolls(e.target, true)) mode = 'top';
         else if (dy < 0 && atBottom && !innerScrolls(e.target, false)) mode = 'bottom';
         else mode = 'none';
         if (mode !== 'none') { start = { x: t.clientX, y: t.clientY }; return; }
       }
       if (mode === 'none') return;
       e.preventDefault();
-      dist = mode === 'top' ? stretch(Math.max(0, dy)) : -stretch(Math.max(0, -dy));
-      show(dist);
-      if (mode === 'top') {
-        // Armed only while both the stretch and the finger are far enough;
-        // easing back up before letting go disarms it.
-        armed = dist >= PULL_AT && t.clientY - origin >= PULL_FINGER;
-        setState(armed ? 'ready' : 'pull');
-      }
+      main.style.transition = '';
+      show(mode === 'top' ? stretch(Math.max(0, dy)) : -stretch(Math.max(0, -dy)));
     };
-    const onEnd = (e) => {
-      if (!start || !mode || mode === 'none') { start = null; return; }
+    const onEnd = () => {
+      if (!start) return;
       start = null;
-      if (mode === 'top' && armed && e.type === 'touchend') {
-        busy = true;
-        setState('busy');
-        settle(56);
-        setTimeout(hardRefresh, 350);
-        return;
-      }
-      armed = false;
-      setState('idle');
-      settle(0);
+      if (mode && mode !== 'none') settle();
     };
     window.addEventListener('touchstart', onStart, { passive: true });
     window.addEventListener('touchmove', onMove, { passive: false });
@@ -492,12 +339,10 @@ export function PullToRefresh() {
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);
       window.removeEventListener('touchcancel', onEnd);
+      clearTimeout(back);
       main.style.transform = '';
+      main.style.transition = '';
     };
   }, []);
-  return (
-    <div ref={ring} className={`ptr ptr-${state}`} aria-hidden="true">
-      {state === 'busy' ? <span className="ptr-spin" /> : <Icon name="refresh" size={18} />}
-    </div>
-  );
+  return null;
 }
