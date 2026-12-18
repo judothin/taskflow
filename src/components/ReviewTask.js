@@ -9,6 +9,7 @@ import { fetchTeamMembers } from '../lib/teams';
 import AssigneeSelect from './AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
 import DoneSubsToggle from './DoneSubsToggle';
+import { toggleFold, withClass, hiding } from '../lib/fold';
 import { Icon, SheetLabel, toast, cap, STATUS_LABEL } from '../ui';
 import { useAuth } from '../context/AuthContext';
 import { subtaskMenu } from '../lib/subtaskMenu';
@@ -35,6 +36,8 @@ export default function ReviewTask({ taskId }) {
   const [draftWho, setDraftWho] = useState(null);
   const [showDone, setShowDone] = useState(false);
   const inputRef = useRef(null);
+  const problemRef = useRef(null);
+  const subsRef = useRef(null);
   const { activeTeamId } = useTeam();
   const [users, setUsers] = useState([]);
   useEffect(() => {
@@ -150,16 +153,16 @@ export default function ReviewTask({ taskId }) {
 
         {problem && (
           <>
-            <p className={`rt-problem ${long && !expanded ? 'is-clamped' : ''}`}>{problem}</p>
+            <p ref={problemRef} className={`rt-problem ${long && !expanded ? 'is-clamped' : ''}`}>{problem}</p>
             {long && (
-              <button type="button" className="rt-more" onClick={() => setExpanded(v => !v)}>
+              <button type="button" className="rt-more" onClick={() => toggleFold(problemRef.current, expanded, setExpanded, { closed: withClass('is-clamped') })}>
                 {expanded ? 'Show less' : 'Show more'}
               </button>
             )}
           </>
         )}
 
-        <div className="rt-subs">
+        <div ref={subsRef} className="rt-subs">
           <div className="rt-subs-head">
             <span className="rt-subs-label">Subtasks</span>
             {total > 0 && (
@@ -196,7 +199,7 @@ export default function ReviewTask({ taskId }) {
               ))}
             </ul>
           )}
-          <DoneSubsToggle count={done} open={showDone} onToggle={() => setShowDone(v => !v)} />
+          <DoneSubsToggle count={done} open={showDone} onToggle={() => toggleFold(subsRef.current, showDone, setShowDone, { closed: hiding('.is-done'), rows: '.is-done' })} />
           <form className={`rt-add sub-add ${draft ? 'has-text' : ''}`} onSubmit={add}>
             <Icon name="plus" size={14} />
             <input

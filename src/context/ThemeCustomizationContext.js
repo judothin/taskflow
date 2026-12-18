@@ -8,8 +8,8 @@ import {
   cacheBackgroundImage, clearBgCache,
 } from '../lib/themeColors';
 import { fetchUserPrefs, saveUserPrefs, saveUserPrefsDebounced } from '../lib/userPrefs';
-import { THEME_KEYS, THEME_PRESETS, DEFAULT_PRESET, pickLook } from '../lib/themePresets';
-import themeTransition from '../lib/themeTransition';
+import { THEME_KEYS, STYLE_KEYS, THEME_PRESETS, DEFAULT_PRESET, pickLook, movedUrl } from '../lib/themePresets';
+import themeTransition, { easeChange } from '../lib/themeTransition';
 
 // Sets light/dark on <html> straight away, so a transition's snapshot of
 // the new look is already right (ThemeContext also does this, a beat later).
@@ -37,6 +37,8 @@ const LEGACY_KEYS = ['bg', 'text', 'border', 'logo', 'critical', 'open', 'in_pro
 const clean = (c) => {
   const out = { ...(c || {}) };
   LEGACY_KEYS.forEach(k => delete out[k]);
+  // A built-in backdrop that moved into the app (themePresets.js).
+  if (out.background) out.background = movedUrl(out.background);
   return out;
 };
 
@@ -119,19 +121,27 @@ export function ThemeCustomizationProvider({ children }) {
     else saveUserPrefsDebounced(uid, { theme_colors: next });
   }, [uid]);
 
-  const setColor = useCallback((key, value) => commit({ ...colorsRef.current, [key]: value }), [commit]);
-  const setColorValues = useCallback((patch, immediate) => commit({ ...colorsRef.current, ...patch }, immediate), [commit]);
+  // Edits ease into place (corners, colours, glass…); a new typeface or
+  // backdrop image cross-fades.
+  const smoothCommit = useCallback((next, immediate) => {
+    const prev = colorsRef.current;
+    const crossfade = (prev.font || '') !== (next.font || '') || (prev.background || '') !== (next.background || '');
+    easeChange(() => commit(next, immediate), { crossfade });
+  }, [commit]);
+
+  const setColor = useCallback((key, value) => smoothCommit({ ...colorsRef.current, [key]: value }), [smoothCommit]);
+  const setColorValues = useCallback((patch, immediate) => smoothCommit({ ...colorsRef.current, ...patch }, immediate), [smoothCommit]);
   const resetColor = useCallback((key) => {
     const next = { ...colorsRef.current };
     delete next[key];
-    commit(next, true);
-  }, [commit]);
+    smoothCommit(next, true);
+  }, [smoothCommit]);
 
   const setAccent = useCallback((hex) => {
     const next = { ...colorsRef.current };
     if (hex) next.accent = hex; else delete next.accent;
-    commit(next, true);
-  }, [commit]);
+    smoothCommit(next, true);
+  }, [smoothCommit]);
 
   const setThemeMode = useCallback((m) => {
     themeTransition(() => {
@@ -182,10 +192,11 @@ export function ThemeCustomizationProvider({ children }) {
 
   // ── Themes: presets and your saved ones ──
   // Applying a look replaces only the look keys (mode, accent, background,
-  // glass, tint); text size and other accessibility settings stay put.
+  // glass, tint, and corners and typeface when the look sets them); text
+  // size and other accessibility settings stay put.
   const applyLook = useCallback((look) => {
     const next = { ...colorsRef.current };
-    THEME_KEYS.forEach(k => { delete next[k]; });
+    THEME_KEYS.forEach(k => { if (!STYLE_KEYS.includes(k) || (look && k in look)) delete next[k]; });
     Object.assign(next, pickLook(look));
     const m = normalizeMode(next.mode || 'system');
     next.mode = m;
@@ -194,6 +205,26 @@ export function ThemeCustomizationProvider({ children }) {
       paintMode(m);
       commit(next, true);
     }, { background: next.background });
+    if (next.background) cacheBackgroundImage(next.background);
+  }, [commit, setMode]);
+
+  // Put a whole look back at once, with no transition: the theme lab's
+  // undo and redo.
+  const restoreLook = useCallback((look) => {
+    const next = { ...colorsRef.current };
+    THEME_KEYS.forEach(k => { delete next[k]; });
+    Object.assign(next, pickLook(look));
+    const m = normalizeMode(next.mode || 'system');
+    next.mode = m;
+    // Undo and redo ease back too; a different light/dark or backdrop
+    // cross-fades.
+    const prev = colorsRef.current;
+    const crossfade = (prev.mode || '') !== m || (prev.font || '') !== (next.font || '') || (prev.background || '') !== (next.background || '');
+    easeChange(() => {
+      setMode(m);
+      paintMode(m);
+      commit(next, true);
+    }, { crossfade });
     if (next.background) cacheBackgroundImage(next.background);
   }, [commit, setMode]);
 
@@ -225,7 +256,7 @@ export function ThemeCustomizationProvider({ children }) {
       accent: colors.accent || '', setAccent,
       mode, setThemeMode,
       backgrounds, maxBackgrounds: MAX_BACKGROUNDS, setBackground, uploadBackground, deleteBackground,
-      savedThemes, saveTheme, saveLook, deleteTheme, applyLook,
+      savedThemes, saveTheme, saveLook, deleteTheme, applyLook, restoreLook,
     }}>
       {children}
     </Ctx.Provider>

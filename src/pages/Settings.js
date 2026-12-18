@@ -7,18 +7,17 @@ import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { usePets } from '../context/PetContext';
 import { useThemeCustomization } from '../context/ThemeCustomizationContext';
-import { Icon, Segmented, Tabs, ConfirmDialog, initialsOf, longDate, toast } from '../ui';
+import { Icon, Segmented, Tabs, ConfirmDialog, initialsOf, longDate } from '../ui';
 import AvatarCrop from '../components/AvatarCrop';
 import SubtaskPresetsCard from '../components/SubtaskPresetsCard';
 import HotkeySettings from '../components/HotkeySettings';
 import ColorSwatches, { PERSON_COLORS } from '../components/ColorSwatches';
-import { ThemePresets, SavedThemes } from '../components/ThemePicker';
-import { SettingRow, Toggle, Range } from '../components/SettingsControls';
+import { SettingRow, Toggle } from '../components/SettingsControls';
 import StartPageSetting from '../components/StartPageSetting';
 import DesktopAppSettings from '../components/DesktopAppSettings';
+import ThemeLab from '../components/ThemeLab';
 import {
-  ACCENTS, FONT_SCALES, DEFAULT_BG_TINT, MAX_BG_TINT_OPACITY, contrastText,
-  VIDEO_EXT, isVideoUrl, MAX_BG_IMAGE_BYTES, MAX_BG_VIDEO_BYTES,
+  FONT_SCALES, contrastText,
 } from '../lib/themeColors';
 import { SETTINGS_SECTIONS as SECTIONS, resolveSettingsSection } from '../lib/settingsSections';
 import './Settings.css';
@@ -64,7 +63,6 @@ function useFlash(ms = 1700) {
 // ─────────────────────────────── Profile ───────────────────────────────
 
 // Fixed shape for the colour preview — a fortnight of made-up activity.
-const PREVIEW_BARS = [2, 1, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 3, 5, 3, 3, 0, 0, 0, 4, 4, 0];
 
 function ProfileSection() {
   const { profile, user, refreshProfile } = useAuth();
@@ -372,276 +370,6 @@ function AccountSection() {
 
 // ────────────────────────────── Appearance ─────────────────────────────
 
-const THEME_OPTIONS = [
-  { value: 'light', label: 'Light', icon: 'sun' },
-  { value: 'dark', label: 'Dark', icon: 'moon' },
-  { value: 'system', label: 'System', icon: 'monitor' },
-];
-
-/** Appearance: the look (theme, colours, background). */
-function AppearanceSection() {
-  return <LookPanel />;
-}
-
-function LookPanel() {
-  const {
-    mode, setThemeMode, accent, setAccent, colors, setColorValues,
-    backgrounds, uploadBackground, setBackground, deleteBackground, maxBackgrounds,
-  } = useThemeCustomization();
-  const { profile } = useAuth();
-  const chart = colors.chart || '';
-  const chartMode = !chart ? 'mine' : chart === 'accent' ? 'accent' : 'custom';
-  const chartColor = chartMode === 'mine' ? (profile?.color || 'var(--chart)') : chartMode === 'accent' ? 'var(--accent)' : chart;
-  const pickChartMode = (m) => {
-    if (m === 'mine') setColorValues({ chart: '' }, true);
-    else if (m === 'accent') setColorValues({ chart: 'accent' }, true);
-    else if (chartMode !== 'custom') setColorValues({ chart: accent || profile?.color || '#22a447' }, true);
-  };
-  const fileRef = useRef(null);
-  const [busy, setBusy] = useState(false);
-  const [bgError, setBgError] = useState('');
-  const [over, setOver] = useState(false);
-  const [confirmDel, setConfirmDel] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-
-  const full = backgrounds.length >= maxBackgrounds;
-  const active = colors.background || null;
-
-  const upload = async (file) => {
-    if (!file) return;
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
-    const video = file.type.startsWith('video/') || VIDEO_EXT.includes(ext);
-    if (video && !VIDEO_EXT.includes(ext)) { setBgError('Videos need to be MP4, MOV or WebM.'); return; }
-    if (!video && !file.type.startsWith('image/')) { setBgError('That isn’t an image or a video.'); return; }
-    if (video && file.size > MAX_BG_VIDEO_BYTES) { setBgError('Videos must be 10 MB or smaller.'); return; }
-    if (!video && file.size > MAX_BG_IMAGE_BYTES) { setBgError('Images must be 5 MB or smaller.'); return; }
-    setBgError(''); setBusy(true);
-    try {
-      const url = await uploadBackground(file);
-      if (url) setBackground(url);
-    } catch (err) {
-      setBgError(err.message || 'Upload failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const doDelete = async () => {
-    setDeleting(true);
-    try {
-      await deleteBackground(confirmDel);
-      setConfirmDel(null);
-      toast('Background deleted');
-    } catch (err) {
-      setBgError(err.message || 'Couldn’t delete it. Try again.');
-      setConfirmDel(null);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const glassOpacity = Math.min(Math.max(Number(colors.glassOpacity) || 0.72, 0.1), 0.98);
-  const glassBlur = colors.glassBlur == null ? 14 : Number(colors.glassBlur);
-  const tintColor = colors.bgTint || DEFAULT_BG_TINT;
-  const tintOpacity = Math.min(Math.max(Number(colors.bgTintOpacity) || 0, 0), MAX_BG_TINT_OPACITY);
-  // Picking a tint while its strength sits at 0 would look like nothing
-  // happened, so give it a visible start (one commit, both keys).
-  const pickTint = (hex) => setColorValues(tintOpacity > 0 ? { bgTint: hex } : { bgTint: hex, bgTintOpacity: 0.3 });
-
-  return (
-    <>
-      <div className="st-rows stagger">
-        <SettingRow label="Themes" desc="Ready-made looks: light or dark, accent, graph colour and background in one click. Tweak anything below after." top col>
-          <ThemePresets share />
-        </SettingRow>
-
-        <SettingRow label="Saved themes" desc="Save your current look under a name and switch back to it any time. Synced to your account." top col>
-          <SavedThemes />
-        </SettingRow>
-
-        <SettingRow label="Mode" desc="System follows your device’s light or dark setting.">
-          <Segmented
-            className="st-seg"
-            value={mode}
-            onChange={setThemeMode}
-            options={THEME_OPTIONS}
-            ariaLabel="Theme"
-          />
-        </SettingRow>
-
-        <SettingRow label="Accent color" desc="Primary buttons, selected segments, switches and highlights." top col>
-          <ColorSwatches
-            value={accent}
-            onChange={setAccent}
-            onCustom={(hex) => setColorValues({ accent: hex })}
-            options={ACCENTS}
-            custom
-            label="Accent color"
-          />
-          <div className="st-preview" aria-hidden="true">
-            <span className="btn btn-primary btn-sm">Save changes</span>
-            <input type="checkbox" className="switch" checked readOnly tabIndex={-1} />
-            <span className="st-preview-tag">Selected</span>
-            {accent ? (
-              <span className="st-accent-hex" style={{ marginLeft: 'auto' }}>{accent.toUpperCase()}</span>
-            ) : <span className="st-accent-hex" style={{ marginLeft: 'auto' }}>Ink · default</span>}
-          </div>
-          {accent && (
-            <div>
-              <button type="button" className="btn btn-ghost btn-sm anim-pop" onClick={() => setAccent('')}>
-                <Icon name="undo" size={13} />Reset to ink
-              </button>
-            </div>
-          )}
-        </SettingRow>
-
-        <SettingRow label="Graph colour" desc="The bars and lines on Home, project dashboards and stats." top col>
-          <Segmented
-            className="st-seg"
-            value={chartMode}
-            onChange={pickChartMode}
-            options={[
-              { value: 'mine', label: 'Each chart’s own' },
-              { value: 'accent', label: 'Accent' },
-              { value: 'custom', label: 'Pick a colour' },
-            ]}
-            ariaLabel="Graph colour"
-          />
-          {chartMode === 'custom' && (
-            <ColorSwatches
-              value={chart}
-              onChange={(c) => setColorValues({ chart: c || '' }, true)}
-              onCustom={(hex) => setColorValues({ chart: hex })}
-              options={PERSON_COLORS}
-              custom
-              label="Graph colour"
-            />
-          )}
-          <div className="st-chart-wrap">
-            <div className="st-chart" style={{ '--c': chartColor }} aria-hidden="true">
-              {PREVIEW_BARS.map((v, i) => (
-                <span key={i} className={v ? '' : 'is-zero'} style={{ height: `${v * 6.5}px`, '--i': i }} />
-              ))}
-            </div>
-            <span className="st-chart-label">
-              {chartMode === 'mine' ? 'Your colour on Home, each project’s colour on its dashboard' : 'Preview'}
-            </span>
-          </div>
-        </SettingRow>
-
-        <SettingRow label="Background" desc="An image or looping video behind frosted-glass surfaces. Synced to your account." top col>
-          <div
-            className="st-bg-grid"
-            onDragOver={(e) => { if (Array.from(e.dataTransfer?.types || []).includes('Files')) { e.preventDefault(); setOver(true); } }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => { e.preventDefault(); setOver(false); if (!full) upload(e.dataTransfer.files?.[0]); }}
-          >
-            <button
-              type="button"
-              className={`st-bg-tile st-bg-none ${!active ? 'is-on' : ''}`}
-              onClick={() => setBackground(null)}
-              aria-pressed={!active}
-            >
-              <span>None</span>
-            </button>
-            {backgrounds.map((bg, i) => (
-              <div
-                key={bg.id}
-                role="button"
-                tabIndex={0}
-                className={`st-bg-tile ${active === bg.url ? 'is-on' : ''}`}
-                style={{ ...(isVideoUrl(bg.url) ? {} : { backgroundImage: `url("${bg.url}")` }), '--i': i + 1 }}
-                onClick={() => setBackground(bg.url)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setBackground(bg.url); } }}
-                aria-pressed={active === bg.url}
-                aria-label="Use this background"
-              >
-                {isVideoUrl(bg.url) && (
-                  <>
-                    <video className="st-bg-vid" src={bg.url} muted loop playsInline preload="metadata"
-                      onMouseEnter={e => { const p = e.currentTarget.play(); if (p && p.catch) p.catch(() => {}); }}
-                      onMouseLeave={e => e.currentTarget.pause()} />
-                    <span className="st-bg-kind"><Icon name="play" size={10} stroke={2.6} /> Video</span>
-                  </>
-                )}
-                {active === bg.url && <span className="st-bg-on"><Icon name="check" size={12} stroke={2.8} /></span>}
-                <button
-                  type="button"
-                  className="st-bg-x"
-                  onClick={(e) => { e.stopPropagation(); setConfirmDel(bg); }}
-                  aria-label="Delete background"
-                >
-                  <Icon name="x" size={12} stroke={2.4} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className={`st-bg-tile st-bg-add ${over ? 'is-over' : ''}`}
-              onClick={() => fileRef.current?.click()}
-              disabled={busy || full}
-              style={{ '--i': backgrounds.length + 1 }}
-            >
-              {busy ? <span className="spinner spinner-sm" /> : <Icon name="upload" size={16} />}
-              {busy ? 'Uploading…' : full ? 'Library full' : 'Upload'}
-            </button>
-          </div>
-          <div className="st-bg-meta">
-            <span className="mono">{backgrounds.length}/{maxBackgrounds}</span>
-            <span>saved · drop an image (up to 5 MB) or an MP4, MOV or WebM video (up to 10 MB)</span>
-          </div>
-          <input ref={fileRef} type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(f); }} />
-          <ErrorNote msg={bgError} />
-        </SettingRow>
-
-        {active && (
-          <SettingRow label="Glass" desc="How solid the panels over your image are, how much it’s blurred, and an optional colour wash." top>
-            <div className="st-sliders">
-              <div>
-                <div className="st-slider-head"><span>Glass opacity</span><span className="st-slider-val">{Math.round(glassOpacity * 100)}%</span></div>
-                <Range value={glassOpacity} min={0.1} max={0.98} step={0.01} label="Glass opacity"
-                  onChange={(v) => setColorValues({ glassOpacity: v })} />
-              </div>
-              <div>
-                <div className="st-slider-head"><span>Blur</span><span className="st-slider-val">{glassBlur}px</span></div>
-                <Range value={glassBlur} min={0} max={100} step={1} label="Background blur"
-                  onChange={(v) => setColorValues({ glassBlur: v })} />
-              </div>
-              <div>
-                <div className="st-slider-head">
-                  <span>Tint</span>
-                  <span className="st-slider-val">{tintOpacity > 0 ? `${tintColor.toUpperCase()} · ${Math.round(tintOpacity * 100)}%` : 'Off'}</span>
-                </div>
-                <div className="st-tint-row">
-                  <label className="st-tint-swatch" style={{ '--sw': tintColor }} title="Tint colour">
-                    <input type="color" value={tintColor} onChange={(e) => pickTint(e.target.value)} aria-label="Tint colour" />
-                  </label>
-                  <Range value={tintOpacity} min={0} max={MAX_BG_TINT_OPACITY} step={0.01} label="Tint strength"
-                    onChange={(v) => setColorValues({ bgTintOpacity: v })} />
-                </div>
-              </div>
-            </div>
-          </SettingRow>
-        )}
-      </div>
-
-      {confirmDel && (
-        <ConfirmDialog
-          title="Delete this background?"
-          text={active === confirmDel.url
-            ? 'It’s your current background, so the app will switch to plain. The image is removed from your account for good.'
-            : 'The image is removed from your account for good. This can’t be undone.'}
-          confirmLabel="Delete"
-          danger
-          busy={deleting}
-          onConfirm={doDelete}
-          onClose={() => !deleting && setConfirmDel(null)}
-        />
-      )}
-    </>
-  );
-}
-
 // ───────────────────────────── Accessibility ───────────────────────────
 
 const reduceQuery = typeof window !== 'undefined' && window.matchMedia
@@ -785,8 +513,12 @@ export default function Settings() {
         </div>
       </nav>
 
-      <div className="st-main">
-        <div key={section} className={`st-panel ${section === 'appearance' ? 'st-panel-wide' : ''}`}>
+      <div className={`st-main ${section === 'appearance' ? 'is-lab' : ''}`}>
+        {section === 'appearance' ? (
+          // Appearance is the theme lab: it fills the whole content area.
+          <div key={section} className="st-panel st-panel-lab"><ThemeLab /></div>
+        ) : (
+        <div key={section} className="st-panel">
           <header className="st-head">
             <div className="eyebrow">Settings</div>
             <h1 className="page-title">{current.label}</h1>
@@ -796,11 +528,11 @@ export default function Settings() {
           {section === 'profile' && <ProfileSection />}
           {section === 'account' && <AccountSection />}
           {section === 'presets' && <SubtaskPresetsCard />}
-          {section === 'appearance' && <AppearanceSection />}
           {section === 'accessibility' && <AccessibilitySection />}
           {section === 'desktop' && <DesktopAppSettings />}
           {section === 'shortcuts' && <HotkeySettings />}
         </div>
+        )}
       </div>
     </div>
   );

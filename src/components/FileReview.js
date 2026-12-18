@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { toggleFold, withClass } from '../lib/fold';
 import ModalPortal from './ModalPortal';
 import { Icon, Avatar, useEscapeStack, ago, fullName, longDate } from '../ui';
 import { pinOf, isPdf, loadPdfjs } from '../lib/filePins';
@@ -331,7 +332,7 @@ export default function FileReview({
                           </div>
                           <div className={`fr-item-body ${long && !expanded[c.id] ? 'is-clamped' : ''}`}>{renderBody(c.body)}</div>
                           {long && (
-                            <button type="button" className="fr-more" onClick={(e) => { e.stopPropagation(); setExpanded(x => ({ ...x, [c.id]: !x[c.id] })); }}>
+                            <button type="button" className="fr-more" onClick={(e) => { e.stopPropagation(); toggleFold(e.currentTarget.previousElementSibling, !!expanded[c.id], (v) => setExpanded(x => ({ ...x, [c.id]: v })), { closed: withClass('is-clamped') }); }}>
                               {expanded[c.id] ? 'Show less' : 'Show more'}
                             </button>
                           )}

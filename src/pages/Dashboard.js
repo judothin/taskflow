@@ -9,6 +9,7 @@ import { completeTask } from '../lib/completeTask';
 import { leaveDone, finishSubtask } from '../lib/leaveDone';
 import { celebrate } from '../lib/celebrate';
 import useRefresh from '../lib/useRefresh';
+import { toggleFold, withClass, hiding } from '../lib/fold';
 import { taskTitle, pageLabel, taskBodyHtml, htmlToText, isUrl } from '../lib/taskText';
 import { asSubtasks, makeSubtask, sortSubtasks, subtaskProgress, setSubtaskDone, setSubtaskAssignees, setSubtaskDue, completions } from '../lib/subtasks';
 import { MonthChart } from '../components/MonthChart';
@@ -255,6 +256,8 @@ function FocusDetail({ t, users, onPatch }) {
   const { user } = useAuth();
   const [renaming, setRenaming] = useState(null); // subtask id being renamed
   const [expanded, setExpanded] = useState(false);
+  const problemRef = useRef(null);
+  const subsRef = useRef(null);
   const problem = useMemo(() => htmlToText(taskBodyHtml(t)), [t]);
   const subtasks = useMemo(() => asSubtasks(t.subtasks), [t.subtasks]);
   const { done, total, pct } = subtaskProgress(subtasks);
@@ -326,9 +329,9 @@ function FocusDetail({ t, users, onPatch }) {
       {problem && (
         <section className="db-block">
           <div className="eyebrow">Problem</div>
-          <p className={`db-problem ${long && !expanded ? 'is-clamped' : ''}`}>{problem}</p>
+          <p ref={problemRef} className={`db-problem ${long && !expanded ? 'is-clamped' : ''}`}>{problem}</p>
           {long && (
-            <button type="button" className="db-more" onClick={() => setExpanded(v => !v)}>
+            <button type="button" className="db-more" onClick={() => toggleFold(problemRef.current, expanded, setExpanded, { closed: withClass('is-clamped') })}>
               {expanded ? 'Show less' : 'Show more'}
             </button>
           )}
@@ -345,7 +348,7 @@ function FocusDetail({ t, users, onPatch }) {
             </>
           )}
         </div>
-        <ul className="db-subs">
+        <ul ref={subsRef} className="db-subs">
           {subtasks.filter(s => !s.done || showDone).map(s => (
             <li
               key={s.id} {...subDrag.row(s)} className={`db-subrow ${s.done ? 'is-done' : ''} ${s.due_date ? 'has-due' : ''} ${subDrag.row(s).className}`}
@@ -370,7 +373,7 @@ function FocusDetail({ t, users, onPatch }) {
             </li>
           ))}
         </ul>
-        <DoneSubsToggle count={done} open={showDone} onToggle={() => setShowDone(v => !v)} />
+        <DoneSubsToggle count={done} open={showDone} onToggle={() => toggleFold(subsRef.current, showDone, setShowDone, { closed: hiding('.is-done'), rows: '.is-done' })} />
         <form className={`db-sub-add sub-add ${newSub ? 'has-text' : ''}`} onSubmit={addSub}>
           <Icon name="plus" size={15} />
           <input
@@ -1041,11 +1044,13 @@ export default function Dashboard() {
 
         {/* The bars and three simple tiles; the full stats are on the Dashboard tab. */}
         <section className="db-month anim-rise" style={{ animationDelay: '60ms' }}>
-          <div className="eyebrow">{isProject ? 'Completed' : 'You completed'} in {format(month, 'MMMM')}</div>
-          <div className="db-month-row">
-            <span key={monthDone.length} className="db-big num">{monthDone.length}</span>
+          <div className="db-month-box">
+            <div className="eyebrow">{isProject ? 'Completed' : 'You completed'} in {format(month, 'MMMM')}</div>
+            <div className="db-month-row">
+              <span key={monthDone.length} className="db-big num">{monthDone.length}</span>
+            </div>
+            <MonthChart completed={monthDone} month={month} color={profile?.color} />
           </div>
-          <MonthChart completed={monthDone} month={month} color={profile?.color} />
           <MonthStats finished={finished} monthDone={monthDone} />
         </section>
       </div>

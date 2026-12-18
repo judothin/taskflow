@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { toggleFold, withClass } from '../lib/fold';
 import { useSearchParams } from 'react-router-dom';
 import { formatDistanceToNowStrict, differenceInDays } from 'date-fns';
 import { supabase } from '../lib/supabase';
@@ -36,6 +37,8 @@ function when(iso) {
 function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags, onOpenGallery }) {
   const menu = useMenu();
   const [open, setOpen] = useState(false);
+  const bodyRef = useRef(null);
+  const fold = () => toggleFold(bodyRef.current, open, setOpen, { closed: withClass('is-folded') });
   const tags = tagsOf(entry);
   const gallery = isGallery(entry);
   const text = entry.description || '';
@@ -53,7 +56,7 @@ function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags, onOpe
     items: [
       gallery && { icon: 'image', label: 'Open gallery', onClick: onOpenGallery },
       { icon: 'edit', label: 'Edit', onClick: onEdit },
-      long && { icon: open ? 'chevronUp' : 'chevronDown', label: open ? 'Show less' : 'Show more', onClick: () => setOpen(o => !o) },
+      long && { icon: open ? 'chevronUp' : 'chevronDown', label: open ? 'Show less' : 'Show more', onClick: fold },
       '-',
       { icon: 'link', label: 'Copy link', onClick: copyLink },
       { icon: 'copy', label: 'Copy text', onClick: () => copyText(`${entry.subject}\n\n${text}`.trim()) },
@@ -101,12 +104,12 @@ function Post({ entry, author, flash, onEdit, onDelete, onTag, activeTags, onOpe
       {gallery && <GalleryCard entry={entry} onOpen={onOpenGallery} />}
 
       {paragraphs.length > 0 && (
-        <div className={`ctxb-body ${long && !open ? 'is-folded' : ''}`}>
+        <div ref={bodyRef} className={`ctxb-body ${long && !open ? 'is-folded' : ''}`}>
           {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
         </div>
       )}
       {long && (
-        <button type="button" className="btn-link ctxb-toggle" onClick={() => setOpen(o => !o)}>
+        <button type="button" className="btn-link ctxb-toggle" onClick={fold}>
           {open ? 'Show less' : 'Show more'}
         </button>
       )}

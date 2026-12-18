@@ -172,3 +172,18 @@
   transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, fill 0.5s ease, stroke 0.5s ease, box-shadow 0.5s ease !important;
 }
 .theme-fading #tf-bg-layer { transition: background-image 0.5s ease !important; }
+
+/* One setting changing in Appearance: everything eases to its new value.
+   Corners, colours, glass, borders, shadows, the backdrop's blur, brightness
+   and focus. */
+.theme-easing, .theme-easing *, .theme-easing *::before, .theme-easing *::after {
+  transition:
+    background-color 0.45s var(--ease-out), color 0.45s var(--ease-out), border-color 0.45s var(--ease-out),
+    fill 0.45s var(--ease-out), stroke 0.45s var(--ease-out), box-shadow 0.45s var(--ease-out),
+    border-radius 0.45s var(--ease-out), filter 0.45s var(--ease-out),
+    backdrop-filter 0.45s var(--ease-out), -webkit-backdrop-filter 0.45s var(--ease-out),
+    background-position 0.6s var(--ease-out), object-position 0.6s var(--ease-out) !important;
+}
+/* A new typeface or backdrop image: a soft cross-fade. */
+.theme-crossfading::view-transition-old(root),
+.theme-crossfading::view-transition-new(root) { animation-duration: 0.45s; animation-timing-function: var(--ease-out); }

@@ -10,6 +10,11 @@
 //   glassBlur      px        blur on the image
 //   bgTint         hex       a colour wash over the image…
 //   bgTintOpacity  0–0.9     …and how strong it is
+//   bgBrightness   0.4–1.4   the image darker or brighter (1 = as uploaded)
+//   bgSaturate     0–2       its colour, from grey to vivid (1 = as uploaded)
+//   bgPosition     'top' | 'center' | 'bottom'  which part of the image stays in view
+//   radius         'sharp' | 'soft' | 'round'   corners everywhere (soft = default)
+//   font           '' (Inter) | a key of FONTS  the typeface
 //   fontScale      whole-UI zoom (accessibility)
 //   bold           heavier body text (accessibility)
 //   subtaskColumns 1 | 2     checklist columns on task cards
@@ -40,7 +45,41 @@ export const FONT_SCALES = [
   { key: 1.25, label: 'Extra large' },
 ];
 
-const MANAGED_VARS = ['--accent', '--accent-text', '--chart', '--glass-blur', '--glass-alpha', '--bg-tint', '--st-card-min'];
+// Corners: the design's radii, scaled.
+const BASE_RADII = { '--r-xs': 4, '--r-sm': 6, '--r': 8, '--r-md': 8, '--r-lg': 10, '--r-xl': 14 };
+export const RADII = [
+  { value: 'sharp', label: 'Sharp', scale: 0.35 },
+  { value: 'soft', label: 'Soft', scale: 1 },
+  { value: 'round', label: 'Round', scale: 1.7 },
+];
+
+// Typefaces. Anything but Inter (already loaded) is fetched from Google
+// Fonts the first time it's picked.
+export const FONTS = [
+  { value: '', label: 'Inter', stack: null },
+  { value: 'system', label: 'System', stack: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif" },
+  { value: 'geist', label: 'Geist', family: 'Geist:wght@400..700', stack: "'Geist', 'Inter', system-ui, sans-serif" },
+  { value: 'manrope', label: 'Manrope', family: 'Manrope:wght@400..700', stack: "'Manrope', 'Inter', system-ui, sans-serif" },
+  { value: 'plex', label: 'IBM Plex', family: 'IBM+Plex+Sans:wght@400;500;600;700', stack: "'IBM Plex Sans', 'Inter', system-ui, sans-serif" },
+  { value: 'grotesk', label: 'Space Grotesk', family: 'Space+Grotesk:wght@400..700', stack: "'Space Grotesk', 'Inter', system-ui, sans-serif" },
+];
+export function loadFont(f) {
+  if (!f?.family || typeof document === 'undefined') return;
+  const id = `tf-font-${f.value}`;
+  if (document.getElementById(id)) return;
+  const link = document.createElement('link');
+  link.id = id;
+  link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${f.family}&display=swap`;
+  document.head.appendChild(link);
+}
+
+export const BG_POSITIONS = ['top', 'center', 'bottom'];
+const clampNum = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) && v !== '' && v != null ? Math.min(hi, Math.max(lo, n)) : d; };
+export const bgBrightnessOf = (c) => clampNum(c?.bgBrightness, 0.4, 1.4, 1);
+export const bgSaturateOf = (c) => clampNum(c?.bgSaturate, 0, 2, 1);
+
+const MANAGED_VARS = ['--accent', '--accent-text', '--chart', '--glass-blur', '--glass-alpha', '--bg-tint', '--st-card-min', '--bg-bright', '--bg-sat', '--bg-pos', '--font', ...Object.keys(BASE_RADII)];
 
 // ── Colour math ──
 function parseHex(h) {
@@ -51,7 +90,7 @@ function parseHex(h) {
   return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
 }
 export const isHex = (h) => !!parseHex(h);
-function rgba(hex, a) {
+export function rgba(hex, a) {
   const c = parseHex(hex);
   return c ? `rgba(${c.r}, ${c.g}, ${c.b}, ${a})` : hex;
 }
@@ -161,6 +200,13 @@ export function applyThemeColors(colors) {
   if (c.bold) root.classList.add('a11y-bold');
   if (Number(c.subtaskColumns) === 2) root.style.setProperty('--st-card-min', '190px');
 
+  const radius = RADII.find(r => r.value === c.radius);
+  if (radius && radius.scale !== 1) {
+    Object.entries(BASE_RADII).forEach(([v, px]) => root.style.setProperty(v, `${Math.round(px * radius.scale * 10) / 10}px`));
+  }
+  const font = FONTS.find(f => f.value && f.value === c.font);
+  if (font) { loadFont(font); root.style.setProperty('--font', font.stack); }
+
   if (parseHex(c.accent)) {
     root.style.setProperty('--accent', c.accent);
     root.style.setProperty('--accent-text', contrastText(c.accent));
@@ -181,6 +227,9 @@ export function applyThemeColors(colors) {
     const tintOp = Math.min(Math.max(Number(c.bgTintOpacity) || 0, 0), MAX_BG_TINT_OPACITY);
     const tintHex = parseHex(c.bgTint) ? c.bgTint : DEFAULT_BG_TINT;
     if (tintOp > 0) root.style.setProperty('--bg-tint', rgba(tintHex, tintOp));
+    if (bgBrightnessOf(c) !== 1) root.style.setProperty('--bg-bright', String(bgBrightnessOf(c)));
+    if (bgSaturateOf(c) !== 1) root.style.setProperty('--bg-sat', String(bgSaturateOf(c)));
+    if (BG_POSITIONS.includes(c.bgPosition) && c.bgPosition !== 'center') root.style.setProperty('--bg-pos', `center ${c.bgPosition}`);
     const layer = bgLayer();
     if (isVideoUrl(c.background)) {
       layer.style.backgroundImage = '';
@@ -193,7 +242,7 @@ export function applyThemeColors(colors) {
       if (layer.style.backgroundImage !== next) layer.style.backgroundImage = next;
     }
     // The built-in theme backgrounds flow (styles/base.css, .bg-flow).
-    layer.classList.toggle('bg-flow', /^\/themes\/(?!classic-)/.test(c.background));
+    layer.classList.toggle('bg-flow', /^\/themes\/(?!classic-|still\/)/.test(c.background));
     document.body.classList.add('has-bg-image');
   } else {
     const layer = document.getElementById('tf-bg-layer');

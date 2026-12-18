@@ -78,11 +78,13 @@
 /* Motion. Rows and cards ease in as they appear; on first show they
    cascade (--i, set per row), after that a new one just eases in. Rows
    that move are glided by lib/useAutoFlip. */
-.tt-rows > .table-row,
-.tt-cards > .tt-card { animation: tt-in 0.36s var(--ease-out) backwards; }
+/* Cards use their own entrance always: if the name changed when the intro
+   ends, every card would play it again (a flash). Only the delay differs. */
+.tt-rows > .table-row { animation: tt-in 0.36s var(--ease-out) backwards; }
+.tt-cards > .tt-card { animation: tt-card-in 0.46s var(--ease-out) backwards; }
 .tt-group-head { animation: tt-in 0.36s var(--ease-out) backwards; }
 .tt-intro .tt-rows > .table-row { animation-delay: calc(var(--i, 0) * 22ms + 30ms); }
-.tt-intro .tt-cards > .tt-card { animation-name: tt-card-in; animation-duration: 0.46s; animation-delay: calc(var(--i, 0) * 32ms + 30ms); }
+.tt-intro .tt-cards > .tt-card { animation-delay: calc(var(--i, 0) * 32ms + 30ms); }
 .tt-rows > .table-row[data-still],
 .tt-cards > .tt-card[data-still] { animation: none; }
 @keyframes tt-in { from { opacity: 0; transform: translateY(6px); } }

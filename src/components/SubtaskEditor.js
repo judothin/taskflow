@@ -5,6 +5,7 @@ import DatePicker from './DatePicker';
 import AssigneeSelect from './AssigneeSelect';
 import useSubtaskDrag from '../lib/useSubtaskDrag';
 import DoneSubsToggle from './DoneSubsToggle';
+import { toggleFold, hiding } from '../lib/fold';
 import { fetchSubtaskPresets, presetToSubtasks } from '../lib/subtaskPresets';
 import useFlipRows from '../lib/useFlipRows';
 import { finishSubtask } from '../lib/leaveDone';
@@ -27,6 +28,7 @@ export default function SubtaskEditor({ value, onChange, users = [], defaultAssi
   const presetMenu = useMenu();
   const [presets, setPresets] = useState(null);
   const [showDone, setShowDone] = useState(false);
+  const boxRef = useRef(null);
 
   const commit = (next) => onChange(sortSubtasks(next));
   const drag = useSubtaskDrag(list, (next) => { capture(); onChange(next); });
@@ -66,7 +68,7 @@ export default function SubtaskEditor({ value, onChange, users = [], defaultAssi
   const shown = list.filter(s => !s.done || showDone);
 
   return (
-    <div className="stx">
+    <div ref={boxRef} className="stx">
       <div className="stx-head">
         <span className="eyebrow stx-label">Subtasks</span>
         {total > 0 ? (
@@ -109,7 +111,7 @@ export default function SubtaskEditor({ value, onChange, users = [], defaultAssi
           ))}
         </div>
       )}
-      <DoneSubsToggle count={done} open={showDone} onToggle={() => setShowDone(v => !v)} />
+      <DoneSubsToggle count={done} open={showDone} onToggle={() => toggleFold(boxRef.current, showDone, setShowDone, { closed: hiding('.stx-row.is-done'), rows: '.stx-row.is-done' })} />
 
       <div className="stx-actions">
         <button type="button" className="btn btn-ghost btn-sm stx-add" onClick={add}>

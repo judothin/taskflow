@@ -180,11 +180,14 @@
    Opacity and blur come from the person's settings via --glass-alpha /
    --glass-blur (lib/themeColors.js). The sheet/menu surface stays nearly
    opaque so text over a busy photo stays readable. */
+/* --glass-alpha is set on <html> (lib/themeColors.js); it isn't given a
+   value here, because one here would hide the person's setting. */
 body.has-bg-image {
-  --glass-alpha: 0.72;
-  --surface: color-mix(in srgb, var(--bg) calc(var(--glass-alpha) * 100%), transparent);
-  --surface-2: color-mix(in srgb, var(--bg) calc(var(--glass-alpha) * 100% - 6%), transparent);
-  --rail: color-mix(in srgb, var(--bg) calc(var(--glass-alpha) * 100% + 6%), transparent);
+  --surface: color-mix(in srgb, var(--bg) calc(var(--glass-alpha, 0.72) * 100%), transparent);
+  --surface-2: color-mix(in srgb, var(--bg) calc(var(--glass-alpha, 0.72) * 100% - 6%), transparent);
+  --rail: color-mix(in srgb, var(--bg) calc(var(--glass-alpha, 0.72) * 100% + 6%), transparent);
+  /* Selected rows and pills: a see-through lift, not a solid grey slab. */
+  --surface-3: color-mix(in srgb, var(--text) 10%, transparent);
   --bg-app: transparent;
   --surface-solid: color-mix(in srgb, var(--bg) 96%, transparent);
   --control: color-mix(in srgb, var(--text) 5%, transparent);

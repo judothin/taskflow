@@ -65,6 +65,25 @@ function register() {
   try { window.CSS?.registerProperty?.({ name: '--tf-reveal', syntax: '<length>', inherits: false, initialValue: '0px' }); } catch { /* already registered */ }
 }
 
+// One setting changing (corners, a colour, glass, blur…): everything eases
+// to its new value instead of jumping. Things that can't be blended (the
+// typeface, a new backdrop image) cross-fade instead. Repeated changes, like
+// dragging a slider, keep the easing on until they stop.
+export function easeChange(apply, { crossfade = false } = {}) {
+  const root = document.documentElement;
+  if (reduced() || root.classList.contains('theme-revealing')) { apply(); return; }
+  if (crossfade && document.startViewTransition) {
+    root.classList.add('theme-crossfading');
+    const t = document.startViewTransition(() => { flushSync(apply); });
+    t.finished.finally(() => root.classList.remove('theme-crossfading'));
+    return;
+  }
+  root.classList.add('theme-easing');
+  apply();
+  clearTimeout(easeChange.t);
+  easeChange.t = setTimeout(() => root.classList.remove('theme-easing'), 600);
+}
+
 export default async function themeTransition(apply, { background } = {}) {
   await preload(background);
   if (reduced() || !document.startViewTransition) { fade(apply); return; }
