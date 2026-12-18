@@ -12,7 +12,16 @@ export const ON_NEON = BACKEND === 'neon';
 
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
-const neonAuthUrl = process.env.REACT_APP_NEON_AUTH_URL;
+// On the deployed site, sign-in goes through this site's own /neon-auth
+// (vercel.json forwards it to Neon Auth), so the session cookie belongs to
+// this site. Straight to Neon, it's a third-party cookie, which phones'
+// home-screen apps and some browsers block: the password is right but the
+// sign-in can't stick. Local development talks to Neon directly.
+const deployed = process.env.NODE_ENV === 'production'
+  && typeof window !== 'undefined'
+  && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)
+  && process.env.REACT_APP_NEON_AUTH_DIRECT !== '1';
+const neonAuthUrl = deployed ? `${window.location.origin}/neon-auth` : process.env.REACT_APP_NEON_AUTH_URL;
 const neonDataUrl = process.env.REACT_APP_NEON_DATA_API_URL;
 
 if (ON_NEON ? !neonAuthUrl || !neonDataUrl : !supabaseUrl || !supabaseAnonKey) {

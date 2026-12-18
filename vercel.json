@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/neon-auth/:path*",
+      "destination": "https://ep-lingering-fire-avv5fsri.neonauth.c-11.us-east-1.aws.neon.tech/taskflowdb/auth/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
