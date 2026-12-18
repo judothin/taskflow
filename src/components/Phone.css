@@ -576,3 +576,34 @@
   .lab-body { animation: ps-rise-move 0.3s var(--ease-out) both; }
   .tp-tile { animation-name: ps-rise-move; }
 }
+@media (max-width: 768px) {
+  /* Pull to refresh (Phone.js PullToRefresh). */
+  .ptr {
+    position: fixed;
+    z-index: 390;
+    left: 50%;
+    top: calc(env(safe-area-inset-top) + 6px);
+    display: grid; place-items: center;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    -webkit-backdrop-filter: var(--pglass-blur);
+    backdrop-filter: var(--pglass-blur);
+    color: var(--text-2);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, -10px);
+  }
+  .ptr-ready, .ptr-busy { color: var(--text); }
+  .ptr-ready { box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 18%, transparent); }
+  .ptr-spin {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--text) 25%, transparent);
+    border-top-color: var(--text);
+    animation: ptr-spin 0.7s linear infinite;
+  }
+  @keyframes ptr-spin { to { transform: rotate(360deg); } }
+  .app-main { will-change: auto; }
+}

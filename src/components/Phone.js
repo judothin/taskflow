@@ -262,3 +262,127 @@ export function ProjectsPop({ onClose }) {
     </ModalPortal>
   );
 }
+
+// ── Elastic edges and pull to refresh ──
+
+const OVERLAYS = '.psheet-overlay, .more-sheet-overlay, .dialog-overlay, .sheet-overlay, .ppop-overlay, .menu';
+const NO_PULL = 'input, textarea, select, [contenteditable="true"], .tabbar';
+const PULL_AT = 70; // how far (after the stretch) a pull must go to refresh
+
+/** A hard refresh: fetch the newest app, not the copy the offline cache kept. */
+export async function hardRefresh() {
+  try {
+    const regs = await navigator.serviceWorker?.getRegistrations?.();
+    await Promise.all((regs || []).map(r => r.update().catch(() => {})));
+    const keys = await window.caches?.keys?.();
+    await Promise.all((keys || []).map(k => window.caches.delete(k)));
+  } catch { /* nothing cached, or caches are blocked: a plain reload still works */ }
+  window.location.reload();
+}
+
+// Can something between the finger and the page scroll this way itself?
+function innerScrolls(target, down) {
+  for (let el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if (/(auto|scroll)/.test(oy) && el.scrollHeight > el.clientHeight + 1) {
+      if (down ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+    }
+  }
+  return false;
+}
+
+// The farther you pull, the less it follows: like iOS's rubber band.
+const stretch = (x) => { const c = window.innerHeight * 0.7; return (1 - 1 / ((x * 0.45) / c + 1)) * c; };
+
+/**
+ * On a phone: the page stretches a little past its top and bottom and
+ * springs back; pull far enough at the top and it refreshes the app.
+ */
+export function PullToRefresh() {
+  const ring = useRef(null);
+  const [state, setState] = useState('idle'); // idle | pull | ready | busy
+  useEffect(() => {
+    const main = document.querySelector('.app-main');
+    if (!main) return undefined;
+    let start = null; // { x, y }
+    let mode = null; // 'top' | 'bottom' | 'none'
+    let dist = 0;
+    let busy = false;
+    const show = (d) => {
+      main.style.transform = d ? `translateY(${d}px)` : '';
+      const el = ring.current;
+      if (!el) return;
+      const p = Math.min(1, Math.max(0, d / PULL_AT));
+      el.style.opacity = mode === 'top' ? String(p) : '0';
+      el.style.transform = `translate(-50%, ${Math.max(0, d) * 0.55 - 10}px) rotate(${p * 270}deg) scale(${0.6 + p * 0.4})`;
+    };
+    const settle = (to = 0) => {
+      main.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)';
+      if (ring.current) ring.current.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease';
+      show(to);
+      setTimeout(() => {
+        main.style.transition = '';
+        if (ring.current) ring.current.style.transition = '';
+      }, 560);
+    };
+    const onStart = (e) => {
+      if (busy || e.touches.length !== 1) { start = null; return; }
+      if (e.target.closest?.(NO_PULL) || document.querySelector(OVERLAYS)) { start = null; return; }
+      const t = e.touches[0];
+      start = { x: t.clientX, y: t.clientY };
+      mode = null;
+      dist = 0;
+    };
+    const onMove = (e) => {
+      if (!start) return;
+      const t = e.touches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (!mode) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        const doc = document.documentElement;
+        const atTop = window.scrollY <= 0;
+        const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 1;
+        if (Math.abs(dx) > Math.abs(dy)) mode = 'none';
+        else if (dy > 0 && atTop && !innerScrolls(e.target, true)) mode = 'top';
+        else if (dy < 0 && atBottom && !innerScrolls(e.target, false)) mode = 'bottom';
+        else mode = 'none';
+        if (mode !== 'none') { start = { x: t.clientX, y: t.clientY }; return; }
+      }
+      if (mode === 'none') return;
+      e.preventDefault();
+      dist = mode === 'top' ? stretch(Math.max(0, dy)) : -stretch(Math.max(0, -dy));
+      show(dist);
+      if (mode === 'top') setState(dist >= PULL_AT ? 'ready' : 'pull');
+    };
+    const onEnd = () => {
+      if (!start || !mode || mode === 'none') { start = null; return; }
+      start = null;
+      if (mode === 'top' && dist >= PULL_AT) {
+        busy = true;
+        setState('busy');
+        settle(56);
+        setTimeout(hardRefresh, 350);
+        return;
+      }
+      setState('idle');
+      settle(0);
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+    return () => {
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onEnd);
+      main.style.transform = '';
+    };
+  }, []);
+  return (
+    <div ref={ring} className={`ptr ptr-${state}`} aria-hidden="true">
+      {state === 'busy' ? <span className="ptr-spin" /> : <Icon name="refresh" size={18} />}
+    </div>
+  );
+}
