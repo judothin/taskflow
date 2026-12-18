@@ -267,16 +267,24 @@ export function ProjectsPop({ onClose }) {
 
 const OVERLAYS = '.psheet-overlay, .more-sheet-overlay, .dialog-overlay, .sheet-overlay, .ppop-overlay, .menu';
 const NO_PULL = 'input, textarea, select, [contenteditable="true"], .tabbar';
-const PULL_AT = 70; // how far (after the stretch) a pull must go to refresh
+const PULL_AT = 80; // how far (after the stretch) a pull must go to refresh
+const PULL_FINGER = 150; // and how far the finger itself must travel
 
 /** A hard refresh: fetch the newest app, not the copy the offline cache kept. */
 const REFRESHED = 'tf-refreshed';
+const COVER = 'tf-refresh-cover';
 export async function hardRefresh() {
-  // On the way out: the page eases down and away, then the app reloads and
-  // plays its welcome back (PullToRefresh, .tf-refreshed).
-  try { sessionStorage.setItem(REFRESHED, '1'); } catch { /* storage off */ }
-  document.documentElement.classList.add('tf-leaving');
-  const out = new Promise(r => setTimeout(r, 320));
+  // On the way out the screen dissolves into the theme's background colour;
+  // the new page starts under that same colour (public/index.html) and
+  // PullToRefresh fades it away once the app is ready. No boot flashes.
+  const root = document.documentElement;
+  const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim() || getComputedStyle(root).backgroundColor;
+  try { sessionStorage.setItem(REFRESHED, '1'); sessionStorage.setItem(COVER, bg); } catch { /* storage off */ }
+  root.style.setProperty('--tf-cover', bg);
+  root.classList.add('tf-cover', 'tf-uncover');
+  void root.offsetHeight; // start from clear…
+  root.classList.remove('tf-uncover'); // …and fade in
+  const out = new Promise(r => setTimeout(r, 450));
   try {
     const regs = await navigator.serviceWorker?.getRegistrations?.();
     await Promise.all((regs || []).map(r => r.update().catch(() => {})));
@@ -313,18 +321,28 @@ export function PullToRefresh() {
   // Just refreshed: a welcome back, then back to normal.
   useEffect(() => {
     if (state !== 'done') return undefined;
-    try { sessionStorage.removeItem(REFRESHED); } catch { /* storage off */ }
+    try { sessionStorage.removeItem(REFRESHED); sessionStorage.removeItem(COVER); } catch { /* storage off */ }
     const root = document.documentElement;
-    root.classList.add('tf-refreshed');
-    const t = setTimeout(() => { root.classList.remove('tf-refreshed'); setState('idle'); }, 1500);
-    return () => clearTimeout(t);
+    // Let the page and its background paint under the cover, then lift it.
+    const lift = setTimeout(() => {
+      root.classList.add('tf-refreshed', 'tf-uncover');
+    }, 380);
+    const t = setTimeout(() => {
+      root.classList.remove('tf-refreshed', 'tf-cover', 'tf-uncover');
+      root.style.removeProperty('--tf-cover');
+      setState('idle');
+    }, 1400);
+    return () => { clearTimeout(lift); clearTimeout(t); };
   }, [state]);
   useEffect(() => {
     const main = document.querySelector('.app-main');
     if (!main) return undefined;
     let start = null; // { x, y }
+    let origin = 0; // where the finger first went down (y)
+    let wasTop = false; // the page was already at its top when it did
     let mode = null; // 'top' | 'bottom' | 'none'
     let dist = 0;
+    let armed = false; // pulled far enough: letting go now refreshes
     let busy = false;
     const show = (d) => {
       main.style.transform = d ? `translateY(${d}px)` : '';
@@ -348,8 +366,11 @@ export function PullToRefresh() {
       if (e.target.closest?.(NO_PULL) || document.querySelector(OVERLAYS)) { start = null; return; }
       const t = e.touches[0];
       start = { x: t.clientX, y: t.clientY };
+      origin = t.clientY;
+      wasTop = window.scrollY <= 0;
       mode = null;
       dist = 0;
+      armed = false;
     };
     const onMove = (e) => {
       if (!start) return;
@@ -362,7 +383,7 @@ export function PullToRefresh() {
         const atTop = window.scrollY <= 0;
         const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 1;
         if (Math.abs(dx) > Math.abs(dy)) mode = 'none';
-        else if (dy > 0 && atTop && !innerScrolls(e.target, true)) mode = 'top';
+        else if (dy > 0 && atTop && wasTop && !innerScrolls(e.target, true)) mode = 'top';
         else if (dy < 0 && atBottom && !innerScrolls(e.target, false)) mode = 'bottom';
         else mode = 'none';
         if (mode !== 'none') { start = { x: t.clientX, y: t.clientY }; return; }
@@ -371,18 +392,24 @@ export function PullToRefresh() {
       e.preventDefault();
       dist = mode === 'top' ? stretch(Math.max(0, dy)) : -stretch(Math.max(0, -dy));
       show(dist);
-      if (mode === 'top') setState(dist >= PULL_AT ? 'ready' : 'pull');
+      if (mode === 'top') {
+        // Armed only while both the stretch and the finger are far enough;
+        // easing back up before letting go disarms it.
+        armed = dist >= PULL_AT && t.clientY - origin >= PULL_FINGER;
+        setState(armed ? 'ready' : 'pull');
+      }
     };
-    const onEnd = () => {
+    const onEnd = (e) => {
       if (!start || !mode || mode === 'none') { start = null; return; }
       start = null;
-      if (mode === 'top' && dist >= PULL_AT) {
+      if (mode === 'top' && armed && e.type === 'touchend') {
         busy = true;
         setState('busy');
         settle(56);
         setTimeout(hardRefresh, 350);
         return;
       }
+      armed = false;
       setState('idle');
       settle(0);
     };
@@ -400,7 +427,7 @@ export function PullToRefresh() {
   }, []);
   return (
     <div ref={ring} className={`ptr ptr-${state}`} aria-hidden="true">
-      {state === 'busy' ? <span className="ptr-spin" /> : <Icon name={state === 'done' ? 'check' : 'refresh'} size={18} />}
+      {state === 'busy' ? <span className="ptr-spin" /> : <Icon name="refresh" size={18} />}
     </div>
   );
 }

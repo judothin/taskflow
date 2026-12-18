@@ -21,9 +21,31 @@
           r.setAttribute('data-theme', dark ? 'dark' : 'light');
           r.style.backgroundColor = dark ? '#111112' : '#ffffff';
           r.classList.add('tf-boot');
+          // Pulled to refresh (src/components/Phone.js): start under the
+          // same cover the old page faded into, so the boot never flashes.
+          // The app lifts it once it's ready; this is only a safety net.
+          var cover = sessionStorage.getItem('tf-refresh-cover');
+          if (cover) {
+            r.style.setProperty('--tf-cover', cover);
+            r.classList.add('tf-cover');
+            setTimeout(function () { if (r.classList.contains('tf-cover')) r.classList.add('tf-uncover'); }, 3000);
+            setTimeout(function () { if (r.classList.contains('tf-cover')) r.classList.remove('tf-cover', 'tf-uncover'); }, 3800);
+          }
         } catch (e) {}
       })();
     </script>
+    <style>
+      html.tf-cover::after {
+        content: '';
+        position: fixed;
+        inset: -60px;
+        z-index: 2147483647;
+        background: var(--tf-cover, #111112);
+        pointer-events: none;
+        transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      html.tf-cover.tf-uncover::after { opacity: 0; }
+    </style>
 
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
