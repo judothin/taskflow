@@ -294,15 +294,39 @@ function coverLook() {
   };
 }
 const COVER = 'tf-refresh-cover';
+const COVER_VARS = ['--tf-cover', '--tf-cover-img', '--tf-cover-filter', '--tf-cover-pos', '--tf-cover-tint'];
+
+// The picture's average colour, so the instant before the new page has
+// decoded it shows its own colour, not the theme's (often near-black) one.
+async function averageColour(cssUrl) {
+  const m = /url\("?(.*?)"?\)$/.exec(cssUrl || '');
+  if (!m) return null;
+  try {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = m[1];
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${r}, ${g}, ${b})`;
+  } catch { return null; } // another site's picture without CORS
+}
+
 export async function hardRefresh() {
   // On the way out the screen dissolves into the theme's background colour;
   // the new page starts under that same colour (public/index.html) and
   // PullToRefresh fades it away once the app is ready. No boot flashes.
   const root = document.documentElement;
   const look = coverLook();
+  const imgCss = look.img === 'cache' ? document.getElementById('tf-bg-layer')?.style.backgroundImage : look.img;
   try { sessionStorage.setItem(REFRESHED, '1'); } catch { /* storage off */ }
-  try { sessionStorage.setItem(COVER, JSON.stringify(look)); } catch { /* storage off */ }
-  const vars = { '--tf-cover': look.bg, '--tf-cover-img': look.img === 'cache' ? document.getElementById('tf-bg-layer')?.style.backgroundImage : look.img, '--tf-cover-filter': look.filter, '--tf-cover-pos': look.pos, '--tf-cover-tint': look.tint };
+  const save = () => { try { sessionStorage.setItem(COVER, JSON.stringify(look)); } catch { /* storage off */ } };
+  save();
+  averageColour(imgCss).then(avg => { if (avg) { look.bg = avg; save(); } });
+  const vars = { '--tf-cover': look.bg, '--tf-cover-img': imgCss, '--tf-cover-filter': look.filter, '--tf-cover-pos': look.pos, '--tf-cover-tint': look.tint };
   Object.entries(vars).forEach(([k, v]) => { if (v) root.style.setProperty(k, v); });
   root.classList.add('tf-cover', 'tf-uncover');
   void root.offsetHeight; // start from clear…
@@ -346,16 +370,39 @@ export function PullToRefresh() {
     if (state !== 'done') return undefined;
     try { sessionStorage.removeItem(REFRESHED); sessionStorage.removeItem(COVER); } catch { /* storage off */ }
     const root = document.documentElement;
-    // Let the page and its background paint under the cover, then lift it.
-    const lift = setTimeout(() => {
-      root.classList.add('tf-refreshed', 'tf-uncover');
-    }, 380);
-    const t = setTimeout(() => {
-      root.classList.remove('tf-refreshed', 'tf-cover', 'tf-uncover');
-      ['--tf-cover', '--tf-cover-img', '--tf-cover-filter', '--tf-cover-pos', '--tf-cover-tint'].forEach(k => root.style.removeProperty(k));
+    let gone = false;
+    const timers = [];
+    const done = () => {
+      root.classList.remove('tf-cover', 'tf-uncover');
+      COVER_VARS.forEach(k => root.style.removeProperty(k));
       setState('idle');
-    }, 1400);
-    return () => { clearTimeout(lift); clearTimeout(t); };
+    };
+    // Lift the cover only once what's under it is finished: the page has
+    // content, no loader is spinning, and the real background has decoded
+    // and faded all the way in. Then it's a pure cross-fade, nothing moves.
+    const ready = async () => {
+      const layer = document.getElementById('tf-bg-layer');
+      const page = document.querySelector('.app-page');
+      if (!page || !page.children.length || document.querySelector('.route-loader, .page-loading')) return false;
+      if (!layer || !document.body.classList.contains('has-bg-image')) return !root.style.getPropertyValue('--tf-cover-img');
+      if (getComputedStyle(layer).opacity !== '1') return false;
+      const m = /url\("?(.*?)"?\)$/.exec(layer.style.backgroundImage);
+      if (m) { const img = new Image(); img.src = m[1]; try { await img.decode(); } catch { /* show it anyway */ } }
+      return true;
+    };
+    const started = Date.now();
+    const check = async () => {
+      if (gone) return;
+      if (!(await ready()) && Date.now() - started < 2500) { timers.push(setTimeout(check, 80)); return; }
+      if (gone) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (gone) return;
+        root.classList.add('tf-uncover');
+        timers.push(setTimeout(done, 800));
+      }));
+    };
+    check();
+    return () => { gone = true; timers.forEach(clearTimeout); };
   }, [state]);
   useEffect(() => {
     const main = document.querySelector('.app-main');

@@ -608,18 +608,9 @@
   .app-main { will-change: auto; }
 }
 
-/* ── Refresh: dissolve out, dissolve back in (Phone.js hardRefresh) ──
-   The cover itself is in public/index.html. Under it, as it lifts, the page
-   just settles a little: movement only, nothing pops or flashes. */
+/* ── Refresh (Phone.js hardRefresh; the cover is in public/index.html) ── */
 @media (max-width: 768px) {
-  html.tf-refreshed .app-page { animation: ref-settle 1s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  html.tf-refreshed .ptop { animation: ref-settle-top 1s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .ptr-done { display: none; }
-  @keyframes ref-settle { from { transform: translateY(14px); } }
-  @keyframes ref-settle-top { from { transform: translateY(-6px); } }
-}
-@media (prefers-reduced-motion: reduce) {
-  html.tf-refreshed .app-page, html.tf-refreshed .ptop { animation: none; }
 }
 @media (max-width: 768px) {
   /* The drifting theme backgrounds hold still on a phone. */
