@@ -54,6 +54,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown only while the app's first download is still arriving (a first
+         visit, or just after an update): the logo fades in after half a
+         second, so a normal launch never sees it. React replaces it. -->
+    <style>
+      .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; }
+      .boot-splash img { width: 56px; height: 56px; }
+      html .boot-splash, html.tf-boot .boot-splash { animation: boot-splash-in 0.5s ease 0.5s forwards !important; }
+      @keyframes boot-splash-in { to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { html .boot-splash, html.tf-boot .boot-splash { animation-duration: 0.01s !important; } }
+    </style>
+    <div id="root"><div class="boot-splash" aria-hidden="true"><img src="/logo.svg" alt="" width="56" height="56" /></div></div>
   </body>
 </html>

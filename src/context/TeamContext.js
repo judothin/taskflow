@@ -2,19 +2,27 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { useAuth } from './AuthContext';
 import { fetchMyTeams } from '../lib/teams';
 import { fetchUserPrefs, saveUserPrefs } from '../lib/userPrefs';
+import { peek, keep } from '../lib/instant';
 
 const TeamContext = createContext({});
 export const useTeam = () => useContext(TeamContext);
 
 const activeKey = (uid) => `tf-active-team-${uid || 'anon'}`;
+// Your teams as last loaded, so the app opens with them straight away
+// (lib/instant; cleared on sign-out). The server's list replaces them.
+const teamsKey = (uid) => (uid ? `teams:${uid}` : null);
+const lastTeams = (uid) => {
+  const v = peek(teamsKey(uid));
+  return v?.teams?.length ? v : null;
+};
 
 export function TeamProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
   const uid = user?.id;
 
-  const [teams, setTeams] = useState([]);
-  const [activeTeamId, setActiveTeamId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [teams, setTeams] = useState(() => lastTeams(uid)?.teams || []);
+  const [activeTeamId, setActiveTeamId] = useState(() => lastTeams(uid)?.active || null);
+  const [loading, setLoading] = useState(() => !lastTeams(uid));
 
   const refreshTeams = useCallback(async () => {
     if (!uid) return;
@@ -34,7 +42,17 @@ export function TeamProvider({ children }) {
     if (authLoading) return undefined;
     if (!uid) { setTeams([]); setActiveTeamId(null); setLoading(false); return undefined; }
     let cancelled = false;
-    setLoading(true);
+    // This person's teams as last loaded (the same objects the first render
+    // used, so nothing redraws); none kept: wait for the server.
+    const kept = lastTeams(uid);
+    if (kept) {
+      setTeams(kept.teams);
+      setActiveTeamId(kept.active);
+      setLoading(false);
+    } else {
+      setTeams([]);
+      setLoading(true);
+    }
     let retry = 0;
     let wait = 2000;
     (async function loadTeams() {
@@ -51,20 +69,25 @@ export function TeamProvider({ children }) {
         return;
       }
       if (cancelled) return;
-      setTeams(list);
       let remembered = prefs?.active_team_id || null;
       if (!remembered) {
         try { remembered = localStorage.getItem(activeKey(uid)); } catch { /* noop */ }
       }
       const resolved = (remembered && list.some(t => t.id === remembered)) ? remembered : (list[0]?.id || null);
+      // Unchanged lists keep their objects, so nothing redraws.
+      setTeams(prev => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
       setActiveTeamId(resolved);
       setLoading(false);
+      keep(teamsKey(uid), { teams: list, active: resolved });
     })();
     return () => { cancelled = true; clearTimeout(retry); };
   }, [uid, authLoading]);
 
   const switchTeam = useCallback((teamId) => {
     setActiveTeamId(teamId);
+    // Open on this organization next launch.
+    const kept = lastTeams(uid);
+    if (kept) keep(teamsKey(uid), { ...kept, active: teamId });
     try { localStorage.setItem(activeKey(uid), teamId); } catch { /* noop */ }
     saveUserPrefs(uid, { active_team_id: teamId });
   }, [uid]);

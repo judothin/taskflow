@@ -9,7 +9,7 @@ import { fetchTeamMembers } from '../lib/teams';
 import { createReview, fetchDefaultReviewers, isUrl, resubmitReview } from '../lib/reviews';
 import { taskTitle } from '../lib/taskText';
 import { Dialog, Icon, toast, fullName } from '../ui';
-import { ReviewerPick } from '../pages/Review';
+import { ReviewerPick } from './ReviewerPick';
 
 // Where a task's review lives: its project's Review tab, with the post open.
 const reviewPath = (projectId, postId) =>

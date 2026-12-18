@@ -226,7 +226,7 @@
 
   .ptask-row {
     display: grid;
-    grid-template-columns: 18px minmax(0, 1fr) minmax(0, auto) minmax(0, auto);
+    grid-template-columns: 18px minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
     align-items: center;
     gap: 12px;
     min-height: 48px; margin: 0 -8px; padding: 0 8px;
@@ -663,14 +663,13 @@
 }
 
 @media (max-width: 768px) {
-  /* Long press (lib/longPress.js): no iOS text-selection or link callout on
-     things that have a menu, and the row sinks a little while held. */
+  /* Holding a finger on a row does nothing (lib/noTouchMenus.js): no iOS
+     text selection or link callout either. Tasks have a ⋯ for their menu. */
   :is(.ptask-row, .pproj-row, .pb-card, .card, .nc-row, .ib-row, .pset-row, .tabbar-item) {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
   }
-  .is-holding { transform: scale(0.97); transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
 }
 @media (max-width: 768px) {
   /* Appearance (the wide settings panel): label above its control, like

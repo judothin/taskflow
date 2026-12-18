@@ -9,6 +9,8 @@ import { statusInfo } from '../lib/sections';
 import { setTaskDue } from '../lib/dueDates';
 import { assigneesOf } from '../lib/assignees';
 import { Avatar, Icon } from '../ui';
+import TaskDots from './TaskDots';
+
 import { pointerDrag, noNativeDrag } from '../lib/sortable';
 import './ProjectCalendar.css';
 
@@ -74,6 +76,7 @@ function Chip({ it, onGrab, dragging }) {
     >
       <i className="pc-dot" aria-hidden="true" />
       <span className="truncate">{taskTitle(t)}</span>
+      <TaskDots />
     </button>
   );
 }
@@ -228,6 +231,7 @@ export default function ProjectCalendar({ tasks, users = [], projectId, loading 
                   <i className="pc-dot" aria-hidden="true" />
                   <span className="truncate">{taskTitle(t)}</span>
                   {assigneesOf(t)[0] && userById.get(assigneesOf(t)[0]) && <Avatar person={userById.get(assigneesOf(t)[0])} size={18} />}
+                  <TaskDots />
                 </button>
               ))}
               {!undated.length && <div className="pc-tray-empty">Every open task has a date.</div>}
@@ -246,6 +250,7 @@ export default function ProjectCalendar({ tasks, users = [], projectId, loading 
             >
               <i className="pc-dot" aria-hidden="true" />
               <span className="truncate">{taskTitle(t)}</span>
+              <TaskDots />
             </button>
           ))}
         </div>

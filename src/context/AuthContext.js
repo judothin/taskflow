@@ -6,23 +6,51 @@ import { setSubtaskActor } from '../lib/subtasks';
 
 const AuthContext = createContext({});
 
+// Who was signed in last time, so the app opens straight away, before the
+// server has answered; the session check runs behind and signs you out
+// if it has really ended. Cleared on sign-out. (The session itself is the
+// auth client's, already kept on this device; this is only the name.)
+const LAST = 'tf-last-user';
+function lastUser() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST) || 'null');
+    return v?.user?.id ? v : null;
+  } catch { return null; }
+}
+const forgetLastUser = () => { try { localStorage.removeItem(LAST); } catch { /* storage off */ } };
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [last] = useState(lastUser);
+  const [user, setUser] = useState(last?.user ?? null);
+  const [profile, setProfile] = useState(last?.profile ?? null);
+  const [loading, setLoading] = useState(!last);
   // While a first sign-in on Neon moves someone's work over, the app waits:
   // it would otherwise start on an empty new account.
   const moving = useRef(false);
   const userRef = useRef(null);
   userRef.current = user;
 
+  // Keep the last signed-in person for the next launch.
   useEffect(() => {
+    if (loading) return;
+    if (!user) { forgetLastUser(); return; }
+    // (Just after switching accounts the old profile is still showing: not saved with the new person.)
+    const own = profile && profile.id === user.id ? profile : null;
+    try { localStorage.setItem(LAST, JSON.stringify({ user, profile: own })); } catch { /* storage full */ }
+  }, [user, profile, loading]);
+
+  useEffect(() => {
+    if (last) setSubtaskActor(last.user.id);
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setSubtaskActor(session?.user?.id);
-      setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id);
-      else setLoading(false);
-    }).catch(() => setLoading(false)); // never leave the app on a spinner
+      const next = session?.user ?? null;
+      setSubtaskActor(next?.id);
+      // Same person as the remembered one: keep that object unless it
+      // really changed, so nothing redraws for nothing.
+      const cur = userRef.current;
+      if (!(next && cur && next.id === cur.id && JSON.stringify(next) === JSON.stringify(cur))) setUser(next);
+      if (next) fetchProfile(next.id);
+      else { setProfile(null); setLoading(false); }
+    }).catch(() => setLoading(false)); // never leave the app on a spinner (offline keeps the remembered person)
 
     // Sessions are re-checked when you come back to the tab (and another
     // Kordelo tab passes its refresh along). Most of those say nothing new:
@@ -129,6 +157,7 @@ export const AuthProvider = ({ children }) => {
 
   const signOut = async () => {
     clearInstant();
+    forgetLastUser();
     await supabase.auth.signOut();
   };
 

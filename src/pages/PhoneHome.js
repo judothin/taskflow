@@ -9,6 +9,7 @@ import { dueLabel } from '../lib/dueDates';
 import { Card } from '../components/ProjectBoard';
 import { ProjectTile, recentProjects, navPush } from '../components/Phone';
 import { Icon, Menu, MenuItem, useMenu } from '../ui';
+import TaskDots from '../components/TaskDots';
 
 /*
  * The phone's own pages: Home (your projects and your tasks) and My tasks
@@ -111,6 +112,7 @@ export function PhoneHome({ tasks, loading }) {
                 <span className="ptask-title truncate">{taskTitle(t)}</span>
                 <span className="ptask-due truncate">Due: {t.due_date ? dueLabel(t.due_start, t.due_date, {}) : 'no due date'}</span>
                 <span className="ptask-sec truncate"><i style={{ '--c': sec.color }} />{sec.label}</span>
+                <TaskDots />
               </button>
             );
           })}

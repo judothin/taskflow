@@ -3,7 +3,8 @@
    - Only ever touches same-origin GET requests. Supabase, Google Fonts and any
      other cross-origin traffic is passed straight through, untouched.
    - Navigations are network-first (so you always get fresh HTML when online),
-     falling back to the cached shell when offline.
+     but a slow network gets 1.5s before the saved copy opens instead (the
+     fresh one is saved for next time), and offline opens the saved copy.
    - Static assets (JS/CSS/images) are stale-while-revalidate for instant loads. */
 
 // v3: drops sign-in answers that v2 cached by mistake (see below).
@@ -38,19 +39,24 @@ self.addEventListener('fetch', (event) => {
   // kept phones signed in without a fresh token, so they saw no data.
   if (url.pathname.startsWith('/neon-auth/') || url.pathname.startsWith('/api/')) return;
 
-  // App navigations: try the network, fall back to the cached shell offline.
+  // App navigations: the network, unless it's slow (1.5s) or offline: then
+  // the saved shell, so a phone on a weak signal still opens at once.
   if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const fresh = await fetch(request);
+    const network = fetch(request).then(async (fresh) => {
+      if (fresh && fresh.ok) {
+        const copy = fresh.clone();
         const cache = await caches.open(CACHE);
-        cache.put('/index.html', fresh.clone());
-        return fresh;
-      } catch {
-        const cache = await caches.open(CACHE);
-        const cached = await cache.match('/index.html');
-        return cached || Response.error();
+        await cache.put('/index.html', copy);
       }
+      return fresh;
+    });
+    event.waitUntil(network.catch(() => {}));
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match('/index.html');
+      if (!cached) return network.catch(() => Response.error());
+      const slow = new Promise((resolve) => setTimeout(resolve, 1500, null));
+      return (await Promise.race([network.catch(() => null), slow])) || cached;
     })());
     return;
   }

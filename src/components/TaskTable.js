@@ -15,6 +15,8 @@ import { subtaskProgress } from '../lib/subtasks';
 import { openTask, openTaskMenu, tasksChanged, taskPatched } from '../lib/events';
 import { leaveDone } from '../lib/leaveDone';
 import { Avatar, Empty, Icon, StatusLabel, SkeletonRows, shortDate, cap, fullName, toast, STATUS_LABEL } from '../ui';
+import TaskDots from './TaskDots';
+
 import './TaskTable.css';
 import { OwnerSelect } from './AssigneeSelect';
 import DatePicker from './DatePicker';
@@ -171,6 +173,7 @@ function TaskCard({ t, users, lead, selected, done, onOpen, onContextMenu, eager
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
       onContextMenu={onContextMenu}
     >
+      <TaskDots className="is-corner" />
       <div className="tt-card-body">
         {/* The picture sits beside the title only, so the details below keep the full width. */}
         <div className="tt-card-head">
@@ -234,7 +237,8 @@ export default function TaskTable({
     return m;
   }, [fields]);
   const cols = useMemo(() => [...columns.filter(c => COLUMNS[c]), ...fields.map(f => `cf:${f.id}`)], [columns, fields]);
-  const template = (select ? '22px ' : '') + cols.map(c => colInfo[c].width).join(' ');
+  // The last column holds each row's ⋯ (not while selecting).
+  const template = (select ? '22px ' : '') + cols.map(c => colInfo[c].width).join(' ') + (select ? '' : ' 28px');
 
   const unmark = (id) => setJustDone(s => { const n = new Set(s); n.delete(id); return n; });
 
@@ -434,6 +438,7 @@ export default function TaskTable({
                   {cols.map(c => (
                     <Cell key={c} col={c} t={t} users={users} lead={c === 'task' && !select ? lead(t) : null} colInfo={colInfo[c]} />
                   ))}
+                  {!select && <TaskDots className="is-row" />}
                 </div>
               ); })}
             </div>

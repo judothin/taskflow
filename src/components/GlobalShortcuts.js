@@ -11,7 +11,12 @@ import {
 import { HOTKEY_ACTIONS, getHotkeys, comboOf, isSingleKey, isRecording, IS_MAC } from '../lib/hotkeys';
 import { toast } from '../ui';
 import TaskSheet from './TaskSheet';
-import QuickLogModal from '../pages/QuickLog';
+import './FeedbackEditor.css';
+import '../pages/QuickLog.css';
+import lazyPage from '../lib/lazyPage';
+
+// Quick log downloads when first opened (lib/lazyPage).
+const QuickLogModal = lazyPage(() => import('../pages/QuickLog'));
 
 export { OPEN_NEW_TASK, OPEN_QUICK_LOG };
 
@@ -107,7 +112,7 @@ export default function GlobalShortcuts() {
           onClose={() => setSheet(null)}
         />
       )}
-      {quickLog && <QuickLogModal onClose={() => setQuickLog(false)} />}
+      {quickLog && <React.Suspense fallback={null}><QuickLogModal onClose={() => setQuickLog(false)} /></React.Suspense>}
     </>
   );
 }

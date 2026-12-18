@@ -17,6 +17,8 @@ import { useSortable } from '../lib/sortable';
 import useTaskDrag from '../lib/taskDrag';
 import { useTaskOrder, inTaskOrder, saveTaskOrder } from '../lib/taskOrder';
 import { Avatar, Icon, toast, shortDate, fullName, cap } from '../ui';
+import TaskDots from './TaskDots';
+
 import './ProjectBoard.css';
 import { OwnerSelect } from './AssigneeSelect';
 import DatePicker from './DatePicker';
@@ -61,6 +63,7 @@ export function Card({ t, users, dragProps, onPatch, locked = false, img = null,
       tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(t); }}
     >
+      <TaskDots className="is-corner" />
       {img && <Cover url={img} />}
       {page && <span className="pb-page truncate">{page}</span>}
       <span className="pb-title">

@@ -9,6 +9,8 @@ import { useCommentImages, taskImageOf } from '../lib/taskImages';
 import { thumbUrl, thumbWidth, thumbFailed, useThumbsWorking } from '../lib/thumbs';
 import { assigneesOf } from '../lib/assignees';
 import { Avatar, Icon, shortDate } from '../ui';
+import TaskDots from './TaskDots';
+
 import { useMoveTask } from './ProjectBoard';
 import { pointerDrag, noNativeDrag } from '../lib/sortable';
 import './ProjectGallery.css';
@@ -81,6 +83,7 @@ function Tile({ t, img, users, onGrab, dragging }) {
           {t.due_date && <span className="pg-due"><Icon name="calendar" size={11} />{shortDate(t.due_date)}</span>}
           <span className="spacer" />
           {total > 0 && <span className="pg-subs mono">{done}/{total}</span>}
+          <TaskDots />
         </span>
       </span>
     </div>

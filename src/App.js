@@ -9,22 +9,66 @@ import { ThemeCustomizationProvider } from './context/ThemeCustomizationContext'
 import { openTask } from './lib/events';
 import './styles';
 
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Onboarding from './pages/Onboarding';
-import ThemeShared from './pages/ThemeShared';
+// Pages other than Dashboard (the first screen) are separate downloads
+// (lib/lazyPage). Their styles still load up front, here, in the order the
+// pages are listed, so the style rules keep their order.
+import './pages/Auth.css';
+import './components/ColorSwatches.css';
+import './components/TeamJoinCreateForm.css';
+import './components/ThemePicker.css';
 import Dashboard from './pages/Dashboard';
 import { useProjects, getCurrentProject } from './lib/projects';
-import Inbox from './pages/Inbox';
-import Settings from './pages/Settings';
-import Context from './pages/Context';
-import GuestPortal from './pages/GuestPortal';
-import Submissions from './pages/Submissions';
-import Review from './pages/Review';
-import Organization from './pages/Organization';
+import './components/NotificationCenter.css';
+import './pages/Inbox.css';
+import './components/Phone.css';
+import './pages/Settings.css';
+import './components/SubtaskPresets.css';
+import './components/ContextSheet.css';
+import './components/InspoGallery.css';
+import './pages/Context.css';
+import './components/AssigneeSelect.css';
+import './components/DatePicker.css';
+import './pages/Submissions.css';
+import './components/ReviewTask.css';
+import './components/SectionsDialog.css';
+import './components/CustomFields.css';
+import './components/FeedbackEditor.css';
+import './components/VideoPlayer.css';
+import './components/FileReview.css';
+import './components/TaskComments.css';
+import './components/Subtasks.css';
+import './components/TaskSheet.css';
+import './components/TaskTable.css';
+import './pages/Review.css';
+import './components/TeamSettings.css';
+import './pages/TeamActivity.css';
+import './pages/Organization.css';
 import Layout from './components/Layout';
 import { getStartPage } from './lib/startPage';
 import useIsPhone from './lib/useIsPhone';
+import lazyPage from './lib/lazyPage';
+
+const Login = lazyPage(() => import('./pages/Login'));
+const Register = lazyPage(() => import('./pages/Register'));
+const Onboarding = lazyPage(() => import('./pages/Onboarding'));
+const ThemeShared = lazyPage(() => import('./pages/ThemeShared'));
+const Inbox = lazyPage(() => import('./pages/Inbox'));
+const Settings = lazyPage(() => import('./pages/Settings'));
+const Context = lazyPage(() => import('./pages/Context'));
+const GuestPortal = lazyPage(() => import('./pages/GuestPortal'));
+const Submissions = lazyPage(() => import('./pages/Submissions'));
+const Review = lazyPage(() => import('./pages/Review'));
+const Organization = lazyPage(() => import('./pages/Organization'));
+
+// The page this load opens on starts downloading straight away, alongside
+// the sign-in check, rather than after it.
+const PAGE_AT = {
+  login: Login, register: Register, onboarding: Onboarding, theme: ThemeShared, inbox: Inbox,
+  settings: Settings, context: Context, submit: GuestPortal, submissions: Submissions,
+  review: Review, organization: Organization,
+};
+const pageFor = (path) => PAGE_AT[String(path || '').split(/[/?#]/)[1]];
+pageFor(window.location.pathname)?.preload();
 
 // The loading spinner. If loading ever takes far too long (a request that
 // never answers), it offers a way out instead of spinning forever.
@@ -85,6 +129,8 @@ const OnboardingRoute = () => {
 };
 
 /** A new tab always starts at home; a refresh keeps you where you are. */
+try { if (!sessionStorage.getItem('tf-tab-initialized')) pageFor(getStartPage())?.preload(); } catch { /* storage off */ }
+
 function TabFirstLoadRedirect() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -134,6 +180,7 @@ function TaskLink() {
 
 function AppRoutes() {
   return (
+    <React.Suspense fallback={null}>
     <Routes>
       <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
       <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
@@ -174,6 +221,7 @@ function AppRoutes() {
       </Route>
       <Route path="*" element={<Navigate to={HOME} replace />} />
     </Routes>
+    </React.Suspense>
   );
 }
 

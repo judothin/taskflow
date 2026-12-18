@@ -1507,3 +1507,35 @@
 [data-drag-scope][data-drag-moved] { animation: none !important; }
 [data-drag-scope][data-drag-handle] { cursor: grab; }
 [data-drag-scope][data-drag-handle]:active { cursor: grabbing; }
+
+/* ── The ⋯ on a task (components/TaskDots.js) ──
+   Opens the task's menu, the same one a right-click opens. */
+.task-dots {
+  display: inline-grid; place-items: center; flex-shrink: 0;
+  width: 28px; height: 28px; margin: -4px -4px -4px 0;
+  border-radius: 8px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.task-dots:hover, .task-dots:focus-visible { background: var(--hover); color: var(--text); }
+.task-dots:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Cards: in the top corner, with the title kept clear of it. */
+.pb-card, .tt-card { position: relative; }
+.task-dots.is-corner { position: absolute; top: 6px; right: 6px; z-index: 2; margin: 0; }
+.pb-card > .pb-page, .pb-card > .pb-title, .tt-card-head { padding-right: 24px; }
+.pb-card.has-cover > .pb-page, .pb-card.has-cover > .pb-title { padding-right: 0; }
+.pb-card.has-cover > .task-dots.is-corner { background: rgb(0 0 0 / 0.45); color: #fff; }
+/* List rows: the table's last column (TaskTable). */
+.task-dots.is-row { margin: -4px 0; justify-self: end; }
+/* Calendar chips are small. */
+:is(.pc-chip, .pc-tray-item) > .task-dots { width: 20px; height: 20px; margin: 0 -2px 0 auto; }
+:is(.pc-chip, .pc-tray-item) > .task-dots svg { width: 15px; height: 15px; }
+/* Gallery tiles are narrow on a phone: a smaller ⋯, and the date gives way. */
+.pg-meta > .task-dots { width: 22px; height: 22px; margin: -3px -4px -3px 0; }
+.pg-meta > .pg-due { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A phone stacks a list row (title, then a meta line): the ⋯ sits by the title. */
+@media (max-width: 768px) {
+  .task-dots.is-row { position: absolute; top: 9px; right: -4px; margin: 0; }
+  .tt-rows > .table-row:has(> .task-dots) > .table-cell:first-child { padding-right: 30px; }
+}

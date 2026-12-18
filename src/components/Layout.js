@@ -21,7 +21,8 @@ import GlobalSearch from './GlobalSearch';
 import GlobalShortcuts from './GlobalShortcuts';
 import ScanNotifier from './ScanNotifier';
 import QuickContext from './QuickContext';
-import NoteScan from './NoteScan';
+import './NoteScan.css';
+import lazyPage from '../lib/lazyPage';
 import TaskContextMenu from './TaskContextMenu';
 import ContextMenuHost from './ContextMenuHost';
 import SendForReviewHost from './SendForReview';
@@ -37,6 +38,8 @@ import ErrorBoundary from './ErrorBoundary';
 import { desktopApp } from '../lib/desktop';
 import { useEscapeStack } from '../ui/Sheet';
 import { ProjectsPop, TabBlob, OPEN_PHONE_MORE } from './Phone';
+
+const NoteScan = lazyPage(() => import('./NoteScan'));
 
 // A wordmark (wide) logo stands alone; an icon (squarish) logo sits beside
 // the organization's name. The shape is remembered per logo so a reload
@@ -526,7 +529,8 @@ function PageOutlet() {
   const enter = swap.current ? 'page-swap' : isPhone ? `page-slide page-${dir.current}` : 'page-enter';
   return (
     <div key={section} className={`app-page ${enter}`}>
-      <ErrorBoundary><Outlet /></ErrorBoundary>
+      {/* A page still downloading (lib/lazyPage) leaves the frame in place. */}
+      <ErrorBoundary><React.Suspense fallback={null}><Outlet /></React.Suspense></ErrorBoundary>
     </div>
   );
 }
@@ -586,7 +590,7 @@ function Shell() {
       <AsanaImportHost />
       <SendForReviewHost />
       <TeamPickGate />
-      {scanOpen && <NoteScan onClose={() => setScanOpen(false)} />}
+      {scanOpen && <React.Suspense fallback={null}><NoteScan onClose={() => setScanOpen(false)} /></React.Suspense>}
       <ToastHost />
     </div>
     </BadgeContext.Provider>

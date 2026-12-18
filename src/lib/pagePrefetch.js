@@ -4,9 +4,7 @@ import { fetchTeamMembers } from './teams';
 import { fetchReviewPosts, reviewsKey } from './reviews';
 import { fetchMyFocus } from './focus';
 import { fetchSubtaskPresets } from './subtaskPresets';
-import { contextKey, fetchContextEntries } from '../pages/Context';
-import { submissionsKey, fetchSubmissions } from '../pages/Submissions';
-import { activityKey, fetchActivity } from '../pages/TeamActivity';
+import { preloadPages } from './lazyPage';
 import { format, startOfDay, addDays } from 'date-fns';
 
 // Loads each page's data before you open it, into the same store the pages
@@ -21,13 +19,14 @@ const loaders = {
       fetchMyFocus(teamId, userId),
     ]).then(([{ data }, q]) => keep(`dash-full:${teamId}:${userId}`, { tasks: data || [], queue: q || [] }, { persist: false })),
   ),
-  context: ({ teamId }) => quiet(fetchInto(contextKey(teamId), () => fetchContextEntries(teamId))),
-  submissions: ({ teamId }) => quiet(fetchInto(submissionsKey(teamId), () => fetchSubmissions(teamId))),
+  // These pages' fetchers live in the pages, which download separately.
+  context: ({ teamId }) => quiet(import('../pages/Context').then(({ contextKey, fetchContextEntries }) => fetchInto(contextKey(teamId), () => fetchContextEntries(teamId)))),
+  submissions: ({ teamId }) => quiet(import('../pages/Submissions').then(({ submissionsKey, fetchSubmissions }) => fetchInto(submissionsKey(teamId), () => fetchSubmissions(teamId)))),
   review: ({ teamId }) => quiet(fetchInto(reviewsKey(teamId), () => fetchReviewPosts(teamId))),
   'team-activity': ({ teamId, isAdmin }) => {
     if (!isAdmin) return Promise.resolve();
     const from = startOfDay(new Date());
-    return quiet(fetchInto(activityKey(teamId, 'day', format(from, 'yyyy-MM-dd')), () => fetchActivity(teamId, from, addDays(from, 1))));
+    return quiet(import('../pages/TeamActivity').then(({ activityKey, fetchActivity }) => fetchInto(activityKey(teamId, 'day', format(from, 'yyyy-MM-dd')), () => fetchActivity(teamId, from, addDays(from, 1)))));
   },
   settings: ({ teamId }) => quiet(fetchInto(`presets:${teamId}`, () => fetchSubtaskPresets(teamId))),
   members: ({ teamId }) => quiet(fetchTeamMembers(teamId)),
@@ -56,6 +55,10 @@ export function prefetchAll(ctx) {
   const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 400));
   const order = ['members', 'dashboard', 'review', 'context', 'submissions', 'team-activity', 'settings'];
   (async () => {
+    // Every page's own file first, so opening any of them is instant.
+    await new Promise((r) => idle(r, { timeout: 2000 }));
+    if (cancelled) return;
+    preloadPages();
     for (const name of order) {
       if (cancelled) return;
       await new Promise((r) => idle(r, { timeout: 2000 }));

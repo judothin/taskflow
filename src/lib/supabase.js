@@ -9,6 +9,9 @@ import { liveChannel } from './neonLive';
 // keep working as they are.
 export const BACKEND = process.env.REACT_APP_BACKEND === 'neon' ? 'neon' : 'supabase';
 export const ON_NEON = BACKEND === 'neon';
+// The check below is spelled out (not ON_NEON) so the build can see it's
+// fixed: a Neon build then leaves Supabase's own client (live updates,
+// file storage: ~75 KB) out of the download, and a Supabase build Neon's.
 
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -51,7 +54,7 @@ function neonClient() {
 // of the home-screen app depends on every one of these. The storage key is
 // left at Supabase's default — changing it would sign everyone out once.
 // withUndo: Ctrl+Z on any page reverses your last action (lib/undo).
-export const supabase = withUndo(ON_NEON ? neonClient() : createClient(
+export const supabase = withUndo(process.env.REACT_APP_BACKEND === 'neon' ? neonClient() : createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
   supabaseAnonKey || 'placeholder-key',
   {
