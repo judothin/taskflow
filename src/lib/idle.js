@@ -10,7 +10,12 @@
 let idle = false;
 const listeners = new Set();
 
-const compute = () => document.visibilityState === 'hidden' || !document.hasFocus();
+// Only a real blur (you clicked into another window) counts as unfocused.
+// Phones, iPhones especially, can report hasFocus() false from the start
+// until the first tap; pausing then would freeze every entrance animation
+// at its first, invisible frame and leave the page blank.
+let blurred = false;
+const compute = () => document.visibilityState === 'hidden' || blurred;
 
 function update() {
   const next = compute();
@@ -31,11 +36,12 @@ export function onIdleChange(fn) {
 export function watchIdle() {
   // Focus moving into an iframe of this page also fires blur on the window,
   // so check a moment later whether the document still has focus.
-  const later = () => setTimeout(update, 0);
+  const later = () => setTimeout(() => { blurred = !document.hasFocus(); update(); }, 0);
+  const back = () => { blurred = false; update(); };
   window.addEventListener('blur', later);
-  window.addEventListener('focus', update);
+  window.addEventListener('focus', back);
   document.addEventListener('visibilitychange', update);
   // Any click or key here means the window is in use again.
-  window.addEventListener('pointerdown', update, true);
+  window.addEventListener('pointerdown', back, true);
   update();
 }
