@@ -108,6 +108,10 @@ export const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'webm'];
 export const isVideoUrl = (url) => /\.(mp4|m4v|mov|webm)(\?|#|$)/i.test(url || '');
 export const MAX_BG_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_BG_VIDEO_BYTES = 10 * 1024 * 1024;
+/** A phone (same breakpoint as lib/useIsPhone): no video backgrounds there. */
+export const onPhone = () => {
+  try { return window.matchMedia('(max-width: 768px)').matches; } catch { return false; }
+};
 const reducedMotion = () => {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
@@ -219,7 +223,8 @@ export function applyThemeColors(colors) {
     root.classList.add('chart-fixed');
   }
 
-  if (c.background) {
+  // Phones skip video backgrounds (battery, data): plain theme colours instead.
+  if (c.background && !(isVideoUrl(c.background) && onPhone())) {
     const op = Math.min(Math.max(Number(c.glassOpacity) || 0.72, 0.1), 0.98);
     root.style.setProperty('--glass-alpha', String(op));
     const blur = c.glassBlur == null ? 14 : Number(c.glassBlur);

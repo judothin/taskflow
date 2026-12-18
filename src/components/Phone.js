@@ -270,13 +270,20 @@ const NO_PULL = 'input, textarea, select, [contenteditable="true"], .tabbar';
 const PULL_AT = 70; // how far (after the stretch) a pull must go to refresh
 
 /** A hard refresh: fetch the newest app, not the copy the offline cache kept. */
+const REFRESHED = 'tf-refreshed';
 export async function hardRefresh() {
+  // On the way out: the page eases down and away, then the app reloads and
+  // plays its welcome back (PullToRefresh, .tf-refreshed).
+  try { sessionStorage.setItem(REFRESHED, '1'); } catch { /* storage off */ }
+  document.documentElement.classList.add('tf-leaving');
+  const out = new Promise(r => setTimeout(r, 320));
   try {
     const regs = await navigator.serviceWorker?.getRegistrations?.();
     await Promise.all((regs || []).map(r => r.update().catch(() => {})));
     const keys = await window.caches?.keys?.();
     await Promise.all((keys || []).map(k => window.caches.delete(k)));
   } catch { /* nothing cached, or caches are blocked: a plain reload still works */ }
+  await out;
   window.location.reload();
 }
 
@@ -300,7 +307,18 @@ const stretch = (x) => { const c = window.innerHeight * 0.7; return (1 - 1 / ((x
  */
 export function PullToRefresh() {
   const ring = useRef(null);
-  const [state, setState] = useState('idle'); // idle | pull | ready | busy
+  const [state, setState] = useState(() => {
+    try { return sessionStorage.getItem(REFRESHED) ? 'done' : 'idle'; } catch { return 'idle'; }
+  }); // idle | pull | ready | busy | done
+  // Just refreshed: a welcome back, then back to normal.
+  useEffect(() => {
+    if (state !== 'done') return undefined;
+    try { sessionStorage.removeItem(REFRESHED); } catch { /* storage off */ }
+    const root = document.documentElement;
+    root.classList.add('tf-refreshed');
+    const t = setTimeout(() => { root.classList.remove('tf-refreshed'); setState('idle'); }, 1500);
+    return () => clearTimeout(t);
+  }, [state]);
   useEffect(() => {
     const main = document.querySelector('.app-main');
     if (!main) return undefined;
@@ -382,7 +400,7 @@ export function PullToRefresh() {
   }, []);
   return (
     <div ref={ring} className={`ptr ptr-${state}`} aria-hidden="true">
-      {state === 'busy' ? <span className="ptr-spin" /> : <Icon name="refresh" size={18} />}
+      {state === 'busy' ? <span className="ptr-spin" /> : <Icon name={state === 'done' ? 'check' : 'refresh'} size={18} />}
     </div>
   );
 }

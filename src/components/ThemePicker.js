@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useThemeCustomization } from '../context/ThemeCustomizationContext';
 import { THEME_PRESETS, sameLook, thumbFor } from '../lib/themePresets';
 import { isVideoUrl } from '../lib/themeColors';
+import useIsPhone from '../lib/useIsPhone';
 import { Icon, toast, fullName } from '../ui';
 import { useAuth } from '../context/AuthContext';
 import { copyThemeLink } from '../lib/themeShare';
@@ -85,9 +86,10 @@ export function ThemePresets({ share = false }) {
   const { colors, mode, applyLook } = useThemeCustomization();
   const shareLook = useSharer();
   const current = { ...colors, mode: colors.mode || mode };
+  const isPhone = useIsPhone();
   return (
     <div className="tp-grid stagger">
-      {THEME_PRESETS.map((p, i) => (
+      {THEME_PRESETS.filter(p => !(isPhone && isVideoUrl(p.look.background))).map((p, i) => (
         <Tile key={p.id} i={i} name={p.name} look={p.look} on={sameLook(current, p.look)} onPick={() => applyLook(p.look)} onShare={share ? () => shareLook(p.name, p.look) : undefined} />
       ))}
     </div>
@@ -102,6 +104,8 @@ export function SavedThemes() {
   const [busy, setBusy] = useState(false);
   const current = { ...colors, mode: colors.mode || mode };
   const already = savedThemes.find(t => sameLook(current, t.colors));
+  const isPhone = useIsPhone();
+  const shown = isPhone ? savedThemes.filter(t => !isVideoUrl(t.colors?.background)) : savedThemes;
 
   const save = async (e) => {
     e.preventDefault();
@@ -142,7 +146,7 @@ export function SavedThemes() {
       </form>
       {savedThemes.length > 0 ? (
         <div className="tp-grid stagger">
-          {savedThemes.map((t, i) => (
+          {shown.map((t, i) => (
             <Tile key={t.id} i={i} name={t.name} look={t.colors || {}} on={sameLook(current, t.colors)} onPick={() => applyLook(t.colors || {})} onShare={() => shareLook(t.name, t.colors || {})} onDelete={() => remove(t)} />
           ))}
         </div>

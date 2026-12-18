@@ -6,6 +6,7 @@ import ColorSwatches, { PERSON_COLORS } from './ColorSwatches';
 import { ThemePresets, SavedThemes } from './ThemePicker';
 import { Range } from './SettingsControls';
 import ThemePreview, { EDIT_LABELS } from './ThemePreview';
+import useIsPhone from '../lib/useIsPhone';
 import { pickLook } from '../lib/themePresets';
 import {
   ACCENTS, DEFAULT_BG_TINT, MAX_BG_TINT_OPACITY, VIDEO_EXT, isVideoUrl,
@@ -91,6 +92,7 @@ function Slider({ id, flash, label, value, shown, min, max, step, onChange, isDe
 const lookKey = (l) => JSON.stringify(l);
 
 export default function ThemeLab() {
+  const isPhone = useIsPhone();
   const {
     mode, setThemeMode, accent, setAccent, colors, setColorValues, resetColor, restoreLook,
     backgrounds, uploadBackground, setBackground, deleteBackground, maxBackgrounds,
@@ -221,6 +223,7 @@ export default function ThemeLab() {
     if (!file) return;
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const video = file.type.startsWith('video/') || VIDEO_EXT.includes(ext);
+    if (video && isPhone) { setBgError('Video backgrounds are off on phones. Pick an image.'); return; }
     if (video && !VIDEO_EXT.includes(ext)) { setBgError('Videos need to be MP4, MOV or WebM.'); return; }
     if (!video && !file.type.startsWith('image/')) { setBgError('That isn’t an image or a video.'); return; }
     if (video && file.size > MAX_BG_VIDEO_BYTES) { setBgError('Videos must be 10 MB or smaller.'); return; }
@@ -354,7 +357,7 @@ export default function ThemeLab() {
                   <button type="button" className={`st-bg-tile st-bg-none ${!active ? 'is-on' : ''}`} onClick={() => setBackground(null)} aria-pressed={!active}>
                     <span>None</span>
                   </button>
-                  {backgrounds.map((bg, i) => (
+                  {backgrounds.filter(bg => !(isPhone && isVideoUrl(bg.url))).map((bg, i) => (
                     <div
                       key={bg.id}
                       role="button"
@@ -385,8 +388,8 @@ export default function ThemeLab() {
                     {busy ? 'Uploading…' : full ? 'Library full' : 'Upload'}
                   </button>
                 </div>
-                <p className="tl-hint">Images up to 5 MB, MP4, MOV or WebM videos up to 10 MB. Or drop one on the preview.</p>
-                <input ref={fileRef} type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(f); }} />
+                <p className="tl-hint">{isPhone ? 'Images up to 5 MB. Video backgrounds are off on phones.' : 'Images up to 5 MB, MP4, MOV or WebM videos up to 10 MB. Or drop one on the preview.'}</p>
+                <input ref={fileRef} type="file" accept={isPhone ? 'image/*' : 'image/*,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm'} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(f); }} />
                 <ErrorNote msg={bgError} />
               </Field>
 
