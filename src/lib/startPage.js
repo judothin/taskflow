@@ -6,7 +6,6 @@ export const DEFAULT_START = '/dashboard';
 export const START_PAGES = [
   { path: '/dashboard', label: 'Home', desc: 'The project you were last in', icon: 'home' },
   { path: '/inbox', label: 'Inbox', icon: 'inbox' },
-  { path: '/messages', label: 'Messages', icon: 'message' },
   { path: '/review', label: 'Ready for review', icon: 'eye' },
   { path: '/context', label: 'Context', icon: 'book' },
   { path: '/submissions', label: 'Submissions', icon: 'upload' },
@@ -15,8 +14,14 @@ export const START_PAGES = [
 
 const safe = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') ? p : null);
 
+// Pages that no longer exist (Messages was removed) fall back to the default.
+const GONE = ['/messages'];
+
 export function getStartPage() {
-  try { return safe(localStorage.getItem(KEY)) || DEFAULT_START; } catch { return DEFAULT_START; }
+  try {
+    const p = safe(localStorage.getItem(KEY));
+    return p && !GONE.some(g => p === g || p.startsWith(`${g}/`)) ? p : DEFAULT_START;
+  } catch { return DEFAULT_START; }
 }
 
 export function setStartPage(path) {

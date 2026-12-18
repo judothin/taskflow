@@ -110,3 +110,37 @@ export async function removeFiles(urls) {
   }
   return removed;
 }
+
+// ── Attachments (task comments, the inspiration gallery) ──
+
+export const MAX_FILE = 50 * 1024 * 1024;
+
+function imageSize(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { resolve({ w: img.naturalWidth, h: img.naturalHeight }); URL.revokeObjectURL(url); };
+    img.onerror = () => { resolve({}); URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+}
+
+/** Upload one file into the shared bucket under `folder`; returns an attachment. */
+export async function uploadFileTo(folder, file) {
+  if (file.size > MAX_FILE) throw new Error(`${file.name} is over 50 MB`);
+  const isImage = /^image\//.test(file.type);
+  const ext = (file.name?.split('.').pop() || file.type.split('/')[1] || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || 'bin'}`;
+  const [url, size] = await Promise.all([
+    uploadFile(path, file),
+    isImage ? imageSize(file) : Promise.resolve({}),
+  ]);
+  return {
+    url,
+    name: file.name || `file.${ext}`,
+    size: file.size,
+    type: file.type,
+    kind: isImage ? 'image' : /^video\//.test(file.type) ? 'video' : 'file',
+    ...size,
+  };
+}

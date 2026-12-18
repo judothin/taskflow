@@ -1,6 +1,6 @@
 // First path segment → the page's name (breadcrumb, phone header).
 const TITLES = {
-  dashboard: 'Dashboard', inbox: 'Inbox', messages: 'Messages', tasks: 'Tasks', review: 'Ready for review',
+  dashboard: 'Dashboard', inbox: 'Inbox', tasks: 'Tasks', review: 'Ready for review',
   context: 'Context', organization: 'Organization', 'team-activity': 'Team activity', submissions: 'Submissions',
   settings: 'Settings',
 };

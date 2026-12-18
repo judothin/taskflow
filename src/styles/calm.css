@@ -1,0 +1,38 @@
+/* ══ Calm motion (desktop) ═════════════════════════════════════
+   The phone's rules are in components/Phone.css. On a desktop:
+   - A new page animates in (the page eases up, its content rises in), but
+     the window around it (sidebar, top bar) never replays anything.
+   - Menus appear at once and fade away; dialogs and sheets open quickly and
+     settle without bouncing, and close faster than they open.
+   Prefixed with html so page stylesheets loaded later don't undo it. */
+@keyframes calm-menu-in { from { opacity: 0; transform: scale(0.985); } }
+@keyframes calm-dialog-in { from { opacity: 0; transform: scale(0.97); } }
+@keyframes calm-dialog-out { to { opacity: 0; transform: scale(0.985); } }
+
+@keyframes calm-rise-move { from { transform: translateY(8px); } }
+
+/* Every size: a menu's items are there with it, not rising in turn. */
+html .menu > *, html .menu .menu-item { animation: none; }
+
+@media (min-width: 769px) {
+  /* The window's frame never pops: a page's own top bar buttons arrive a
+     moment after it does, the logo and badges are always there. */
+  html :is(.topbar-actions > *, .rail-org-logo, .rail-badge) { animation: none; }
+  /* Counts, dots and the breadcrumb are just there; they don't pop in. */
+  html :is(.nc-unread, .tab-count.bump, .pill.bump, .pill-mono, .crumb-step) { animation: none; }
+
+  /* Appearance holds glass (the theme tiles' windows, inputs): it and its
+     rows rise in without fading, or that glass goes dark, then flashes. */
+  html :is(.st-panel.st-panel-wide, .st-panel-wide .st-row, .st-panel-wide .tp-tile) { animation-name: calm-rise-move; }
+
+  html .menu { animation: calm-menu-in 0.12s ease-out both; }
+  html .modal-portal-exit .menu { animation: none; }
+
+  html .dialog { animation: calm-dialog-in 0.26s var(--ease-spring) both; }
+  html .modal-portal-exit .dialog { animation: calm-dialog-out 0.16s ease-in forwards; }
+  html .dialog-overlay { animation: tf-fade-in 0.2s ease both; }
+  html .modal-portal-exit .dialog-overlay { animation: tf-fade-out 0.16s ease forwards; }
+
+  html .sheet { animation: tf-sheet-in 0.4s var(--ease-spring) both; }
+  html .modal-portal-exit .sheet, html .sheet-closing .sheet { animation: tf-sheet-out 0.2s ease-in forwards; }
+}

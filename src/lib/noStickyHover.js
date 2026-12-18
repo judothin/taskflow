@@ -1,15 +1,15 @@
 // ============================================================
-// No sticky hover on touch screens
+// No hover (or press) effects on touch screens
 // ------------------------------------------------------------
 // iOS applies :hover on a tap and keeps it until you tap something else, so
-// on a phone a tapped button or row stayed lit up after the tap: the
-// "glitchy" half-pressed look. On a device with no hover at all, every
-// :hover selector is removed from the app's own stylesheets (rules that
-// only exist for hover go entirely), and :active gives the press feedback
-// instead (components/Phone.css).
+// on a phone a tapped button or row stayed lit up after the tap, and :active
+// lights rows up as a finger merely passes over them while scrolling. On a
+// device with no hover at all, every :hover and :active selector is removed
+// from the app's own stylesheets (rules that only exist for them go
+// entirely). Rows react to a long press instead (lib/longPress.js).
 // ============================================================
 
-const HOVER = /:hover/;
+const HOVER = /:hover|:active/;
 
 function strip(rules, owner) {
   for (let i = rules.length - 1; i >= 0; i--) {
@@ -32,8 +32,6 @@ function cleanAll() {
 
 export function noStickyHover() {
   if (!window.matchMedia?.('(hover: none)').matches) return;
-  // iOS only runs :active on elements once something listens for touches.
-  document.addEventListener('touchstart', () => {}, { passive: true });
   cleanAll();
   // Stylesheets that arrive later (lazy pages, the dev server's injections).
   let queued = false;

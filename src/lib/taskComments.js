@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { uploadFileTo } from './chat';
+import { uploadFileTo } from './files';
 
 // ══════════════════════════════════════════════════════════════
 // Task comments (supabase-task-comments-migration.sql).

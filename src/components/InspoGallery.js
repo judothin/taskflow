@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useTeam } from '../context/TeamContext';
 import { useProjects } from '../lib/projects';
-import { uploadFileTo } from '../lib/chat';
+import { uploadFileTo } from '../lib/files';
 import { openContextMenu, copyText } from '../lib/events';
 import { Dialog, Icon, Menu, MenuItem, MenuLabel, useMenu, useEscapeStack, toast } from '../ui';
 import ModalPortal from './ModalPortal';

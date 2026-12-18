@@ -16,7 +16,6 @@ import ThemeShared from './pages/ThemeShared';
 import Dashboard from './pages/Dashboard';
 import { useProjects, getCurrentProject } from './lib/projects';
 import Inbox from './pages/Inbox';
-import Messages from './pages/Messages';
 import Settings from './pages/Settings';
 import Context from './pages/Context';
 import GuestPortal from './pages/GuestPortal';
@@ -152,8 +151,8 @@ function AppRoutes() {
         <Route path="tasks" element={<Navigate to={HOME} replace />} />
         <Route path="tasks/:id" element={<TaskLink />} />
         <Route path="inbox" element={<Inbox />} />
-        <Route path="messages" element={<Messages />} />
-        <Route path="messages/:chatId" element={<Messages />} />
+        {/* Messages was removed: old links and notifications land in the Inbox. */}
+        <Route path="messages/*" element={<Navigate to="/inbox" replace />} />
         <Route path="completed" element={<CompletedRedirect />} />
         <Route path="review" element={<Review />} />
         <Route path="context" element={<Context />} />

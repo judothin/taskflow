@@ -5,7 +5,6 @@ import { useTeam } from '../context/TeamContext';
 import { useTheme } from '../context/ThemeContext';
 import { useThemeCustomization } from '../context/ThemeCustomizationContext';
 import { useNotifications } from '../context/NotificationContext';
-import { ChatProvider, useChats } from '../context/ChatContext';
 import { HeaderActionsProvider } from '../context/HeaderActionsContext';
 import { useWaitingOnMeCount } from '../lib/reviews';
 import useIsPhone from '../lib/useIsPhone';
@@ -88,7 +87,6 @@ function useLogoShape(url) {
 // The rail, top to bottom. `phone` = also a tab in the phone tab bar.
 const NAV = [
   { to: '/inbox', label: 'Inbox', icon: 'bell', badge: 'inbox' },
-  { to: '/messages', label: 'Messages', icon: 'message', badge: 'messages' },
   { to: '/context', label: 'Context', icon: 'book' },
   { to: '/submissions', label: 'Submissions', icon: 'inbox' },
 ];
@@ -365,7 +363,6 @@ function MoreSheet({ nav, onClose, onCreate }) {
   const { teams, activeTeam, switchTeam, isAdmin } = useTeam();
   const { mode } = useTheme();
   const { setThemeMode } = useThemeCustomization();
-  const { unread: chatUnread } = useChats();
   const reviewCount = useBadge('review');
   const go = (to) => { onClose(); navigate(to); };
   const later = (fn) => { onClose(); setTimeout(fn, 140); };
@@ -394,7 +391,7 @@ function MoreSheet({ nav, onClose, onCreate }) {
             <Icon name="eye" size={19} />Ready for review
             {reviewCount > 0 && <span className="rail-badge">{reviewCount}</span>}
           </button>
-          {nav.filter(item => !['/inbox', '/messages'].includes(item.to)).map(item => (
+          {nav.filter(item => item.to !== '/inbox').map(item => (
             <button key={item.to} type="button" className={`more-item ${pathname.startsWith(item.to) ? 'is-on' : ''}`} onClick={() => go(item.to)}>
               <Icon name={item.icon} size={19} />{item.label}
             </button>
@@ -406,10 +403,6 @@ function MoreSheet({ nav, onClose, onCreate }) {
           )}
         </div>
         <div className="more-sep" />
-        <button type="button" className={`more-item ${pathname.startsWith('/messages') ? 'is-on' : ''}`} onClick={() => go('/messages')}>
-          <Icon name="message" size={19} />Messages
-          {chatUnread > 0 && <span className="rail-badge">{chatUnread}</span>}
-        </button>
         <button type="button" className="more-item" onClick={() => later(openSearch)}>
           <Icon name="search" size={19} />Search
         </button>
@@ -515,16 +508,18 @@ function PageOutlet() {
   }
   // The phone header's title slides the same way (Phone.css).
   React.useLayoutEffect(() => { document.documentElement.dataset.navDir = dir.current; }, [section]);
-  // Phones: arriving on a screen plays nothing. Whatever would animate in
-  // (rows rising in turn, swatches and badges popping) starts finished,
-  // before the first paint; endless ones (spinners) and the push itself run.
+  // Phones: arriving on a screen plays nothing, as on an iPhone. Whatever
+  // would animate in (rows rising in turn, swatches, badges) starts
+  // finished, before the first paint. Endless ones (spinners), popups and
+  // the push run as normal. Desktops keep their page animation.
   const { search } = useLocation();
   React.useLayoutEffect(() => {
     if (!isPhone) return;
-    const main = document.querySelector('.app-main');
-    main?.getAnimations({ subtree: true }).forEach((a) => {
+    document.getAnimations().forEach((a) => {
       const timing = a.effect?.getTiming?.();
       if (!timing || timing.iterations === Infinity || /^ng-/.test(a.animationName || '')) return;
+      const el = a.effect?.target;
+      if (el?.closest?.('.modal-portal, .nav-ghost, .tabbar')) return;
       try { a.finish(); } catch { /* nothing to finish */ }
     });
   }, [pathname, search, isPhone]);
@@ -537,7 +532,7 @@ function PageOutlet() {
 }
 
 export default function Layout() {
-  return <ChatProvider><Shell /></ChatProvider>;
+  return <Shell />;
 }
 
 function Shell() {
@@ -545,8 +540,7 @@ function Shell() {
   const { isAdmin, activeTeam } = useTeam();
   const reviewCount = useWaitingOnMeCount(activeTeam?.id, user?.id);
   const { unreadCount } = useNotifications();
-  const { unread: chatUnread, setNavigate } = useChats();
-  const badges = React.useMemo(() => ({ review: reviewCount, inbox: unreadCount, messages: chatUnread }), [reviewCount, unreadCount, chatUnread]);
+  const badges = React.useMemo(() => ({ review: reviewCount, inbox: unreadCount }), [reviewCount, unreadCount]);
   const isPhone = useIsPhone();
   const nav = NAV.filter(n => !n.adminOnly || isAdmin);
   const [scanOpen, setScanOpen] = useState(false);
@@ -556,8 +550,6 @@ function Shell() {
     const d = takePendingTheme();
     if (d) navigateTo(`/theme?d=${d}`);
   }, [navigateTo]);
-  // Chat toasts ("Open") navigate from outside the router tree.
-  useEffect(() => { setNavigate(navigateTo); }, [navigateTo, setNavigate]);
   // The desktop app: a clicked notification opens its page here.
   useEffect(() => desktopApp()?.onNavigate((to) => navigateTo(to)), [navigateTo]);
   // Once things are idle, load every page's data so each opens complete.

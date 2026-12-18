@@ -7,6 +7,7 @@ import { watchForUpdates } from './lib/appUpdate';
 import { preventZoom } from './lib/noZoom';
 import { watchIdle } from './lib/idle';
 import { noStickyHover } from './lib/noStickyHover';
+import { longPress } from './lib/longPress';
 
 // No pinch or focus zoom on phones — see lib/noZoom.js.
 preventZoom();
@@ -22,6 +23,7 @@ captureNewTaskDeepLink();
 // render so reloads don't flash through white → black → image.
 applyCachedThemeEarly();
 noStickyHover();
+longPress();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(<React.StrictMode><App /></React.StrictMode>);

@@ -413,10 +413,6 @@
 
   /* Everything else a little bigger too. */
   .page, .st-main { zoom: 1.1; }
-
-  /* Appearance: no miniature preview on a phone, just the controls. */
-  .st-panel-lab .lab { grid-template-rows: auto auto; grid-template-areas: 'bar' 'panel'; }
-  .st-panel-lab .lab .lab-canvas { display: none; }
 }
 
 /* ── Keep the tab bar and background still ──
@@ -575,8 +571,7 @@
   }
 }
 @media (max-width: 768px) {
-  .st-panel, .st-panel.st-panel-lab { animation: pg-slide 0.6s cubic-bezier(0.25, 1, 0.3, 1) both; --pg-from: 28px; }
-  .lab-body { animation: ps-rise-move 0.3s var(--ease-out) both; }
+  .st-panel { animation: pg-slide 0.6s cubic-bezier(0.25, 1, 0.3, 1) both; --pg-from: 28px; }
   .tp-tile { animation-name: ps-rise-move; }
 }
 @media (max-width: 768px) {
@@ -612,9 +607,9 @@
    - Every popup opens and closes on the same curve, the overlays dim
      with it, and a press shows straight away. */
 @media (max-width: 768px) {
-  .page-slide, .ptop-title, .st-panel, .st-panel.st-panel-lab { animation: none; }
+  .page-slide, .ptop-title, .st-panel { animation: none; }
   .app-main :is(.anim-rise, .stagger > *, .pcard, .pproj-row, .ptask-row, .pset-row,
-    .pb-col, .pb-card, .pb-add, .lab-body, .tp-tile, .page-head) { animation: none; }
+    .pb-col, .pb-card, .pb-add, .tp-tile, .page-head) { animation: none; }
   .tabbar .rail-badge, .nc-unread, .tab-count.bump, .sheet .dot, .dialog .dot { animation: none; }
   /* A tick pops when you tick it, not every time a list shows. */
   .check:checked, .check-round.is-on { animation: none; }
@@ -634,19 +629,9 @@
   .modal-portal-exit:has(> .menu)::before { animation: tf-fade-out 0.34s ease forwards; }
   .menu { z-index: 1000; }
 
-  /* Press feedback: instant on touch, eases back on release. */
+  /* No hover or press highlight on a touch screen (hover rules are
+     stripped in lib/noStickyHover.js): rows react to a long press only. */
   html { -webkit-tap-highlight-color: transparent; }
-  :is(.ptask-row, .pproj-row, .pset-row, .menu-item, .psheet-item, .more-item, .nc-row, .ib-row):active {
-    background-color: color-mix(in srgb, var(--text) 9%, transparent);
-    transition: none;
-  }
-  :is(.btn, .tabbar-item, .ts-complete, .ra-btn, .pcard-sort, .ptop-back, .ptop-more, .sheet-close, .pb-add):active {
-    opacity: 0.55;
-    transition: none;
-  }
-  .pb-card:active { transform: scale(0.98); transition: transform 0.1s ease; }
-  :is(.btn, .tabbar-item, .ts-complete, .ra-btn, .pcard-sort, .ptop-back, .sheet-close, .pb-add) { transition: opacity 0.25s ease, background-color 0.25s ease, color 0.25s ease; }
-  .pb-card { transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
 
   /* ── Push (Phone.js navPush) ──
      The old screen is a copy in .nav-ghost; the two are clipped at each
@@ -675,4 +660,22 @@
 }
 @media (max-width: 768px) and (prefers-reduced-motion: reduce) {
   .nav-ghost, .nav-ghost-under { display: none; }
+}
+
+@media (max-width: 768px) {
+  /* Long press (lib/longPress.js): no iOS text-selection or link callout on
+     things that have a menu, and the row sinks a little while held. */
+  :is(.ptask-row, .pproj-row, .pb-card, .card, .nc-row, .ib-row, .pset-row, .tabbar-item) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .is-holding { transform: scale(0.97); transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+}
+@media (max-width: 768px) {
+  /* Appearance (the wide settings panel): label above its control, like
+     every other settings page on a phone, so nothing runs off the edge. */
+  html .st-panel-wide .st-row { grid-template-columns: minmax(0, 1fr); row-gap: 12px; }
+  html .st-panel-wide .st-row-ctrl > .seg { width: 100%; }
+  html .st-panel-wide .tp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
