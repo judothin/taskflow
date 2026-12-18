@@ -20,6 +20,7 @@ import {
   FONT_SCALES, contrastText,
 } from '../lib/themeColors';
 import { SETTINGS_SECTIONS as SECTIONS, resolveSettingsSection } from '../lib/settingsSections';
+import useIsPhone from '../lib/useIsPhone';
 import './Settings.css';
 
 const DAY = 86400000;
@@ -474,14 +475,36 @@ export default function Settings() {
     return () => ro.disconnect();
   }, [section]);
 
+  const isPhone = useIsPhone();
   const go = (id) => {
-    if (id === section) return;
+    if (id === section && !isPhone) return;
     const next = new URLSearchParams(params);
     next.set('section', id);
     next.delete('tab');
-    setParams(next, { replace: true });
-    if (window.innerWidth <= 768) window.scrollTo({ top: 0, behavior: 'smooth' });
+    // A phone opens a section like a new screen, so Back returns to the list.
+    setParams(next, { replace: !isPhone });
+    if (isPhone) window.scrollTo({ top: 0 });
   };
+
+  // A phone: the sections as a list first; a section fills the screen.
+  if (isPhone && !params.get('section')) {
+    return (
+      <div className="pset">
+        <div className="pset-list stagger">
+          {SECTIONS.map(s => (
+            <button key={s.id} type="button" className="pset-row" onClick={() => go(s.id)}>
+              <span className="pset-icon"><Icon name={s.icon} size={20} /></span>
+              <span className="pset-text">
+                <span className="pset-label">{s.label}</span>
+                {s.blurb && <span className="pset-blurb">{s.blurb}</span>}
+              </span>
+              <Icon name="chevronRight" size={18} className="pset-chev" />
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="st-page">

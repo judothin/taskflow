@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +12,7 @@ import { useEscapeStack } from '../ui/Sheet';
 import ModalPortal from './ModalPortal';
 import { ProjectGlyph } from './ProjectSelect';
 import { routeTitle } from '../lib/routeTitle';
+import { SETTINGS_SECTIONS } from '../lib/settingsSections';
 import './Phone.css';
 
 /*
@@ -43,7 +44,7 @@ export function greeting(name) {
 }
 
 /** A project's colour tile with its icon (or picture). */
-export function ProjectTile({ project, size = 28 }) {
+export function ProjectTile({ project, size = 34 }) {
   if (project?.image_url) return <img className="ptile ptile-img" src={project.image_url} alt="" style={{ width: size, height: size }} aria-hidden="true" />;
   return (
     <span className="ptile" style={{ '--proj': project?.color || 'var(--text-4)', width: size, height: size }} aria-hidden="true">
@@ -105,7 +106,8 @@ function useTeamPeople() {
 
 /** The top of every page on a phone: today's date, then the page's title. */
 export function PhoneTop() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const { profile } = useAuth();
   const { activeTeamId } = useTeam();
   const { projects } = useProjects();
@@ -118,6 +120,16 @@ export function PhoneTop() {
 
   let title = routeTitle(pathname);
   let right = actions ? <div className="ptop-actions">{actions}</div> : null;
+  let back = null;
+  const setting = seg1 === 'settings' && SETTINGS_SECTIONS.find(s => s.id === new URLSearchParams(search).get('section'));
+  if (setting) {
+    title = setting.label;
+    back = (
+      <button type="button" className="ptop-back" onClick={() => navigate('/settings')}>
+        <Icon name="chevronLeft" size={20} />Settings
+      </button>
+    );
+  }
   if (seg1 === 'home') {
     title = greeting(profile?.first_name);
     right = (
@@ -135,7 +147,7 @@ export function PhoneTop() {
     right = project ? (
       <>
         <span className="ptop-people" aria-label={`${people.length} people`}>
-          {people.slice(0, 3).map(p => <Avatar key={p.id} person={p} size={22} />)}
+          {people.slice(0, 3).map(p => <Avatar key={p.id} person={p} size={27} />)}
         </span>
         <button type="button" className="ptop-btn" onClick={() => setSheet('project')} aria-label="Project menu"><Icon name="more" size={22} /></button>
       </>
@@ -145,7 +157,7 @@ export function PhoneTop() {
   return (
     <header className="ptop">
       <div className="ptop-row">
-        <span className="ptop-date">{format(new Date(), 'EEE, MMMM d')}</span>
+        {back || <span className="ptop-date">{format(new Date(), 'EEE, MMMM d')}</span>}
         <div className="ptop-right">{right}</div>
       </div>
       <h1 key={title} className="ptop-title truncate">{title || <span className="skel" style={{ width: 120, height: 26, display: 'inline-block' }} />}</h1>
@@ -153,6 +165,74 @@ export function PhoneTop() {
       {sheet === 'tasks' && <TasksSheet onClose={() => setSheet(null)} />}
     </header>
   );
+}
+
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The tab bar's highlight: one blob behind the current tab that glides to
+ * the next on a spring. It stretches with its speed and squashes as it
+ * settles, so it moves like jelly, smoothly, with no stops between steps.
+ * index -1 hides it (a page that isn't a tab).
+ */
+export function TabBlob({ barRef, index }) {
+  const ref = useRef(null);
+  const sim = useRef({ x: null, v: 0, target: 0, raf: 0 });
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const el = ref.current;
+    if (!bar || !el) return undefined;
+    const s = sim.current;
+    const draw = () => {
+      // Faster = longer and flatter; it keeps its area, roughly.
+      const stretch = Math.min(0.45, Math.abs(s.v) / 2600);
+      el.style.transform = `translateX(${s.x}px) scale(${1 + stretch}, ${1 - stretch * 0.55})`;
+    };
+    const step = (() => {
+      let last = 0;
+      const tick = (now) => {
+        const dt = Math.min(0.032, last ? (now - last) / 1000 : 0.016);
+        last = now;
+        // A soft, slightly underdamped spring: it overshoots a touch and wobbles in.
+        const k = 230; const c = 19;
+        const a = -k * (s.x - s.target) - c * s.v;
+        s.v += a * dt;
+        s.x += s.v * dt;
+        draw();
+        if (Math.abs(s.v) < 4 && Math.abs(s.x - s.target) < 0.3) {
+          s.x = s.target; s.v = 0; draw(); s.raf = 0; last = 0; return;
+        }
+        s.raf = requestAnimationFrame(tick);
+      };
+      return () => { if (!s.raf) { last = 0; s.raf = requestAnimationFrame(tick); } };
+    })();
+    const place = (animate) => {
+      const it = bar.querySelectorAll('.tabbar-item')[index];
+      if (!it) { el.style.opacity = '0'; s.x = null; return; }
+      el.style.width = `${it.offsetWidth}px`;
+      el.style.height = `${it.offsetHeight}px`;
+      el.style.top = `${it.offsetTop}px`;
+      s.target = it.offsetLeft;
+      // A re-measure mid-glide just moves where it's heading.
+      if (!animate && s.raf) return;
+      const appearing = s.x === null;
+      el.style.opacity = '1';
+      if (appearing || !animate || calm()) {
+        s.x = s.target; s.v = 0; draw();
+        if (appearing && animate && !calm()) {
+          el.animate([{ opacity: 0, scale: '0.6' }, { opacity: 1, scale: '1' }], { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+        }
+        return;
+      }
+      step();
+    };
+    place(true);
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [barRef, index]);
+  useEffect(() => () => cancelAnimationFrame(sim.current.raf), []);
+  return <span ref={ref} className="tabbar-blob" aria-hidden="true" />;
 }
 
 /** The Projects tab: a small glass list of the team's projects above the bar. */

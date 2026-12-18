@@ -37,7 +37,7 @@ import TopBar, { TenurePill } from './TopBar';
 import ErrorBoundary from './ErrorBoundary';
 import { desktopApp } from '../lib/desktop';
 import { useEscapeStack } from '../ui/Sheet';
-import { ProjectsPop, OPEN_PHONE_MORE } from './Phone';
+import { ProjectsPop, TabBlob, OPEN_PHONE_MORE } from './Phone';
 
 // A wordmark (wide) logo stands alone; an icon (squarish) logo sits beside
 // the organization's name. The shape is remembered per logo so a reload
@@ -462,9 +462,14 @@ function TabBar({ nav }) {
     </NavLink>
   );
   const inProject = pathname.startsWith('/projects');
+  const barRef = useRef(null);
+  const at = (p) => pathname === p || pathname.startsWith(`${p}/`);
+  const index = sheet === 'projects' ? 2 : sheet === 'more' ? -1
+    : at('/home') ? 0 : at('/my-tasks') ? 1 : inProject ? 2 : at('/inbox') ? 3 : at('/settings') ? 4 : -1;
   return (
     <>
-      <nav className="tabbar" aria-label="Primary">
+      <nav ref={barRef} className="tabbar" aria-label="Primary">
+        <TabBlob barRef={barRef} index={index} />
         {tab('/home', 'Home', 'home')}
         {tab('/my-tasks', 'Tasks', 'done')}
         <button
@@ -487,8 +492,15 @@ function TabBar({ nav }) {
 
 // ── Shell ────────────────────────────────────────────────────────
 
+// The phone's tabs, left to right: moving right slides the next page in from
+// the right, moving left from the left. Anything else is "deeper" (right).
+const TAB_ORDER = ['home', 'my-tasks', 'projects', 'inbox', 'settings'];
+const tabRank = (section) => { const i = TAB_ORDER.indexOf(section.split('/')[0]); return i < 0 ? TAB_ORDER.length : i; };
+
 function PageOutlet() {
   const { pathname } = useLocation();
+  const isPhone = useIsPhone();
+  const dir = useRef('fwd');
   // Inside a project the tabs animate themselves; only a different project remounts the page.
   const [, seg1 = 'dashboard', seg2] = pathname.split('/');
   const section = seg1 === 'projects' ? `projects/${seg2}` : seg1;
@@ -498,10 +510,14 @@ function PageOutlet() {
   const swap = useRef(false);
   if (prev.current !== section) {
     swap.current = prev.current.startsWith('projects/') && section.startsWith('projects/');
+    dir.current = tabRank(section) >= tabRank(prev.current) ? 'fwd' : 'back';
     prev.current = section;
   }
+  // The phone header's title slides the same way (Phone.css).
+  React.useLayoutEffect(() => { document.documentElement.dataset.navDir = dir.current; }, [section]);
+  const enter = swap.current ? 'page-swap' : isPhone ? `page-slide page-${dir.current}` : 'page-enter';
   return (
-    <div key={section} className={`app-page ${swap.current ? 'page-swap' : 'page-enter'}`}>
+    <div key={section} className={`app-page ${enter}`}>
       <ErrorBoundary><Outlet /></ErrorBoundary>
     </div>
   );
