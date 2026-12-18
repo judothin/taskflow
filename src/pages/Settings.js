@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { navPush } from '../components/Phone';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { changeEmail as requestEmailChange, changePassword as setNewPassword, NEEDS_CURRENT_PASSWORD, MIN_PASSWORD } from '../lib/account';
@@ -482,6 +483,7 @@ export default function Settings() {
     next.set('section', id);
     next.delete('tab');
     // A phone opens a section like a new screen, so Back returns to the list.
+    if (isPhone) navPush('fwd');
     setParams(next, { replace: !isPhone });
     if (isPhone) window.scrollTo({ top: 0 });
   };

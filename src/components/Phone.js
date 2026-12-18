@@ -125,7 +125,7 @@ export function PhoneTop() {
   if (setting) {
     title = setting.label;
     back = (
-      <button type="button" className="ptop-back" onClick={() => navigate('/settings')}>
+      <button type="button" className="ptop-back" onClick={() => { navPush('back'); navigate('/settings'); }}>
         <Icon name="chevronLeft" size={20} />Settings
       </button>
     );
@@ -261,4 +261,53 @@ export function ProjectsPop({ onClose }) {
       </div>
     </ModalPortal>
   );
+}
+
+/**
+ * iOS-style push for going deeper (fwd) or back. Call just before
+ * navigating: the screen as it is now is copied and slides away while the
+ * new one slides in (Phone.css, "Push"). Phones only; nothing with reduced
+ * motion.
+ */
+export function navPush(dir = 'fwd') {
+  const main = document.querySelector('.app-main');
+  if (!main || !window.matchMedia('(max-width: 768px)').matches) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const root = document.documentElement;
+  document.querySelectorAll('.nav-ghost, .nav-ghost-under').forEach(n => n.remove());
+  root.classList.remove('nav-push-fwd', 'nav-push-back');
+  const r = main.getBoundingClientRect();
+  const ghost = document.createElement('div');
+  ghost.className = `nav-ghost is-${dir}`;
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.setAttribute('inert', '');
+  const page = main.cloneNode(true);
+  page.classList.add('nav-ghost-page');
+  page.style.left = `${r.left}px`;
+  page.style.top = `${r.top}px`;
+  page.style.width = `${r.width}px`;
+  ghost.appendChild(page);
+  const extras = [ghost];
+  if (dir === 'fwd') {
+    const dim = document.createElement('div');
+    dim.className = 'nav-ghost-dim';
+    ghost.appendChild(dim);
+  } else {
+    const under = document.createElement('div');
+    under.className = 'nav-ghost-under';
+    document.body.appendChild(under);
+    extras.push(under);
+  }
+  document.body.appendChild(ghost);
+  // A copy replays every animation inside it; only the push should move.
+  page.getAnimations({ subtree: true }).forEach((a) => {
+    if (/^ng-/.test(a.animationName || '') || a.effect?.getTiming?.().iterations === Infinity) return;
+    try { a.finish(); } catch { a.cancel(); }
+  });
+  void main.offsetWidth; // restart the animation if one was running
+  root.classList.add(`nav-push-${dir}`);
+  setTimeout(() => {
+    extras.forEach(n => n.remove());
+    root.classList.remove(`nav-push-${dir}`);
+  }, 540);
 }

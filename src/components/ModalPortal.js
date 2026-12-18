@@ -111,7 +111,7 @@ function unlockScroll() {
 //     used to play a close animation over the modal as it opened — the
 //     stutter on open. If the portal is back by the time the copy would
 //     show, it was one of those, and the copy is dropped.
-const EXIT_MS = 280;
+const EXIT_MS = 380; // the longest close (Phone.css, ps-down)
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -189,6 +189,10 @@ export default function ModalPortal({ children, onDismiss, animateExit = true, l
     elRef.current = document.createElement('div');
     elRef.current.className = 'modal-portal';
   }
+
+  // On the page before anything inside measures itself (a menu placing
+  // itself against its button runs in a layout effect, before plain effects).
+  useLayoutEffect(() => { document.body.appendChild(elRef.current); }, []);
 
   // Copy the modal while it's still there (see "Exit animation" above).
   const exitSnap = useRef(null);

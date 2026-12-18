@@ -6,6 +6,7 @@ import { captureNewTaskDeepLink } from './lib/deepLink';
 import { watchForUpdates } from './lib/appUpdate';
 import { preventZoom } from './lib/noZoom';
 import { watchIdle } from './lib/idle';
+import { noStickyHover } from './lib/noStickyHover';
 
 // No pinch or focus zoom on phones — see lib/noZoom.js.
 preventZoom();
@@ -20,6 +21,7 @@ captureNewTaskDeepLink();
 // Paint the user's real theme (incl. background image) before the first React
 // render so reloads don't flash through white → black → image.
 applyCachedThemeEarly();
+noStickyHover();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(<React.StrictMode><App /></React.StrictMode>);

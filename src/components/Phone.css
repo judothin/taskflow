@@ -165,8 +165,6 @@
     animation: tf-sheet-up 0.46s var(--ease-spring) both;
   }
   body.has-bg-image .psheet { background: color-mix(in srgb, var(--bg) calc(var(--glass-alpha, 0.72) * 100% + 14%), transparent); }
-  .modal-portal-exit .psheet { animation: tf-sheet-down 0.24s var(--ease-out) forwards; }
-  .modal-portal-exit .psheet-overlay { animation: tf-fade-out 0.2s ease forwards; }
   .psheet-grabber { width: 36px; height: 3px; border-radius: 3px; background: var(--text-4); margin: 16px auto 20px; flex-shrink: 0; }
   .psheet-list { display: flex; flex-direction: column; }
   .psheet-item {
@@ -453,14 +451,17 @@
     animation: ps-up 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
   }
   .modal-portal-exit .psheet, .modal-portal-exit .more-sheet, .modal-portal-exit .dialog,
-  .modal-portal-exit .sheet, .sheet-closing .sheet, .gs-closing .gs-panel, .menu.is-closing {
-    animation: ps-down 0.28s cubic-bezier(0.4, 0, 1, 1) forwards;
+  .modal-portal-exit .sheet, .modal-portal-exit .menu,
+  .sheet-closing .sheet, .gs-closing .gs-panel, .menu.is-closing {
+    animation: ps-down 0.34s cubic-bezier(0.32, 0.72, 0, 1) forwards;
   }
+  /* Swiped away: it's already off the bottom (SheetGestures), so it stays there. */
+  .modal-portal-exit.is-swiped :is(.sheet, .dialog, .more-sheet, .psheet, .menu) { animation: none; }
 
   .dialog-overlay, .sheet-overlay { inset: 0; align-items: flex-end; padding: 0; background: rgba(0, 0, 0, 0.22); -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* Fade the dim, not the layer: a fading parent switches off the glass blur of the sheet inside it. */
   .dialog-overlay { animation: ps-dim 0.3s ease both; }
-  .modal-portal-exit .dialog-overlay { animation: ps-undim 0.28s ease forwards; }
+  .modal-portal-exit .dialog-overlay { animation: ps-undim 0.34s ease forwards; }
 
   .dialog, .dialog.dialog-lg, .sheet, .menu {
     border-radius: 24px 24px 0 0;
@@ -601,4 +602,77 @@
     flex: 1 1 0; min-width: 0; justify-content: center;
     min-height: 44px; font-size: 15px; white-space: nowrap;
   }
+}
+
+/* ══ Motion, the iOS way (phones) ══════════════════════════════
+   - Switching tabs is instant; only the tab bar moves. Going deeper (a
+     settings section, a project from Home) is a push (Phone.js navPush).
+   - Nothing on a page re-animates when you arrive: no rows rising in
+     turn, no badges or dots popping. Content is simply there.
+   - Every popup opens and closes on the same curve, the overlays dim
+     with it, and a press shows straight away. */
+@media (max-width: 768px) {
+  .page-slide, .ptop-title, .st-panel, .st-panel.st-panel-lab { animation: none; }
+  .app-main :is(.anim-rise, .stagger > *, .pcard, .pproj-row, .ptask-row, .pset-row,
+    .pb-col, .pb-card, .pb-add, .lab-body, .tp-tile, .page-head) { animation: none; }
+  .tabbar .rail-badge, .nc-unread, .tab-count.bump, .sheet .dot, .dialog .dot { animation: none; }
+  /* A tick pops when you tick it, not every time a list shows. */
+  .check:checked, .check-round.is-on { animation: none; }
+  .check:checked:focus, .check-round.is-on:focus { animation: tf-check 0.34s var(--ease-spring); }
+
+  /* Overlays dim and undim on the sheet's own timing. */
+  .sheet-overlay, .more-sheet-overlay, .psheet-overlay { animation: tf-fade-in 0.4s ease both; }
+  .modal-portal-exit :is(.sheet-overlay, .more-sheet-overlay, .psheet-overlay) { animation: tf-fade-out 0.34s ease forwards; }
+  /* A menu dims the page like every other popup. */
+  .modal-portal:has(> .menu)::before {
+    content: '';
+    position: fixed; inset: 0;
+    z-index: 999;
+    background: rgba(0, 0, 0, 0.22);
+    animation: tf-fade-in 0.4s ease both;
+  }
+  .modal-portal-exit:has(> .menu)::before { animation: tf-fade-out 0.34s ease forwards; }
+  .menu { z-index: 1000; }
+
+  /* Press feedback: instant on touch, eases back on release. */
+  html { -webkit-tap-highlight-color: transparent; }
+  :is(.ptask-row, .pproj-row, .pset-row, .menu-item, .psheet-item, .more-item, .nc-row, .ib-row):active {
+    background-color: color-mix(in srgb, var(--text) 9%, transparent);
+    transition: none;
+  }
+  :is(.btn, .tabbar-item, .ts-complete, .ra-btn, .pcard-sort, .ptop-back, .ptop-more, .sheet-close, .pb-add):active {
+    opacity: 0.55;
+    transition: none;
+  }
+  .pb-card:active { transform: scale(0.98); transition: transform 0.1s ease; }
+  :is(.btn, .tabbar-item, .ts-complete, .ra-btn, .pcard-sort, .ptop-back, .sheet-close, .pb-add) { transition: opacity 0.25s ease, background-color 0.25s ease, color 0.25s ease; }
+  .pb-card { transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+
+  /* ── Push (Phone.js navPush) ──
+     The old screen is a copy in .nav-ghost; the two are clipped at each
+     other's edge (see-through pages must never overlap), with transforms
+     only: a container sliding one way and its content the other. */
+  .nav-ghost { position: fixed; inset: 0; z-index: 300; overflow: hidden; pointer-events: none; }
+  .nav-ghost-page { position: absolute; margin: 0; }
+  .nav-ghost-dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+  .nav-ghost.is-fwd { animation: ng-clip-fwd var(--push-t) var(--push-e) both; }
+  .nav-ghost.is-fwd > .nav-ghost-page { animation: ng-page-fwd var(--push-t) var(--push-e) both; }
+  .nav-ghost.is-fwd > .nav-ghost-dim { animation: ng-dim-in var(--push-t) var(--push-e) both; }
+  .nav-ghost.is-back { animation: ng-off-back var(--push-t) var(--push-e) both; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.18); }
+  html.nav-push-fwd .app-main:not(.nav-ghost-page) { animation: ng-new-fwd var(--push-t) var(--push-e) both; }
+  html.nav-push-back .app-main:not(.nav-ghost-page) { animation: ng-clip-back var(--push-t) var(--push-e) both; overflow-x: clip; }
+  html.nav-push-back .app-main:not(.nav-ghost-page) > * { animation: ng-page-back var(--push-t) var(--push-e) both; }
+  html.nav-push-back .nav-ghost-under { position: fixed; inset: 0; z-index: 299; background: #000; pointer-events: none; animation: ng-dim-out var(--push-t) var(--push-e) both; }
+  :root { --push-t: 0.5s; --push-e: cubic-bezier(0.32, 0.72, 0, 1); }
+  @keyframes ng-clip-fwd { to { transform: translateX(-100%); } }
+  @keyframes ng-page-fwd { to { transform: translateX(65%); } }
+  @keyframes ng-dim-in { to { opacity: 0.18; } }
+  @keyframes ng-new-fwd { from { transform: translateX(100%); } }
+  @keyframes ng-off-back { to { transform: translateX(100%); } }
+  @keyframes ng-clip-back { from { transform: translateX(-100%); } }
+  @keyframes ng-page-back { from { transform: translateX(65%); } }
+  @keyframes ng-dim-out { from { opacity: 0.18; } to { opacity: 0; } }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .nav-ghost, .nav-ghost-under { display: none; }
 }

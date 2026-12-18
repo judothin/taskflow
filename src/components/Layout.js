@@ -515,6 +515,19 @@ function PageOutlet() {
   }
   // The phone header's title slides the same way (Phone.css).
   React.useLayoutEffect(() => { document.documentElement.dataset.navDir = dir.current; }, [section]);
+  // Phones: arriving on a screen plays nothing. Whatever would animate in
+  // (rows rising in turn, swatches and badges popping) starts finished,
+  // before the first paint; endless ones (spinners) and the push itself run.
+  const { search } = useLocation();
+  React.useLayoutEffect(() => {
+    if (!isPhone) return;
+    const main = document.querySelector('.app-main');
+    main?.getAnimations({ subtree: true }).forEach((a) => {
+      const timing = a.effect?.getTiming?.();
+      if (!timing || timing.iterations === Infinity || /^ng-/.test(a.animationName || '')) return;
+      try { a.finish(); } catch { /* nothing to finish */ }
+    });
+  }, [pathname, search, isPhone]);
   const enter = swap.current ? 'page-swap' : isPhone ? `page-slide page-${dir.current}` : 'page-enter';
   return (
     <div key={section} className={`app-page ${enter}`}>

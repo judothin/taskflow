@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import Icon from './Icon';
+import ModalPortal from '../components/ModalPortal';
 
 /**
  * A dropdown anchored to a button. Renders in a portal at fixed position,
@@ -32,6 +32,9 @@ export function Menu({ anchorRef, open, onClose, align = 'start', side, width, p
       const a = anchorRef.current?.getBoundingClientRect();
       const m = ref.current;
       if (!a || !m) return;
+      // Not on the page yet (ModalPortal attaches it a moment later): it
+      // can't be measured, so the next frame places it.
+      if (!m.isConnected) return;
       const w = m.offsetWidth;
       const h = m.offsetHeight;
       // clientWidth excludes the scrollbar, so right-anchored menus sit
@@ -122,7 +125,10 @@ export function Menu({ anchorRef, open, onClose, align = 'start', side, width, p
   }, [open, onClose, anchorRef]);
 
   if (!open) return null;
-  return createPortal(
+  // Through ModalPortal for its close: it leaves a copy behind that plays the
+  // exit (a fade, or sliding down on a phone). The page stays scrollable.
+  return (
+    <ModalPortal lockScroll={false} onDismiss={onClose}>
     <div
       ref={ref}
       className={`menu ${pos?.up ? 'is-up' : ''} ${pos?.side ? 'is-side' : ''} ${className}`}
@@ -138,8 +144,8 @@ export function Menu({ anchorRef, open, onClose, align = 'start', side, width, p
       onClick={(e) => { if (e.target.closest('[data-menu-close]')) onClose?.(); }}
     >
       {children}
-    </div>,
-    document.body
+    </div>
+    </ModalPortal>
   );
 }
 

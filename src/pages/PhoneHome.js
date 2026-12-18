@@ -7,7 +7,7 @@ import { openTask, openTaskMenu, openNewTask, openProjectDialog } from '../lib/e
 import { taskTitle } from '../lib/taskText';
 import { dueLabel } from '../lib/dueDates';
 import { Card } from '../components/ProjectBoard';
-import { ProjectTile, recentProjects } from '../components/Phone';
+import { ProjectTile, recentProjects, navPush } from '../components/Phone';
 import { Icon, Menu, MenuItem, useMenu } from '../ui';
 
 /*
@@ -81,7 +81,7 @@ export function PhoneHome({ tasks, loading }) {
         </header>
         <div className="pcard-rows stagger">
           {shownProjects.map(p => (
-            <button key={p.id} type="button" className="pproj-row" onClick={() => navigate(projectPath(p.id))}>
+            <button key={p.id} type="button" className="pproj-row" onClick={() => { navPush('fwd'); navigate(projectPath(p.id)); }}>
               <ProjectTile project={p} />
               <span className="truncate">{p.name}</span>
             </button>
