@@ -580,3 +580,23 @@
   /* The drifting theme backgrounds hold still on a phone. */
   #tf-bg-layer.bg-flow::before, #tf-bg-layer.bg-flow::after { animation: none; display: none; }
 }
+@media (max-width: 768px) {
+  /* Sheet header: title and close on one line, the actions on their own
+     full-width row below, never piled on top of each other. */
+  .sheet-head { flex-wrap: wrap; row-gap: 12px; padding: 8px 12px 6px 18px; min-height: 0; }
+  .sheet-eyebrow { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .sheet-eyebrow > * { min-width: 0; }
+  .sheet-eyebrow .mono, .sheet-eyebrow code { overflow: hidden; text-overflow: ellipsis; }
+  .sheet-close { order: 1; flex: none; width: 40px; height: 40px; margin-left: auto; }
+  .sheet-head-end { order: 2; flex: 1 0 100%; margin-left: 0; flex-wrap: wrap; gap: 8px; }
+  .sheet-head-end + .sheet-close { margin-left: auto; }
+  .sheet-head-end > .ra, .sheet-head-end .ts-head-acts { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  /* Each group (the review's choices, Mark complete) is its own full row;
+     the buttons inside a row share it evenly. */
+  .sheet-head-end .ts-head-acts > * { flex: 1 1 100%; min-width: 0; }
+  .sheet-head-end .ts-head-acts > .ra { display: flex; gap: 8px; }
+  .sheet-head-end .ts-head-acts button, .sheet-head-end > .ts-complete {
+    flex: 1 1 0; min-width: 0; justify-content: center;
+    min-height: 44px; font-size: 15px; white-space: nowrap;
+  }
+}
